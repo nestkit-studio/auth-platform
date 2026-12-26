@@ -78,7 +78,7 @@ LoginScreen(
 
 ```yaml
 auth_kit_dio:
-  git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.4.1, path: packages/auth_kit_dio }
+  git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.4.2, path: packages/auth_kit_dio }
 ```
 
 ## Підключення (приклад для Riverpod)
@@ -102,7 +102,7 @@ dependencies:
   auth_kit:
     git:
       url: https://github.com/nestkit-studio/auth-kit.git
-      ref: v0.4.1
+      ref: v0.4.2
 ```
 
 Репо приватне: у CI потрібен доступ (PAT або deploy key).
@@ -110,6 +110,12 @@ dependencies:
 Плагіни платформи (`google_sign_in`, `sign_in_with_apple`, `local_auth`) kit не
 імпортує. Додаток реалізує `SocialCredentialSource`, `BiometricAuthenticator`
 і `BiometricPreferenceStore` поверх них.
+
+## Наскрізна перевірка контракту
+
+`packages/auth_kit_dio/test/contract_e2e_test.dart` проганяє `DioAuthBackend` проти живого сервера `auth-core`
+(реєстрація, верифікація, прозорий refresh, пристрої, зміна пароля й email, скидання, видалення, 9 сценаріїв).
+Запуск описаний у README `auth-core`. Без змінної `AUTH_KIT_E2E_URL` тест пропускається.
 
 ## Розробка
 

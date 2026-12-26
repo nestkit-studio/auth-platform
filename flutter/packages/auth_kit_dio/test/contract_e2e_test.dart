@@ -1,0 +1,154 @@
+@TestOn('vm')
+library;
+
+import 'dart:io';
+
+import 'package:auth_kit/auth_kit.dart';
+import 'package:auth_kit_dio/auth_kit_dio.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Runs the Dart adapter against a live auth-core server (in-memory stores):
+///   cd ../auth-core && pnpm build && PORT=4010 ACCESS_TTL=2 node dist/testing/contract-server.js
+///   AUTH_KIT_E2E_URL=http://127.0.0.1:4010 flutter test test/contract_e2e_test.dart
+/// Skipped without the variable. This is the check that both sides speak one contract.
+final _maybeUrl = Platform.environment['AUTH_KIT_E2E_URL'];
+
+void main() {
+  final url = _maybeUrl;
+  if (url == null) {
+    test('contract e2e (set AUTH_KIT_E2E_URL to run)', () {}, skip: 'needs a running contract server');
+    return;
+  }
+
+  late Dio dio;
+  late MemorySessionStorage storage;
+  late DioAuthBackend api;
+  var expired = 0;
+  final email = 'e2e${DateTime.now().microsecondsSinceEpoch}@example.com';
+  const password = 'correct-horse-battery';
+
+  Future<String> lastCode(String to, String template) async {
+    final res = await Dio(BaseOptions(baseUrl: url)).get<List<dynamic>>('/__test/mail');
+    final m = res.data!.cast<Map>().lastWhere((m) => m['to'] == to && m['template'] == template);
+    return (m['params'] as Map)['code'] as String;
+  }
+
+  DioAuthBackend client(MemorySessionStorage s, {String device = 'dev-1'}) {
+    final d = Dio(BaseOptions(baseUrl: url));
+    return DioAuthBackend(dio: d, storage: s, device: DeviceInfo(id: device, name: device), onSessionExpired: () => expired++);
+  }
+
+  setUpAll(() {
+    storage = MemorySessionStorage();
+    api = client(storage);
+    dio = api.dio;
+  });
+
+  Future<AuthKitException> failure(Future<void> Function() f) async {
+    try {
+      await f();
+    } on AuthKitException catch (e) {
+      return e;
+    }
+    throw StateError('expected a failure');
+  }
+
+  test('1. register needs the terms, then verify-by-code signs in', () async {
+    expect((await failure(() => api.register(email: email, password: password))).code, AuthErrorCode.termsRequired);
+    await api.register(email: email, password: password, locale: 'en', acceptedVersions: {'terms': 1});
+    expect((await failure(() => api.register(email: email, password: password, acceptedVersions: {'terms': 1}))).code, AuthErrorCode.conflict);
+    expect((await failure(() => api.login(email, password))).code, AuthErrorCode.emailNotVerified);
+
+    await api.verifyEmailWithCode(email, await lastCode(email, 'verify-email'));
+    expect(await storage.read(), isNotNull);
+    final me = await api.getProfile();
+    expect([me.email, me.emailVerified, me.hasPassword], [email, true, true]);
+  });
+
+  test('2. an expired access token is refreshed transparently', () async {
+    await Future<void>.delayed(const Duration(seconds: 3)); // server access TTL is 2 s
+    final before = (await storage.read())!.refreshToken;
+    expect((await api.getProfile()).email, email);
+    expect((await storage.read())!.refreshToken, isNot(before));
+    expect(expired, 0);
+  });
+
+  test('3. legal: list, document, status, accept', () async {
+    final list = await api.listLegal();
+    expect(list.single.type, 'terms');
+    final doc = await api.getLegalDocument('terms', 'en');
+    expect(doc.sections.single.heading, 'Intro');
+    expect((await api.getLegalStatus()).needsReaccept, isFalse);
+    await api.acceptTerms({'terms': 1});
+    expect((await failure(() => api.acceptTerms({'terms': 9}))).code, AuthErrorCode.validation);
+  });
+
+  test('4. a second device shows up in sessions and can be signed out remotely', () async {
+    final tablet = MemorySessionStorage();
+    final other = client(tablet, device: 'tablet');
+    await other.login(email, password);
+    final list = await api.listSessions();
+    expect(list.length, 2);
+    expect(list.where((s) => s.current).length, 1);
+    final remote = list.firstWhere((s) => !s.current);
+    await api.revokeSession(remote.familyId);
+    expect((await failure(() => other.getProfile())).code, AuthErrorCode.unauthorized);
+    expect(await tablet.read(), isNull);
+    expect((await api.listSessions()).length, 1);
+    expect((await api.recentLogins()).any((l) => l.success), isTrue);
+  });
+
+  test('5. locale, wrong password and password change', () async {
+    expect((await api.updateLocale('uk')).locale, 'uk');
+    expect((await failure(() => api.updateLocale('xx'))).code, AuthErrorCode.validation);
+    final before = (await storage.read())!.refreshToken;
+    expect((await failure(() => api.changePassword(current: 'nope-nope-nope', next: 'brand-new-password'))).code, AuthErrorCode.unauthorized);
+    expect((await storage.read())!.refreshToken, before, reason: 'a wrong password must not rotate tokens');
+    await api.changePassword(current: password, next: 'brand-new-password');
+    expect((await api.getProfile()).email, email);
+    await api.login(email, 'brand-new-password');
+  });
+
+  test('6. forgot and reset password', () async {
+    final fresh = client(MemorySessionStorage(), device: 'phone-2');
+    await fresh.forgotPassword(email);
+    await fresh.forgotPassword('ghost@example.com'); // same answer for an unknown address
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final token = await fresh.verifyResetCode(email, await lastCode(email, 'reset-password'));
+    expect((await failure(() => fresh.resetPassword(resetToken: token, newPassword: 'short'))).code, AuthErrorCode.validation);
+    final token2 = await fresh.verifyResetCode(email, await _issueReset(fresh, email, lastCode));
+    await fresh.resetPassword(resetToken: token2, newPassword: 'after-reset-password');
+    await fresh.login(email, 'after-reset-password');
+  });
+
+  test('7. email change goes through the new address, export works', () async {
+    await api.login(email, 'after-reset-password');
+    final newEmail = 'new$email';
+    await api.requestEmailChange(email: newEmail, password: 'after-reset-password');
+    await api.confirmEmailChange(email: newEmail, code: await lastCode(newEmail, 'confirm-new-email'));
+    expect((await api.getProfile()).email, newEmail);
+    final data = await api.exportData();
+    expect((data['user'] as Map)['email'], newEmail);
+  });
+
+  test('8. delete needs the password and then everything stops working', () async {
+    expect((await failure(() => api.deleteAccount(password: 'wrong-wrong-wrong'))).code, AuthErrorCode.unauthorized);
+    await api.deleteAccount(password: 'after-reset-password');
+    expect(await storage.read(), isNull);
+    expect((await failure(() => api.login('new$email', 'after-reset-password'))).code, AuthErrorCode.unauthorized);
+  });
+
+  test('9. errors never echo what was sent', () async {
+    final e = await failure(() => api.login('someone@example.com', 'super-secret-value'));
+    expect(e.toString(), isNot(contains('super-secret-value')));
+    expect(dio.options.baseUrl, url);
+  });
+}
+
+/// The first reset code was consumed above; ask again past the cooldown (disabled on the contract server).
+Future<String> _issueReset(DioAuthBackend api, String email, Future<String> Function(String, String) lastCode) async {
+  await api.forgotPassword(email);
+  await Future<void>.delayed(const Duration(milliseconds: 200));
+  return lastCode(email, 'reset-password');
+}
