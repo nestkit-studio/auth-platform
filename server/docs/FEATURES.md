@@ -1,6 +1,6 @@
 # auth-core: що вже є
 
-Стан на 2026-12-26, версія 0.5.1. Це довідник «що пакет вміє зараз». План і те, що ще не зроблено,
+Стан на 2026-12-27, версія 0.7.2. Це довідник «що пакет вміє зараз». План і те, що ще не зроблено,
 дивись у `PLAN.md`, контракт ендпоінтів у `CONTRACT.md`.
 
 NestJS-пакет без залежності від ORM. Усе, що торкається БД, пошти чи сесій, іде через порти, які
@@ -10,9 +10,9 @@ NestJS-пакет без залежності від ORM. Усе, що торк�
 
 | Імпорт | Що всередині |
 |---|---|
-| `auth-core` | `AuthService`, `LegalService`, `OneTimeTokenService`, `SessionService`, `AuthCoreModule`, DTO, усі порти |
-| `auth-core/http` | Контролери, `JwtSessionIssuer`, guard, фільтр помилок, rate limit |
-| `auth-core/typeorm` | Схеми таблиць і стори під TypeORM |
+| `auth-core` | `AuthService`, `LegalService`, `LegalAdminService`, `ConsentService`, `OneTimeTokenService`, `SessionService`, `AuthCoreModule`, DTO, помилки, тексти помилок, рендер легалу, усі порти |
+| `auth-core/http` | Контролери (`/auth`, `/me`, `/legal`, `/consents`, за бажанням `/admin/legal`), `JwtSessionIssuer`, guard, фільтр помилок, тексти помилок, rate limit |
+| `auth-core/typeorm` | Схеми таблиць і стори під TypeORM (токени, throttle, сесії, журнал входів, legal і його адмінка, згоди, токени провайдерів) |
 | `auth-core/hashers` | `BcryptHasher`, `Argon2Hasher`, `LegacyAwareHasher`, `HibpBreachChecker` |
 | `auth-core/social` | `GoogleVerifier`, `AppleVerifier`, `AppleOAuthClient`, `EncryptingSocialTokenStore` |
 | `auth-core/mail` | Шаблони листів, `TemplatedMailPort`, `ResendTransport`, `NodemailerTransport` |
@@ -39,11 +39,13 @@ Peer-залежності: `@nestjs/common`, `@nestjs/core`, `class-validator`, 
 | `exportData` | JSON `auth-core.export/1`: профіль, провайдери, історія згод, історія входів, дані проєкту; без хешів і токенів; опційно з підтвердженням особи |
 | `deleteAccount` | Пароль або свіжий id-токен; з `deletionGraceMs` лише планує стирання (сесії скасовано, лист з датою), без нього стирає одразу |
 | `purgeDueDeletions` | Стирає акаунти, у яких вийшов строк: хуки чистки, відкликання токена Apple, ізоляція збоїв, ліміт пачки. Запускати за розкладом |
+| `setPassword`, `loginMethods`, `unlinkProvider` | Пароль для акаунта Google/Apple, способи входу, відв'язування провайдера без втрати останнього способу входу |
 | `recentLogins`, `logout`, `logoutAll` | Історія входів, вихід з пристрою чи звідусіль |
 | `idle` | Чекає фонових завдань (для тестів і graceful shutdown) |
 
 Опції: режим верифікації (`code`/`link`), TTL, cooldown, ліміти спроб і тривалість блокування, мінімум
-і максимум пароля, список мов, вхід без підтвердженої пошти, `requireReauthForPasswordless`.
+і максимум пароля, список мов, вхід без підтвердженої пошти, `requireReauthForPasswordless`, `deletionGraceMs`,
+`requireReauthForExport`, `hideRegisteredEmails`.
 
 ## Інші сервіси
 
@@ -51,8 +53,10 @@ Peer-залежності: `@nestjs/common`, `@nestjs/core`, `class-validator`, 
   спроб, видалення після перевірки, час видачі для cooldown.
 - **`SessionService`**: refresh-токени з ротацією, скасування «родини» при повторному використанні,
   вікно `reuseGraceMs` для подвійного запиту, список пристроїв, вихід з одного/інших/усіх, `isActive`.
-- **`LegalService`**: список опублікованих документів, читання з запасною мовою `en`, «що прийняти
-  знову», прийняття лише поточної версії, `missingRequired` для реєстрації.
+- **`LegalService`**: чинні документи (з `effectiveDate`), читання з запасною мовою `en`, «що прийняти знову» з урахуванням
+  суттєвості, строку й блокування, прийняття лише поточної версії, `missingRequired` для реєстрації.
+- **`LegalAdminService`**: огляд, версії, чернетка → публікація, хук `onPublished`.
+- **`ConsentService`**: згоди за категоріями, журнал, перенос вибору з пристрою в акаунт.
 - **`AuthCoreModule`**: `forRoot` / `forRootAsync` збирає `LegalService` і `OneTimeTokenService` над стораами проєкту.
 
 ## HTTP-шар (`auth-core/http`)
@@ -63,11 +67,14 @@ Peer-залежності: `@nestjs/common`, `@nestjs/core`, `class-validator`, 
 | Група | Маршрути |
 |---|---|
 | `/auth` | `register`, `login`, `verify-email`, `resend-verification`, `forgot-password`, `verify-reset-code`, `reset-password`, `google`, `apple`, `refresh`, `logout`, `logout-all`, `change-password` |
-| `/me` | `GET`, `PATCH`, `DELETE`, `export`, `sessions`, `sessions/:familyId`, `sessions/revoke-others`, `logins`, `email`, `email/confirm`, `legal-status`, `accept-terms` |
-| `/legal` | список документів і документ за типом й мовою (публічні) |
+| `/me` | `GET`, `PATCH`, `DELETE`, `POST export`, `sessions`, `sessions/:familyId`, `sessions/revoke-others`, `logins`, `email`, `email/confirm`, `login-methods`, `password`, `identities/:provider`, `legal-status`, `accept-terms` |
+| `/me/consents` | `GET`, `PUT`, `DELETE`, `history`, `claim` |
+| `/consents` | `GET`, `PUT` до входу за `X-Device-Id` |
+| `/legal` | список, документ за типом й мовою (`format=rich` для блоків), `/:type/page` (HTML) |
+| `/admin/legal` | лише з `legalAdmin.authorize`: огляд, версії, чернетка, публікація, видалення чернетки |
 
 Також: `JwtSessionIssuer` (access JWT із `sid` + refresh з ротацією, опційна перевірка живої сесії),
-`AccessTokenGuard` і `@CurrentAuth()`, `AuthExceptionFilter` (відповідь `{ reason }`, 500 без деталей),
+`AccessTokenGuard` і `@CurrentAuth()`, `AuthExceptionFilter` (відповідь `{ reason, retryAfter?, message? }`, 500 без деталей),
 `RateLimitGuard` з правилами за IP, валідація DTO (`whitelist`, ліміти довжин), `X-Device-Id`/`X-Device-Name`
 у контекст запиту.
 
@@ -75,27 +82,27 @@ Peer-залежності: `@nestjs/common`, `@nestjs/core`, `class-validator`, 
 
 `UserStore`, `PasswordHasher`, `SessionIssuer`, `SocialVerifier`, `LoginThrottleStore`, `UserDataExporter`,
 `AccountDeletionHook`, `PasswordBreachChecker`, `SocialTokenStore`, `AppleAuthClient`, `AuthEventSink`,
-`LegalStore`, `TokenStore`, `SessionStore`, `LoginAuditStore`, `MailPort`, `RateLimitStore`.
+`LegalStore`, `LegalAdminStore`, `ConsentStore`, `TokenStore`, `SessionStore`, `LoginAuditStore`, `MailPort`, `RateLimitStore`.
 
 ## Готові адаптери
 
-- **TypeORM** (`auth-core/typeorm`): токени, throttle, сесії, журнал входів, документи й згоди legal,
-  токени провайдерів; схеми з префіксом `auth_core_`, `createAuthCoreEntities({ dateType })`.
+- **TypeORM** (`auth-core/typeorm`): токени, throttle, сесії, журнал входів, документи legal (читання й адмінка), прийняття
+  документів, згоди за категоріями (вибір і журнал), токени провайдерів; схеми з префіксом `auth_core_`, `createAuthCoreEntities({ dateType })`.
   `migrations/postgres.sql` згенерований зі схем. Перевірено на sql.js і на Postgres 16.
 - **Хешери:** bcrypt (або bcryptjs), argon2, перехід між алгоритмами без скидання паролів.
 - **Google/Apple:** перевірка підпису, issuer, audience, терміну й nonce через `jose`.
 - **Apple:** обмін `authorizationCode`, відкликання refresh-токена, ES256 client secret на 10 хвилин.
 - **Шифрування:** токени провайдерів шифруються AES-256-GCM, прив'язані до `userId:provider`.
 - **Пошта:** шаблони en/uk/pl/de/cs для `verify-email`, `reset-password`, `confirm-new-email`,
-  `email-changed`, `new-device`, `account-exists`; екранування HTML, лише http(s)-посилання,
+  `email-changed`, `new-device`, `account-exists`, `deletion-scheduled`, `deletion-cancelled`, `password-changed`; екранування HTML, лише http(s)-посилання,
   захист від CR/LF в адресах; транспорти Resend і nodemailer.
 - **Паролі на витік:** `HibpBreachChecker` за k-anonymity.
 
 ## Тести й інструменти
 
-- 116 юніт- і інтеграційних тестів, 5 на справжньому Postgres (`AUTH_CORE_PG_URL`, без змінної пропускаються).
+- 188 юніт- та інтеграційних тестів (HTTP наскрізно через supertest) і 7 на справжньому Postgres (`AUTH_CORE_PG_URL`, без змінної пропускаються).
 - `contract-server`: живий HTTP-сервер на in-memory сторах для перевірки клієнтів. Flutter-адаптер
-  проганяє проти нього 9 наскрізних сценаріїв.
+  проганяє проти нього 14 наскрізних сценаріїв (згоди, способи входу, блокування, сесії, пільгове видалення, експорт).
 - `scripts/gen-sql.js` генерує міграцію Postgres зі схем.
 
 ## Безпекові властивості

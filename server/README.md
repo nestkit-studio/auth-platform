@@ -9,11 +9,12 @@ NestJS-блоки для auth і legal, які не залежать від ORM.
 
 > Підключення покроково: [`docs/INTEGRATION.md`](docs/INTEGRATION.md). Повний довідник «що вже є»: [`docs/FEATURES.md`](docs/FEATURES.md). Плани: `docs/PLAN.md`.
 
-## Що є (0.1.0)
+## Що є
 
 | Частина | Опис |
 |---|---|
-| `LegalService` | Список опублікованих документів, читання з fallback `en`, статус «що прийняти знову», прийняття з перевіркою актуальної версії |
+| `LegalService` + `LegalAdminService` | Документи з блоками (таблиці, списки, виділення), чинність з дати, суттєва/несуттєва зміна, строк на прийняття, адмінка чернеток, публічна HTML-сторінка, імпорт з Markdown |
+| `ConsentService` | Згоди за категоріями (аналітика, реклама, маркетинг): opt-in, відкликання, журнал, вибір до входу переноситься в акаунт |
 | `OneTimeTokenService` | Одноразові коди (режим «код») і токени (режим «лінк»): HMAC-хеш із pepper, TTL, ліміт спроб, видалення після перевірки |
 | DTO | `ForgotPasswordDto`, `VerifyResetCodeDto`, `ResetPasswordDto`, `VerifyEmailDto` (код або токен), `ResendVerificationDto`, `AcceptTermsDto` |
 | Порти | `LegalStore`, `TokenStore`, `MailPort`, `UserStore`, `PasswordHasher`, `SessionIssuer`, `SocialVerifier`, `LoginThrottleStore`, `UserDataExporter`, `AccountDeletionHook` |
@@ -21,11 +22,11 @@ NestJS-блоки для auth і legal, які не залежать від ORM.
 | `SessionService` | Refresh-токени з ротацією та виявленням повторного використання (крадіжка → вся родина скасована), grace для подвійного запиту, список пристроїв, вихід з одного/інших/усіх |
 | Журнал входів | `LoginAuditStore`: історія входів, лист «вхід з нового пристрою» (не для першого входу) |
 | Зміна email | Код/лінк на нову адресу, лист-сповіщення на стару, пароль обов'язковий |
-| `auth-core/typeorm` | Готові стори й `EntitySchema` (токени, throttle, сесії, журнал входів, legal + журнал згод), таблиці `auth_core_*` |
+| `auth-core/typeorm` | Готові стори й `EntitySchema` (токени, throttle, сесії, журнал входів, legal і його адмінка, згоди, токени провайдерів), таблиці `auth_core_*` |
 | `auth-core/hashers` | `BcryptHasher` (bcrypt або bcryptjs), `Argon2Hasher`, `LegacyAwareHasher` для переходу між алгоритмами |
 | `auth-core/social` | `GoogleVerifier`, `AppleVerifier` (jose, перевірка підпису, issuer, audience, exp) |
 | Видалення й експорт | Пільговий період з відновленням входом і `purgeDueDeletions`; експорт даних JSON (профіль, провайдери, згоди, входи, дані проєкту) |
-| `auth-core/http` | Готові контролери `/auth/*`, `/me/*`, `/legal/*` за контрактом, `JwtSessionIssuer` (access JWT із `sid` + refresh з ротацією), `AccessTokenGuard`, `AuthExceptionFilter` (лише `{ reason }`, 500 без деталей), rate limit за IP, валідація з лімітами довжин |
+| `auth-core/http` | Готові контролери `/auth/*`, `/me/*`, `/legal/*` за контрактом, `JwtSessionIssuer` (access JWT із `sid` + refresh з ротацією), `AccessTokenGuard`, `AuthExceptionFilter` (`{ reason, retryAfter?, message? }`, 500 без деталей; тексти англійською за ключем вмикаються опцією `errorMessages`), rate limit за IP, валідація з лімітами довжин |
 | `auth-core/mail` | Листи 5 мовами (en/uk/pl/de/cs) з екрануванням і перевіркою схеми посилання, `TemplatedMailPort`, `ResendTransport`, `NodemailerTransport`, захист від header injection |
 | `auth-core/testing` | In-memory порти для тестів проєктів |
 | Безпека `AuthService` | Згода на документи при реєстрації й створенні соціального акаунта; пароль: мін. довжина, межа 72 байти (bcrypt), не дорівнює email, перевірка на витік (`HibpBreachChecker`); nonce для Google/Apple; відкликання токена Apple при видаленні; повторна автентифікація для акаунтів без пароля; cooldown у сховищі; відповіді без розкриття існування email; події без секретів |
