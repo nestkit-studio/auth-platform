@@ -1,4 +1,5 @@
 import '../models/account.dart';
+import '../models/consent.dart';
 import '../models/legal.dart';
 import '../models/session_info.dart';
 
@@ -75,6 +76,14 @@ abstract interface class AccountBackend {
   Future<void> requestEmailChange({required String email, String? password, SocialProof? social});
 
   Future<void> confirmEmailChange({required String email, required String code});
+
+  Future<LoginMethods> getLoginMethods();
+
+  /// For an account that signed up with Google/Apple and has no password yet; needs a fresh [social] proof.
+  Future<void> setPassword({required String newPassword, required SocialProof social});
+
+  /// [provider] is 'google' or 'apple'; send [password] or a fresh [social] proof.
+  Future<void> unlinkProvider(String provider, {String? password, SocialProof? social});
 }
 
 /// Devices and sign-in history. `logout` ends the current device only.
@@ -115,4 +124,17 @@ abstract interface class BiometricPreferenceStore {
   Future<bool> isEnabled();
 
   Future<void> setEnabled(bool value);
+}
+
+/// Consent categories. [claimDeviceChoices] moves what the user chose before signing in into the account.
+abstract interface class ConsentBackend {
+  Future<List<ConsentState>> getConsents();
+
+  Future<List<ConsentState>> setConsents(Map<String, bool> choices);
+
+  Future<List<ConsentState>> withdrawAll();
+
+  Future<List<ConsentLogEntry>> consentHistory();
+
+  Future<List<ConsentState>> claimDeviceChoices();
 }

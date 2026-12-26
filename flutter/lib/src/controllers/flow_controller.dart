@@ -8,10 +8,14 @@ enum FlowStatus { idle, loading, success, failure }
 abstract class FlowController extends ChangeNotifier {
   FlowStatus _status = FlowStatus.idle;
   AuthErrorCode? _error;
+  Duration? _retryAfter;
   bool _disposed = false;
 
   FlowStatus get status => _status;
   AuthErrorCode? get error => _error;
+
+  /// Set with `rateLimited` and similar errors: show a countdown or disable the button.
+  Duration? get retryAfter => _retryAfter;
   bool get isLoading => _status == FlowStatus.loading;
 
   /// Runs [action], mapping any failure to [AuthErrorCode]. Returns whether it
@@ -21,6 +25,7 @@ abstract class FlowController extends ChangeNotifier {
     if (isLoading) return false;
     _status = FlowStatus.loading;
     _error = null;
+    _retryAfter = null;
     notify();
     try {
       await action();
@@ -28,6 +33,7 @@ abstract class FlowController extends ChangeNotifier {
       notify();
       return true;
     } on AuthKitException catch (e) {
+      _retryAfter = e.retryAfter;
       _fail(e.code);
     } catch (_) {
       _fail(AuthErrorCode.unknown);

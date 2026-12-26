@@ -19,7 +19,7 @@ Flutter-пакет зі спільними auth- та legal-потоками д�
   `LegalBackend`). Додаток реалізує лише потрібні.
 - Навігація через колбеки, не через роутер.
 
-## Що вже є (0.4.0)
+## Що вже є (0.6.0)
 
 | Контролер | Призначення |
 |---|---|
@@ -30,6 +30,7 @@ Flutter-пакет зі спільними auth- та legal-потоками д�
 | `BiometricLockController` | Біометричне блокування, grace-період у фоні, вмикання лише після успішного скану |
 | `AccountController` | Профіль, мова, зміна email, експорт даних, видалення акаунта |
 | `SessionsController` | Пристрої, історія входів, вихід з одного/інших/усіх, зміна пароля |
+| `ConsentController` | Згоди за категоріями (аналітика, реклама, маркетинг) з екраном `ConsentScreen` |
 | `LegalController` | Список документів і читання одного |
 | `TermsReacceptController` | Що треба прийняти знову, accept / decline |
 
@@ -80,7 +81,7 @@ LoginScreen(
 
 ```yaml
 auth_kit_dio:
-  git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.5.0, path: packages/auth_kit_dio }
+  git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.6.0, path: packages/auth_kit_dio }
 ```
 
 ## Підключення (приклад для Riverpod)
@@ -104,7 +105,7 @@ dependencies:
   auth_kit:
     git:
       url: https://github.com/nestkit-studio/auth-kit.git
-      ref: v0.5.0
+      ref: v0.6.0
 ```
 
 Репо приватне: у CI потрібен доступ (PAT або deploy key).

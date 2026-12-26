@@ -17,14 +17,20 @@ enum AuthErrorCode {
   /// A password account must send the password, a social one a fresh id token.
   reauthRequired,
   passwordBreached,
+
+  /// Unlinking would leave the account with no way to sign in: set a password first.
+  lastLoginMethod,
   unknown,
 }
 
 class AuthKitException implements Exception {
-  const AuthKitException(this.code, {this.cause});
+  const AuthKitException(this.code, {this.cause, this.retryAfter});
 
   final AuthErrorCode code;
   final Object? cause;
+
+  /// How long to wait before trying again (locked account, rate limit, resend cooldown).
+  final Duration? retryAfter;
 
   @override
   String toString() => 'AuthKitException($code${cause == null ? '' : ', $cause'})';

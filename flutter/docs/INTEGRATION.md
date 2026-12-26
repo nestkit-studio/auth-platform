@@ -14,11 +14,11 @@
 ```yaml
 dependencies:
   auth_kit:
-    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.5.0 }
+    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.6.0 }
   auth_kit_dio:
-    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.5.0, path: packages/auth_kit_dio }
+    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.6.0, path: packages/auth_kit_dio }
   auth_kit_platform:        # лише якщо потрібні біометрія, Google/Apple, secure storage
-    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.5.0, path: packages/auth_kit_platform }
+    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.6.0, path: packages/auth_kit_platform }
 ```
 
 **Усі три `ref` мають бути однаковими**, інакше `pub` не зрозуміє залежностей. Оновлюйте разом.
@@ -169,6 +169,36 @@ AccountScreen(
 
 З пільговим періодом `date` не `null`: покажіть дату й скажіть, що вхід до неї скасує видалення. Після відновлення
 спрацьовує `onDeletionCancelled`.
+
+## 9a. Згоди, «що змінилось», способи входу (0.6.0)
+
+**Згоди за категоріями.** До входу (банер при першому запуску) використовуйте `AnonymousConsentBackend`:
+
+```dart
+final anon = ConsentController(backend: AnonymousConsentBackend(dio: dio, device: device));
+ConsentScreen(
+  controller: anon,
+  categories: const [
+    ConsentCategoryInfo(id: 'essential', title: 'Necessary', description: 'Needed to run the app'),
+    ConsentCategoryInfo(id: 'analytics', title: 'Analytics'),
+    ConsentCategoryInfo(id: 'ads', title: 'Ads'),
+  ],
+  onDone: () => context.go('/login'),
+)
+// після входу: signedIn = ConsentController(backend: backend); await signedIn.claimAfterSignIn();
+// умовно вмикайте SDK: if (consent.isAllowed('analytics')) analytics.enable();
+```
+
+`isAllowed` бачить лише збережений вибір, не чернетку. Список категорій і обов'язкових задає бекенд (`ConsentService`).
+
+**Повторне прийняття.** `TermsReacceptScreen` сам показує «що змінилось» і кнопку «Пізніше», доки строк не минув.
+Запам'ятайте «пізніше» на сесію (`onPostponed`) і не показуйте екран знову до наступного запуску. Коли `controller.blocking`
+true, не пускайте далі, поки користувач не прийме.
+
+**Способи входу.** `AccountScreen` показує «Способи входу», дозволяє задати пароль акаунту Google/Apple й відключити
+провайдера (бекенд не дасть лишити акаунт без жодного способу входу: помилка `lastLoginMethod`).
+
+**Блокування входу.** `FlowController.retryAfter` дає тривалість для зворотного відліку; екрани показують її самі.
 
 ## 10. Тести
 

@@ -64,6 +64,23 @@ abstract class AuthStrings {
   String get loginSucceeded;
   String get loginFailed;
   String get deletionCancelledNotice;
+  String get laterButton;
+  String get whatChangedLabel;
+  String get consentTitle;
+  String get acceptAllButton;
+  String get rejectAllButton;
+  String get saveChoicesButton;
+  String get requiredLabel;
+  String get loginMethodsTitle;
+  String get setPasswordButton;
+  String get unlinkButton;
+  String get fallbackNotice;
+
+  /// "Please accept by {date}."
+  String reacceptDeadline(DateTime date);
+
+  /// "Try again in {n}s." for a locked account or a rate limit.
+  String retryIn(int seconds);
 
   /// "Your account will be deleted on {date}. Sign in before then to cancel."
   String deletionScheduledMessage(DateTime date);
@@ -185,6 +202,33 @@ class MapAuthStrings extends AuthStrings {
   @override
   String get deletionCancelledNotice => _('deletionCancelledNotice');
   @override
+  String get laterButton => _('laterButton');
+  @override
+  String get whatChangedLabel => _('whatChangedLabel');
+  @override
+  String get consentTitle => _('consentTitle');
+  @override
+  String get acceptAllButton => _('acceptAllButton');
+  @override
+  String get rejectAllButton => _('rejectAllButton');
+  @override
+  String get saveChoicesButton => _('saveChoicesButton');
+  @override
+  String get requiredLabel => _('requiredLabel');
+  @override
+  String get loginMethodsTitle => _('loginMethodsTitle');
+  @override
+  String get setPasswordButton => _('setPasswordButton');
+  @override
+  String get unlinkButton => _('unlinkButton');
+  @override
+  String get fallbackNotice => _('fallbackNotice');
+  @override
+  String reacceptDeadline(DateTime date) =>
+      _('reacceptDeadline').replaceAll('{date}', date.toLocal().toIso8601String().split('T').first);
+  @override
+  String retryIn(int seconds) => _('retryIn').replaceAll('{n}', '$seconds');
+  @override
   String deletionScheduledMessage(DateTime date) =>
       _('deletionScheduled').replaceAll('{date}', date.toLocal().toIso8601String().split('T').first);
 
@@ -269,7 +313,20 @@ const _en = <String, String>{
   'field.passwordTooShort': 'The password is too short.',
   'field.passwordsMismatch': 'The passwords do not match.',
   'field.termsNotAccepted': 'Accept the terms to continue.',  'deletionCancelledNotice': 'Your account was restored: the deletion you requested has been cancelled.',
-  'deletionScheduled': 'Your account will be deleted on {date}. Sign in before then to cancel.',
+  'deletionScheduled': 'Your account will be deleted on {date}. Sign in before then to cancel.',  'laterButton': 'Later',
+  'whatChangedLabel': 'What changed',
+  'reacceptDeadline': 'Please accept by {date}.',
+  'retryIn': 'Try again in {n}s.',
+  'consentTitle': 'Privacy choices',
+  'acceptAllButton': 'Accept all',
+  'rejectAllButton': 'Reject all',
+  'saveChoicesButton': 'Save choices',
+  'requiredLabel': 'Always on',
+  'loginMethodsTitle': 'Sign-in methods',
+  'setPasswordButton': 'Set a password',
+  'unlinkButton': 'Disconnect',
+  'fallbackNotice': 'This document is not available in your language yet.',
+  'error.lastLoginMethod': 'This is your only way to sign in. Set a password first.',
 };
 
 const _uk = <String, String>{
@@ -341,7 +398,20 @@ const _uk = <String, String>{
   'field.passwordTooShort': 'Пароль занадто короткий.',
   'field.passwordsMismatch': 'Паролі не збігаються.',
   'field.termsNotAccepted': 'Прийміть умови, щоб продовжити.',  'deletionCancelledNotice': 'Акаунт відновлено: запит на видалення скасовано.',
-  'deletionScheduled': 'Акаунт буде видалено {date}. Увійдіть до цієї дати, щоб скасувати.',
+  'deletionScheduled': 'Акаунт буде видалено {date}. Увійдіть до цієї дати, щоб скасувати.',  'laterButton': 'Пізніше',
+  'whatChangedLabel': 'Що змінилось',
+  'reacceptDeadline': 'Прийміть до {date}.',
+  'retryIn': 'Спробуйте через {n} с.',
+  'consentTitle': 'Налаштування приватності',
+  'acceptAllButton': 'Прийняти все',
+  'rejectAllButton': 'Відхилити все',
+  'saveChoicesButton': 'Зберегти вибір',
+  'requiredLabel': 'Завжди ввімкнено',
+  'loginMethodsTitle': 'Способи входу',
+  'setPasswordButton': 'Задати пароль',
+  'unlinkButton': 'Від’єднати',
+  'fallbackNotice': 'Цей документ ще не доступний вашою мовою.',
+  'error.lastLoginMethod': 'Це ваш єдиний спосіб входу. Спершу задайте пароль.',
 };
 
 const _pl = <String, String>{
@@ -413,7 +483,20 @@ const _pl = <String, String>{
   'field.passwordTooShort': 'Hasło jest za krótkie.',
   'field.passwordsMismatch': 'Hasła nie są takie same.',
   'field.termsNotAccepted': 'Zaakceptuj warunki, aby kontynuować.',  'deletionCancelledNotice': 'Konto zostało przywrócone: usunięcie zostało anulowane.',
-  'deletionScheduled': 'Konto zostanie usunięte {date}. Zaloguj się przed tą datą, aby anulować.',
+  'deletionScheduled': 'Konto zostanie usunięte {date}. Zaloguj się przed tą datą, aby anulować.',  'laterButton': 'Później',
+  'whatChangedLabel': 'Co się zmieniło',
+  'reacceptDeadline': 'Zaakceptuj do {date}.',
+  'retryIn': 'Spróbuj ponownie za {n} s.',
+  'consentTitle': 'Ustawienia prywatności',
+  'acceptAllButton': 'Zaakceptuj wszystko',
+  'rejectAllButton': 'Odrzuć wszystko',
+  'saveChoicesButton': 'Zapisz wybór',
+  'requiredLabel': 'Zawsze włączone',
+  'loginMethodsTitle': 'Metody logowania',
+  'setPasswordButton': 'Ustaw hasło',
+  'unlinkButton': 'Odłącz',
+  'fallbackNotice': 'Ten dokument nie jest jeszcze dostępny w twoim języku.',
+  'error.lastLoginMethod': 'To twój jedyny sposób logowania. Najpierw ustaw hasło.',
 };
 
 const _de = <String, String>{
@@ -485,7 +568,20 @@ const _de = <String, String>{
   'field.passwordTooShort': 'Das Passwort ist zu kurz.',
   'field.passwordsMismatch': 'Die Passwörter stimmen nicht überein.',
   'field.termsNotAccepted': 'Bitte die Bedingungen akzeptieren, um fortzufahren.',  'deletionCancelledNotice': 'Dein Konto wurde wiederhergestellt: Die Löschung wurde abgebrochen.',
-  'deletionScheduled': 'Dein Konto wird am {date} gelöscht. Melde dich vorher an, um abzubrechen.',
+  'deletionScheduled': 'Dein Konto wird am {date} gelöscht. Melde dich vorher an, um abzubrechen.',  'laterButton': 'Später',
+  'whatChangedLabel': 'Was sich geändert hat',
+  'reacceptDeadline': 'Bitte bis {date} akzeptieren.',
+  'retryIn': 'Versuche es in {n} s erneut.',
+  'consentTitle': 'Datenschutz-Einstellungen',
+  'acceptAllButton': 'Alle akzeptieren',
+  'rejectAllButton': 'Alle ablehnen',
+  'saveChoicesButton': 'Auswahl speichern',
+  'requiredLabel': 'Immer aktiv',
+  'loginMethodsTitle': 'Anmeldemethoden',
+  'setPasswordButton': 'Passwort festlegen',
+  'unlinkButton': 'Trennen',
+  'fallbackNotice': 'Dieses Dokument ist in deiner Sprache noch nicht verfügbar.',
+  'error.lastLoginMethod': 'Das ist deine einzige Anmeldemethode. Lege zuerst ein Passwort fest.',
 };
 
 const _cs = <String, String>{
@@ -557,7 +653,20 @@ const _cs = <String, String>{
   'field.passwordTooShort': 'Heslo je příliš krátké.',
   'field.passwordsMismatch': 'Hesla se neshodují.',
   'field.termsNotAccepted': 'Pro pokračování přijměte podmínky.',  'deletionCancelledNotice': 'Účet byl obnoven: smazání bylo zrušeno.',
-  'deletionScheduled': 'Účet bude smazán {date}. Přihlaste se před tímto datem a smazání zrušíte.',
+  'deletionScheduled': 'Účet bude smazán {date}. Přihlaste se před tímto datem a smazání zrušíte.',  'laterButton': 'Později',
+  'whatChangedLabel': 'Co se změnilo',
+  'reacceptDeadline': 'Přijměte do {date}.',
+  'retryIn': 'Zkuste to znovu za {n} s.',
+  'consentTitle': 'Nastavení soukromí',
+  'acceptAllButton': 'Přijmout vše',
+  'rejectAllButton': 'Odmítnout vše',
+  'saveChoicesButton': 'Uložit volbu',
+  'requiredLabel': 'Vždy zapnuto',
+  'loginMethodsTitle': 'Způsoby přihlášení',
+  'setPasswordButton': 'Nastavit heslo',
+  'unlinkButton': 'Odpojit',
+  'fallbackNotice': 'Tento dokument zatím není ve vašem jazyce.',
+  'error.lastLoginMethod': 'Toto je váš jediný způsob přihlášení. Nejprve nastavte heslo.',
 };
 
 /// Bundled translations by language code.

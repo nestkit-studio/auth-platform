@@ -28,6 +28,11 @@ void main() {
   final email = 'e2e${DateTime.now().microsecondsSinceEpoch}@example.com';
   const password = 'correct-horse-battery';
 
+  Future<List<Map>> mailsTo(String to) async {
+    final res = await Dio(BaseOptions(baseUrl: url)).get<List<dynamic>>('/__test/mail');
+    return res.data!.cast<Map>().where((m) => m['to'] == to).toList();
+  }
+
   Future<String> lastCode(String to, String template) async {
     final res = await Dio(BaseOptions(baseUrl: url)).get<List<dynamic>>('/__test/mail');
     final m = res.data!.cast<Map>().lastWhere((m) => m['to'] == to && m['template'] == template);
@@ -138,6 +143,74 @@ void main() {
     expect(await api.deleteAccount(password: 'after-reset-password'), isNull);
     expect(await storage.read(), isNull);
     expect((await failure(() => api.login('new$email', 'after-reset-password'))).code, AuthErrorCode.unauthorized);
+  });
+
+  test('10. consents: choose before signing in, carry it into the account, withdraw', () async {
+    final anon = AnonymousConsentBackend(dio: Dio(BaseOptions(baseUrl: url)), device: DeviceInfo(id: 'e2e-device-${DateTime.now().microsecondsSinceEpoch}'));
+    final before = await anon.getConsents();
+    expect(before.map((c) => c.category), ['essential', 'analytics', 'ads']);
+    expect(before.every((c) => !c.decided), isTrue);
+    expect(before.first.granted, isTrue); // required
+    await anon.setConsents({'analytics': true, 'ads': true});
+
+    final mail2 = 'consent${DateTime.now().microsecondsSinceEpoch}@example.com';
+    final s2 = MemorySessionStorage();
+    final me = client(s2, device: 'consent-phone');
+    await me.register(email: mail2, password: password, acceptedVersions: {'terms': 1});
+    await me.verifyEmailWithCode(mail2, await lastCode(mail2, 'verify-email'));
+    expect((await me.getConsents()).every((c) => !c.decided), isTrue);
+
+    // the device id of this client is different from the anonymous one, so claim it explicitly
+    final claimer = Dio(BaseOptions(baseUrl: url, headers: {'X-Device-Id': anon.dio.options.headers['X-Device-Id']}));
+    final access = (await s2.read())!.accessToken;
+    final claimed = await claimer.post<List<dynamic>>('/me/consents/claim', options: Options(headers: {'Authorization': 'Bearer $access'}));
+    expect((claimed.data!.cast<Map>().firstWhere((c) => c['category'] == 'analytics'))['granted'], true);
+
+    expect((await me.setConsents({'ads': false})).firstWhere((c) => c.category == 'ads').granted, isFalse);
+    expect((await failure(() => me.setConsents({'essential': false}))).code, AuthErrorCode.validation);
+    final withdrawn = await me.withdrawAll();
+    expect(withdrawn.where((c) => c.granted).map((c) => c.category), ['essential']);
+    expect((await me.consentHistory()).length, greaterThanOrEqualTo(3));
+  });
+
+  test('11. a Google account: methods, cannot drop the last one, sets a password, then can', () async {
+    final gmail = 'g${DateTime.now().microsecondsSinceEpoch}@example.com';
+    final st = MemorySessionStorage();
+    final g = client(st, device: 'g-phone');
+    final token = SocialIdToken(idToken: 'fake:sub-${DateTime.now().microsecondsSinceEpoch}:$gmail');
+    expect((await failure(() => g.signInWithGoogle(token))).code, AuthErrorCode.termsRequired);
+    await g.signInWithGoogle(token, acceptedVersions: {'terms': 1});
+
+    var m = await g.getLoginMethods();
+    expect([m.hasPassword, m.providers], [false, ['google']]);
+    final proof = SocialProof(provider: SocialProviderKind.google, idToken: token.idToken);
+    expect((await failure(() => g.unlinkProvider('google', social: proof))).code, AuthErrorCode.lastLoginMethod);
+    expect((await failure(() => g.setPassword(newPassword: 'short', social: proof))).code, AuthErrorCode.validation);
+
+    await g.setPassword(newPassword: 'google-user-password', social: proof);
+    m = await g.getLoginMethods();
+    expect(m.hasPassword, isTrue);
+    expect((await mailsTo(gmail)).any((x) => x['template'] == 'password-changed'), isTrue);
+    expect((await failure(() => g.setPassword(newPassword: 'another-password-1', social: proof))).code, AuthErrorCode.conflict);
+
+    await g.unlinkProvider('google', password: 'google-user-password');
+    expect((await g.getLoginMethods()).providers, isEmpty);
+    await g.login(gmail, 'google-user-password');
+  });
+
+  test('12. repeated wrong passwords lock the account and say how long to wait', () async {
+    final lockMail = 'lock${DateTime.now().microsecondsSinceEpoch}@example.com';
+    final st = MemorySessionStorage();
+    final c = client(st, device: 'lock-phone');
+    await c.register(email: lockMail, password: password, acceptedVersions: {'terms': 1});
+    await c.verifyEmailWithCode(lockMail, await lastCode(lockMail, 'verify-email'));
+    AuthKitException? last;
+    for (var i = 0; i < 6; i++) {
+      last = await failure(() => c.login(lockMail, 'wrong-password-$i'));
+    }
+    expect(last!.retryAfter, isNotNull);
+    expect(last.retryAfter!.inSeconds, greaterThan(60));
+    expect(last.code, AuthErrorCode.rateLimited);
   });
 
   test('9. errors never echo what was sent', () async {

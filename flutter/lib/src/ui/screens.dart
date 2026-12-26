@@ -24,6 +24,12 @@ class _Watch extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(listenable: controller, builder: (c, _) => builder(c));
 }
 
+String _message(FlowController ctl, AuthStrings s) {
+  final wait = ctl.retryAfter;
+  final base = s.errorFor(ctl.error!);
+  return wait == null ? base : '$base ${s.retryIn(wait.inSeconds)}';
+}
+
 List<Widget> _gap(double h, List<Widget> children) => [
       for (var i = 0; i < children.length; i++) ...[
         if (i > 0) SizedBox(height: h),
@@ -32,7 +38,7 @@ List<Widget> _gap(double h, List<Widget> children) => [
     ];
 
 Widget? _errorOf(BuildContext c, FlowController ctl, AuthStrings s, AuthSlots slots) =>
-    ctl.error == null ? null : slots.error(c, s.errorFor(ctl.error!));
+    ctl.error == null ? null : slots.error(c, _message(ctl, s));
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
@@ -370,12 +376,14 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   }
 }
 
-/// Renders a legal document. Replace via [sectionBuilder] to match the app.
+/// Renders a legal document with its blocks (text, lists, tables, highlights).
+/// Replace single sections through [sectionBuilder] to match the app.
 class LegalDocumentView extends StatelessWidget {
-  const LegalDocumentView({super.key, required this.document, this.sectionBuilder});
+  const LegalDocumentView({super.key, required this.document, this.sectionBuilder, this.strings = const EnglishAuthStrings()});
 
   final LegalDocument document;
   final Widget Function(BuildContext, LegalSection)? sectionBuilder;
+  final AuthStrings strings;
 
   @override
   Widget build(BuildContext context) {
@@ -384,6 +392,8 @@ class LegalDocumentView extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         Text(document.title, style: theme.textTheme.headlineSmall),
+        if (document.isFallback)
+          Padding(padding: const EdgeInsets.only(top: 8), child: Text(strings.fallbackNotice, style: theme.textTheme.bodySmall)),
         const SizedBox(height: 12),
         for (final section in document.sections)
           sectionBuilder?.call(context, section) ??
@@ -391,12 +401,54 @@ class LegalDocumentView extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   if (section.heading != null) Text(section.heading!, style: theme.textTheme.titleMedium),
-                  for (final p in section.paragraphs)
-                    Padding(padding: const EdgeInsets.only(top: 6), child: Text(p)),
+                  for (final b in section.blocks) Padding(padding: const EdgeInsets.only(top: 8), child: _block(context, b)),
                 ]),
               ),
       ],
     );
+  }
+
+  Widget _block(BuildContext context, LegalBlock b) {
+    final theme = Theme.of(context);
+    switch (b) {
+      case LegalText():
+        return Text(b.text);
+      case LegalSubheading():
+        return Text(b.text, style: theme.textTheme.titleSmall);
+      case LegalBullets():
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final i in b.items)
+            Padding(padding: const EdgeInsets.only(top: 2), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('•  '),
+              Expanded(child: Text(i)),
+            ])),
+        ]);
+      case LegalTable():
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: DataTable(
+            columns: [for (final h in b.headers) DataColumn(label: Text(h))],
+            rows: [for (final r in b.rows) DataRow(cells: [for (final c in r) DataCell(Text(c))])],
+          ),
+        );
+      case LegalHighlight():
+        final color = switch (b.tone) {
+          LegalTone.warning => Colors.orange,
+          LegalTone.danger => theme.colorScheme.error,
+          LegalTone.success => Colors.green,
+          _ => theme.colorScheme.primary,
+        };
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(border: Border(left: BorderSide(color: color, width: 4)), color: color.withValues(alpha: 0.08)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(b.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            Text(b.text),
+          ]),
+        );
+    }
   }
 }
 
@@ -437,7 +489,7 @@ class _LegalScreenState extends State<LegalScreen> {
         body: switch (ctl) {
           _ when ctl.isLoading => const Center(child: CircularProgressIndicator()),
           _ when ctl.error != null => Center(child: widget.slots.error(c, widget.strings.errorFor(ctl.error!))),
-          _ when ctl.current != null => LegalDocumentView(document: ctl.current!),
+          _ when ctl.current != null => LegalDocumentView(document: ctl.current!, strings: widget.strings),
           _ => const SizedBox.shrink(),
         },
       ),
@@ -452,6 +504,7 @@ class TermsReacceptScreen extends StatefulWidget {
     this.strings = const EnglishAuthStrings(),
     this.slots = const AuthSlots(),
     this.onAccepted,
+    this.onPostponed,
     this.documentTile,
   });
 
@@ -460,7 +513,11 @@ class TermsReacceptScreen extends StatefulWidget {
   final AuthSlots slots;
   final VoidCallback? onAccepted;
 
-  /// Builds one row per pending document, e.g. a tile that opens [LegalScreen].
+  /// The user chose "later" (only offered during the grace period).
+  final VoidCallback? onPostponed;
+
+  /// Builds one row per pending document, e.g. a tile that opens [LegalScreen]. The default row
+  /// shows the type, the version and what changed.
   final Widget Function(BuildContext, LegalDocumentSummary)? documentTile;
 
   @override
@@ -488,11 +545,24 @@ class _TermsReacceptScreenState extends State<TermsReacceptScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: _gap(slots.spacing, [
             for (final d in ctl.pending)
-              widget.documentTile?.call(c, d) ?? ListTile(title: Text(d.type), subtitle: Text('v${d.version}')),
+              widget.documentTile?.call(c, d) ??
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(d.type),
+                    subtitle: Text([
+                      'v${d.version}',
+                      if (d.changeSummary != null) '${s.whatChangedLabel}: ${d.changeSummary}',
+                    ].join('\n')),
+                  ),
+            if (ctl.canPostpone && ctl.requiredBy != null) Text(s.reacceptDeadline(ctl.requiredBy!)),
             ?_errorOf(c, ctl, s, slots),
             slots.primaryButton(c, label: s.acceptButton, loading: ctl.isLoading, onPressed: () async {
               if (await ctl.accept()) widget.onAccepted?.call();
             }),
+            if (ctl.canPostpone)
+              slots.secondaryButton(c, label: s.laterButton, onPressed: () {
+                if (ctl.postpone()) widget.onPostponed?.call();
+              }),
             slots.secondaryButton(c, label: s.declineButton, onPressed: ctl.decline),
           ]),
         ),

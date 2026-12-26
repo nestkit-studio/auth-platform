@@ -3,18 +3,26 @@ import 'package:flutter/material.dart';
 import '../backend/auth_backend.dart';
 import '../controllers/account_controller.dart';
 import '../controllers/biometric_lock_controller.dart';
+import '../controllers/consent_controller.dart';
 import '../controllers/flow_controller.dart';
 import '../controllers/sessions_controller.dart';
 import '../controllers/social_sign_in_controller.dart';
 import '../models/account.dart';
 import '../models/auth_kit_exception.dart';
+import '../models/consent.dart';
 import 'auth_slots.dart';
 import 'auth_strings.dart';
 
 Widget _watch(Listenable l, WidgetBuilder b) => ListenableBuilder(listenable: l, builder: (c, _) => b(c));
 
+String _message(FlowController ctl, AuthStrings s) {
+  final wait = ctl.retryAfter;
+  final base = s.errorFor(ctl.error!);
+  return wait == null ? base : '$base ${s.retryIn(wait.inSeconds)}';
+}
+
 Widget? _err(BuildContext c, FlowController ctl, AuthStrings s, AuthSlots slots) =>
-    ctl.error == null ? null : slots.error(c, s.errorFor(ctl.error!));
+    ctl.error == null ? null : slots.error(c, _message(ctl, s));
 
 /// Google and Apple buttons. When the backend answers `termsRequired` (a new
 /// account), [onTermsRequired] lets the app show the documents; call the same
@@ -229,6 +237,7 @@ class _AccountScreenState extends State<AccountScreen> {
   final _newEmail = TextEditingController();
   final _password = TextEditingController();
   final _code = TextEditingController();
+  final _newPassword = TextEditingController();
   bool _codeSent = false;
 
   @override
@@ -242,6 +251,7 @@ class _AccountScreenState extends State<AccountScreen> {
     _newEmail.dispose();
     _password.dispose();
     _code.dispose();
+    _newPassword.dispose();
     super.dispose();
   }
 
@@ -263,6 +273,19 @@ class _AccountScreenState extends State<AccountScreen> {
     final ok = await widget.controller.requestEmailChange(_newEmail.text,
         password: hasPassword ? _password.text : null, social: proof);
     if (ok) setState(() => _codeSent = true);
+  }
+
+  Future<void> _setPassword() async {
+    final proof = await _proof();
+    if (proof == null) return;
+    if (await widget.controller.setPassword(_newPassword.text, proof)) _newPassword.clear();
+  }
+
+  Future<void> _unlink(String provider) async {
+    final hasPassword = widget.controller.loginMethods?.hasPassword ?? widget.controller.profile?.hasPassword ?? true;
+    final proof = hasPassword ? null : await _proof();
+    if (!hasPassword && proof == null) return;
+    await widget.controller.unlinkProvider(provider, password: hasPassword ? _password.text : null, social: proof);
   }
 
   Future<void> _delete() async {
@@ -320,6 +343,23 @@ class _AccountScreenState extends State<AccountScreen> {
                   onChanged: (on) => on ? bio.enable(s.biometricLabel) : bio.disable(),
                 ),
               SizedBox(height: slots.spacing),
+              if (ctl.loginMethods case final m?) ...[
+                Text(s.loginMethodsTitle, style: Theme.of(c).textTheme.titleMedium),
+                if (m.hasPassword) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.password), title: Text(s.passwordLabel)),
+                for (final provider in m.providers)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(provider == 'apple' ? Icons.apple : Icons.account_circle_outlined),
+                    title: Text(provider == 'apple' ? 'Apple' : 'Google'),
+                    trailing: TextButton(onPressed: ctl.isLoading ? null : () => _unlink(provider), child: Text(s.unlinkButton)),
+                  ),
+                if (!m.hasPassword && widget.socialSource != null) ...[
+                  slots.field(c, controller: _newPassword, label: s.newPasswordLabel, obscure: true, autofillHints: const [AutofillHints.newPassword], showLabel: s.showPassword, hideLabel: s.hidePassword),
+                  SizedBox(height: slots.spacing),
+                  slots.secondaryButton(c, label: s.setPasswordButton, onPressed: ctl.isLoading ? null : _setPassword),
+                ],
+                SizedBox(height: slots.spacing),
+              ],
               Text(s.changeEmailTitle, style: Theme.of(c).textTheme.titleMedium),
               SizedBox(height: slots.spacing),
               slots.field(c, controller: _newEmail, label: s.newEmailLabel, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.email]),
@@ -353,6 +393,81 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Analytics, ads and marketing consent. Show it as a first-launch banner (with [onDone]) or as a settings
+/// page. Nothing is on until the user turns it on; "Reject all" is as easy as "Accept all".
+class ConsentScreen extends StatefulWidget {
+  const ConsentScreen({
+    super.key,
+    required this.controller,
+    required this.categories,
+    this.strings = const EnglishAuthStrings(),
+    this.slots = const AuthSlots(),
+    this.intro,
+    this.onDone,
+  });
+
+  final ConsentController controller;
+
+  /// Texts for each category the backend knows (ids must match). Unknown ids are skipped.
+  final List<ConsentCategoryInfo> categories;
+  final AuthStrings strings;
+  final AuthSlots slots;
+
+  /// A short explanation above the switches (what the data is used for).
+  final Widget? intro;
+  final VoidCallback? onDone;
+
+  @override
+  State<ConsentScreen> createState() => _ConsentScreenState();
+}
+
+class _ConsentScreenState extends State<ConsentScreen> {
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.load();
+  }
+
+  Future<void> _run(Future<bool> Function() action) async {
+    if (await action()) widget.onDone?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.strings;
+    final slots = widget.slots;
+    final ctl = widget.controller;
+    return _watch(
+      ctl,
+      (c) => slots.scaffold(
+        c,
+        title: s.consentTitle,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.intro != null) Padding(padding: EdgeInsets.only(bottom: slots.spacing), child: widget.intro),
+            for (final info in widget.categories)
+              if (ctl.states.where((x) => x.category == info.id).firstOrNull case final state?)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(info.title),
+                  subtitle: Text([?info.description, if (state.required) s.requiredLabel].join('\n')),
+                  value: ctl.isGranted(info.id),
+                  onChanged: state.required || ctl.isLoading ? null : (v) => ctl.toggle(info.id, v),
+                ),
+            SizedBox(height: slots.spacing),
+            ?_err(c, ctl, s, slots),
+            slots.primaryButton(c, label: s.acceptAllButton, loading: ctl.isLoading, onPressed: () => _run(ctl.acceptAll)),
+            slots.secondaryButton(c, label: s.rejectAllButton, onPressed: ctl.isLoading ? null : () => _run(ctl.rejectAll)),
+            slots.secondaryButton(c,
+                label: s.saveChoicesButton, onPressed: ctl.isLoading || !ctl.hasUnsavedChanges ? null : () => _run(ctl.save)),
+          ],
+        ),
+      ),
     );
   }
 }

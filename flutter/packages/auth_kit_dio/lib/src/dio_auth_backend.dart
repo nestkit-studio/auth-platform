@@ -23,7 +23,8 @@ class DioAuthBackend
         CredentialsBackend,
         SocialBackend,
         AccountBackend,
-        SessionsBackend {
+        SessionsBackend,
+        ConsentBackend {
   DioAuthBackend({
     required this.dio,
     required this.storage,
@@ -135,6 +136,8 @@ class DioAuthBackend
           })));
 
   // LegalBackend
+  DateTime? _day(Object? v) => v is String ? DateTime.parse(v) : null;
+
   @override
   Future<List<LegalDocumentSummary>> listLegal() => _call(() async {
         final res = await dio.get<dynamic>('/legal');
@@ -150,22 +153,41 @@ class DioAuthBackend
 
   @override
   Future<LegalDocument> getLegalDocument(String type, String locale) => _call(() async {
-        final res = await dio.get<dynamic>('/legal/$type', queryParameters: {'lang': locale});
+        final res = await dio.get<dynamic>('/legal/$type', queryParameters: {'lang': locale, 'format': 'rich'});
         final d = res.data as Map;
         return LegalDocument(
           type: d['type'] as String,
           version: d['version'] as int,
           title: d['title'] as String,
           effectiveDate: DateTime.parse(d['effectiveDate'] as String),
+          changeSummary: d['changeSummary'] as String?,
+          isFallback: d['isFallback'] == true,
           sections: [
             for (final s in d['sections'] as List)
               LegalSection(
                 heading: s['heading'] as String?,
                 paragraphs: [for (final p in (s['paragraphs'] as List? ?? const [])) p as String],
+                blocks: s['blocks'] is List ? [for (final b in s['blocks'] as List) _block(b as Map)] : null,
               ),
           ],
         );
       });
+
+  LegalBlock _block(Map b) => switch (b['type']) {
+        'text' => LegalText(b['text'] as String),
+        'subheading' => LegalSubheading(b['text'] as String),
+        'bullets' => LegalBullets([for (final i in b['items'] as List) i as String]),
+        'table' => LegalTable(
+            headers: [for (final h in b['headers'] as List) h as String],
+            rows: [for (final r in b['rows'] as List) [for (final c in r as List) c as String]],
+          ),
+        'highlight' => LegalHighlight(
+            title: b['title'] as String,
+            text: b['text'] as String,
+            tone: LegalTone.values.asNameMap()[b['tone']] ?? LegalTone.info,
+          ),
+        _ => LegalText('${b['text'] ?? ''}'), // an unknown block from a newer backend still shows its text
+      };
 
   @override
   Future<LegalStatus> getLegalStatus() => _call(() async {
@@ -176,6 +198,9 @@ class DioAuthBackend
               type: d['type'] as String,
               version: d['version'] as int,
               effectiveDate: DateTime.parse(d['effectiveDate'] as String),
+              changeSummary: d['changeSummary'] as String?,
+              requiredBy: _day(d['requiredBy']),
+              blocking: d['blocking'] != false,
             ),
         ]);
       });
@@ -283,4 +308,104 @@ class DioAuthBackend
         final res = await dio.post<dynamic>('/auth/change-password', data: {'current': current, 'next': next});
         if (res.data is Map && (res.data as Map)['accessToken'] != null) await _saveSession(res);
       });
+
+  // AccountBackend: login methods
+  @override
+  Future<LoginMethods> getLoginMethods() => _call(() async {
+        final d = (await dio.get<dynamic>('/me/login-methods')).data as Map;
+        return LoginMethods(hasPassword: d['hasPassword'] as bool, providers: [for (final p in d['providers'] as List) p as String]);
+      });
+
+  @override
+  Future<void> setPassword({required String newPassword, required SocialProof social}) => _call(() async {
+        final res = await dio.post<dynamic>('/me/password', data: {'newPassword': newPassword, 'social': _proof(social)});
+        if (res.data is Map && (res.data as Map)['accessToken'] != null) await _saveSession(res);
+      });
+
+  @override
+  Future<void> unlinkProvider(String provider, {String? password, SocialProof? social}) =>
+      _call(() => dio.delete<dynamic>('/me/identities/$provider', data: {'password': ?password, 'social': ?_proof(social)}));
+
+  // ConsentBackend
+  List<ConsentState> _consents(Object? data) => [
+        for (final c in data as List)
+          ConsentState(
+            category: c['category'] as String,
+            granted: c['granted'] as bool,
+            decided: c['decided'] as bool,
+            required: c['required'] == true,
+            updatedAt: _day(c['updatedAt']),
+          ),
+      ];
+
+  @override
+  Future<List<ConsentState>> getConsents() => _call(() async => _consents((await dio.get<dynamic>('/me/consents')).data));
+
+  @override
+  Future<List<ConsentState>> setConsents(Map<String, bool> choices) =>
+      _call(() async => _consents((await dio.put<dynamic>('/me/consents', data: {'choices': choices})).data));
+
+  @override
+  Future<List<ConsentState>> withdrawAll() => _call(() async => _consents((await dio.delete<dynamic>('/me/consents')).data));
+
+  @override
+  Future<List<ConsentState>> claimDeviceChoices() => _call(() async => _consents((await dio.post<dynamic>('/me/consents/claim')).data));
+
+  @override
+  Future<List<ConsentLogEntry>> consentHistory() => _call(() async {
+        final res = await dio.get<dynamic>('/me/consents/history');
+        return [
+          for (final h in res.data as List)
+            ConsentLogEntry(category: h['category'] as String, granted: h['granted'] as bool, at: DateTime.parse(h['at'] as String)),
+        ];
+      });
+}
+
+/// Consent before the user signs in (the first-launch banner): the same API by `X-Device-Id`.
+/// After signing in call `ConsentController.claimAfterSignIn` on the signed-in backend.
+class AnonymousConsentBackend implements ConsentBackend {
+  AnonymousConsentBackend({required this.dio, required DeviceInfo device}) {
+    dio.options.headers['X-Device-Id'] = device.id;
+  }
+
+  final Dio dio;
+
+  List<ConsentState> _parse(Object? data) => [
+        for (final c in data as List)
+          ConsentState(
+            category: c['category'] as String,
+            granted: c['granted'] as bool,
+            decided: c['decided'] as bool,
+            required: c['required'] == true,
+            updatedAt: c['updatedAt'] is String ? DateTime.parse(c['updatedAt'] as String) : null,
+          ),
+      ];
+
+  Future<T> _call<T>(Future<T> Function() fn) async {
+    try {
+      return await fn();
+    } catch (e) {
+      throw mapDioError(e);
+    }
+  }
+
+  @override
+  Future<List<ConsentState>> getConsents() => _call(() async => _parse((await dio.get<dynamic>('/consents')).data));
+
+  @override
+  Future<List<ConsentState>> setConsents(Map<String, bool> choices) =>
+      _call(() async => _parse((await dio.put<dynamic>('/consents', data: {'choices': choices})).data));
+
+  /// Rejecting everything before sign-in: sends `false` for each optional category the backend listed.
+  @override
+  Future<List<ConsentState>> withdrawAll() => _call(() async {
+        final now = _parse((await dio.get<dynamic>('/consents')).data);
+        return _parse((await dio.put<dynamic>('/consents', data: {'choices': {for (final s in now) if (!s.required) s.category: false}})).data);
+      });
+
+  @override
+  Future<List<ConsentState>> claimDeviceChoices() => getConsents();
+
+  @override
+  Future<List<ConsentLogEntry>> consentHistory() async => const [];
 }

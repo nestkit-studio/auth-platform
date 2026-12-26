@@ -13,6 +13,7 @@ typedef Handler = ({int status, Object? body}) Function(RequestOptions);
 class FakeAdapter implements HttpClientAdapter {
   final routes = <String, Handler>{};
   final requests = <RequestOptions>[];
+  final responseHeaders = <String, Map<String, String>>{};
 
   @override
   Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
@@ -22,6 +23,7 @@ class FakeAdapter implements HttpClientAdapter {
     final r = handler(options);
     return ResponseBody.fromString(jsonEncode(r.body), r.status, headers: {
       Headers.contentTypeHeader: ['application/json'],
+      for (final e in (responseHeaders['${options.method} ${options.path}'] ?? const <String, String>{}).entries) e.key: [e.value],
     });
   }
 
@@ -158,7 +160,7 @@ void main() {
 
   test('legal documents are parsed', () async {
     adapter.routes['GET /legal/terms'] = (o) {
-      expect(o.queryParameters, {'lang': 'uk'});
+      expect(o.queryParameters, {'lang': 'uk', 'format': 'rich'});
       return ok({
         'type': 'terms', 'version': 2, 'title': 'T', 'effectiveDate': '2026-01-01',
         'sections': [{'heading': 'h', 'paragraphs': ['p']}, {'paragraphs': []}],
@@ -168,6 +170,119 @@ void main() {
     expect(d.version, 2);
     expect(d.sections.first.paragraphs, ['p']);
     expect(d.sections.last.heading, isNull);
+  });
+
+  test('rich blocks, the change note and the fallback flag are parsed; unknown blocks keep their text', () async {
+    adapter.routes['GET /legal/privacy'] = (_) => ok({
+          'type': 'privacy', 'version': 3, 'title': 'P', 'effectiveDate': '2026-01-01', 'changeSummary': 'New', 'isFallback': true,
+          'sections': [
+            {'heading': 'H', 'blocks': [
+              {'type': 'text', 'text': 'a'},
+              {'type': 'subheading', 'text': 's'},
+              {'type': 'bullets', 'items': ['x', 'y']},
+              {'type': 'table', 'headers': ['k', 'v'], 'rows': [['1', '2']]},
+              {'type': 'highlight', 'title': 'T', 'text': 'B', 'tone': 'danger'},
+              {'type': 'video', 'text': 'fallback text'},
+            ]},
+          ],
+        });
+    final d = await backend.getLegalDocument('privacy', 'uk');
+    expect([d.changeSummary, d.isFallback], ['New', true]);
+    final blocks = d.sections.single.blocks;
+    expect(blocks.map((b) => b.runtimeType.toString()), ['LegalText', 'LegalSubheading', 'LegalBullets', 'LegalTable', 'LegalHighlight', 'LegalText']);
+    expect((blocks[4] as LegalHighlight).tone, LegalTone.danger);
+    expect((blocks[5] as LegalText).text, 'fallback text');
+  });
+
+  test('legal status carries the deadline and whether it blocks', () async {
+    adapter.routes['GET /me/legal-status'] = (_) => ok({
+          'needsReaccept': true, 'blocking': false,
+          'pending': [{'type': 'terms', 'version': 3, 'effectiveDate': '2026-03-01', 'changeSummary': 'x', 'requiredBy': '2026-03-15', 'blocking': false}],
+        });
+    final st = await backend.getLegalStatus();
+    expect(st.blocking, isFalse);
+    expect(st.pending.single.requiredBy, DateTime.parse('2026-03-15'));
+    expect(st.pending.single.changeSummary, 'x');
+  });
+
+  test('retry-after comes from the body, or from the header', () async {
+    adapter.routes['POST /auth/login'] = (_) => (status: 429, body: {'reason': 'account_locked', 'retryAfter': 120});
+    var e = await _fail(() => backend.login('a@b.c', 'pw'));
+    expect([e.code, e.retryAfter], [AuthErrorCode.rateLimited, const Duration(seconds: 120)]);
+
+    adapter.routes['POST /auth/login'] = (_) => (status: 429, body: <String, Object?>{});
+    adapter.responseHeaders['POST /auth/login'] = {'retry-after': '45'};
+    e = await _fail(() => backend.login('a@b.c', 'pw'));
+    expect(e.retryAfter, const Duration(seconds: 45));
+
+    adapter.responseHeaders.clear();
+    adapter.routes['POST /auth/login'] = (_) => errResp(401, 'invalid_credentials');
+    e = await _fail(() => backend.login('a@b.c', 'pw'));
+    expect(e.retryAfter, isNull);
+  });
+
+  test('login methods, set password and unlink', () async {
+    adapter.routes['GET /me/login-methods'] = (_) => ok({'hasPassword': false, 'providers': ['google']});
+    final m = await backend.getLoginMethods();
+    expect([m.hasPassword, m.providers], [false, ['google']]);
+
+    adapter.routes['POST /me/password'] = (o) {
+      expect(o.data, {'newPassword': 'good-password', 'social': {'provider': 'google', 'idToken': 'fresh'}});
+      return ok({'accessToken': 'new-a', 'refreshToken': 'new-r'});
+    };
+    await backend.setPassword(newPassword: 'good-password', social: const SocialProof(provider: SocialProviderKind.google, idToken: 'fresh'));
+    expect((await storage.read())!.accessToken, 'new-a');
+
+    adapter.routes['DELETE /me/identities/google'] = (o) {
+      expect(o.data, {'password': 'pw'});
+      return ok();
+    };
+    await backend.unlinkProvider('google', password: 'pw');
+
+    adapter.routes['DELETE /me/identities/apple'] = (_) => errResp(409, 'last_login_method');
+    expect((await _fail(() => backend.unlinkProvider('apple', password: 'pw'))).code, AuthErrorCode.lastLoginMethod);
+  });
+
+  test('consents: read, save, withdraw, history, claim', () async {
+    final state = [
+      {'category': 'essential', 'granted': true, 'decided': false, 'required': true, 'updatedAt': null},
+      {'category': 'analytics', 'granted': false, 'decided': false, 'required': false, 'updatedAt': null},
+    ];
+    adapter.routes['GET /me/consents'] = (_) => ok(state);
+    final got = await backend.getConsents();
+    expect(got.map((c) => [c.category, c.granted, c.required]), [['essential', true, true], ['analytics', false, false]]);
+
+    adapter.routes['PUT /me/consents'] = (o) {
+      expect(o.data, {'choices': {'analytics': true}});
+      return ok([state[0], {'category': 'analytics', 'granted': true, 'decided': true, 'required': false, 'updatedAt': '2026-01-01T00:00:00.000Z'}]);
+    };
+    final set = await backend.setConsents({'analytics': true});
+    expect(set[1].decided, isTrue);
+    expect(set[1].updatedAt, DateTime.utc(2026));
+
+    adapter.routes['DELETE /me/consents'] = (_) => ok(state);
+    expect((await backend.withdrawAll()).length, 2);
+    adapter.routes['POST /me/consents/claim'] = (_) => ok(state);
+    expect((await backend.claimDeviceChoices()).length, 2);
+    adapter.routes['GET /me/consents/history'] = (_) => ok([{'category': 'analytics', 'granted': true, 'at': '2026-01-01T00:00:00.000Z'}]);
+    expect((await backend.consentHistory()).single.category, 'analytics');
+  });
+
+  test('anonymous consents use the device header and the /consents routes', () async {
+    final d = Dio(BaseOptions(baseUrl: 'https://api.test'))..httpClientAdapter = adapter;
+    final anon = AnonymousConsentBackend(dio: d, device: const DeviceInfo(id: 'device-abcdef-01'));
+    final state = [
+      {'category': 'essential', 'granted': true, 'decided': false, 'required': true},
+      {'category': 'ads', 'granted': false, 'decided': false, 'required': false},
+    ];
+    adapter.routes['GET /consents'] = (o) {
+      expect(o.headers['X-Device-Id'], 'device-abcdef-01');
+      return ok(state);
+    };
+    adapter.routes['PUT /consents'] = (o) => ok(state);
+    await anon.getConsents();
+    await anon.withdrawAll();
+    expect((adapter.requests.last.data as Map)['choices'], {'ads': false}); // required ones are never sent
   });
 
   test('sessions and logins are parsed', () async {
@@ -276,4 +391,13 @@ void main() {
     };
     expect((await backend.exportData(password: 'pw'))['format'], 'auth-core.export/1');
   });
+}
+
+Future<AuthKitException> _fail(Future<void> Function() f) async {
+  try {
+    await f();
+  } on AuthKitException catch (e) {
+    return e;
+  }
+  throw StateError('expected a failure');
 }

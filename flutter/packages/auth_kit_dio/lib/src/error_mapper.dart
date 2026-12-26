@@ -10,6 +10,7 @@ AuthKitException mapDioError(Object error) {
   // The original DioException would carry the request, with passwords and tokens
   // in its body and headers, into any log that prints the error. Keep only the status.
   final safe = TransportCause(error.response?.statusCode, error.type.name);
+  final retry = _retryAfter(error);
 
   switch (error.type) {
     case DioExceptionType.connectionError:
@@ -29,6 +30,8 @@ AuthKitException mapDioError(Object error) {
     'invalid_credentials' || 'wrong_password' || 'revoked' || 'reuse_detected' || 'rotated_recently' || 'invalid' =>
       AuthErrorCode.unauthorized,
     'terms_not_accepted' => AuthErrorCode.termsRequired,
+    'last_login_method' => AuthErrorCode.lastLoginMethod,
+    'password_already_set' => AuthErrorCode.conflict,
     'reauth_required' => AuthErrorCode.reauthRequired,
     'password_breached' => AuthErrorCode.passwordBreached,
     'password_too_long' => AuthErrorCode.validation,
@@ -40,7 +43,7 @@ AuthKitException mapDioError(Object error) {
     'not_found' => AuthErrorCode.notFound,
     _ => null,
   };
-  if (byReason != null) return AuthKitException(byReason, cause: safe);
+  if (byReason != null) return AuthKitException(byReason, cause: safe, retryAfter: retry);
 
   return AuthKitException(
     switch (error.response?.statusCode) {
@@ -54,7 +57,17 @@ AuthKitException mapDioError(Object error) {
       _ => AuthErrorCode.unknown,
     },
     cause: safe,
+    retryAfter: retry,
   );
+}
+
+/// `retryAfter` in the body (seconds), else the `Retry-After` header.
+Duration? _retryAfter(DioException e) {
+  final data = e.response?.data;
+  final fromBody = data is Map ? data['retryAfter'] : null;
+  final raw = fromBody ?? e.response?.headers.value('retry-after');
+  final seconds = raw is num ? raw.toInt() : int.tryParse('${raw ?? ''}');
+  return seconds == null || seconds <= 0 ? null : Duration(seconds: seconds > 86400 ? 86400 : seconds);
 }
 
 /// What is safe to keep from a failed request: no URL, headers or body.
