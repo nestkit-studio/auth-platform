@@ -1,0 +1,315 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Optional,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseFilters,
+  UseGuards,
+  UsePipes,
+  ValidationPipe,
+} from '@nestjs/common';
+import { AuthService, ReauthProof } from '../auth/auth.service';
+import { LegalService } from '../legal/legal.service';
+import { RequestContext } from '../ports/login-audit-store';
+import { AuthExceptionFilter } from './auth-exception.filter';
+import { AccessTokenGuard, AuthenticatedRequest, CurrentAuth } from './guards';
+import {
+  AcceptTermsBody,
+  ChangeEmailBody,
+  ChangePasswordBody,
+  ConfirmEmailBody,
+  EmailBody,
+  isValidVersions,
+  LoginBody,
+  RefreshBody,
+  RegisterBody,
+  ReauthBody,
+  ResetPasswordBody,
+  SocialBody,
+  UpdateProfileBody,
+  VerifyEmailBody,
+  VerifyResetCodeBody,
+} from './http-dto';
+import { AccessClaims, JwtSessionIssuer } from './jwt-session-issuer';
+import { RateLimit, RateLimitGuard } from './rate-limit';
+
+const pipe = () =>
+  new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, stopAtFirstError: true });
+
+const header = (req: AuthenticatedRequest, name: string, max: number): string | undefined => {
+  const v = req.headers[name];
+  return typeof v === 'string' && v.length > 0 ? v.slice(0, max) : undefined;
+};
+
+/** IP беремо з `req.ip`: за проксі в Nest має бути увімкнено `trust proxy`, інакше всі запити з однієї адреси. */
+export function contextOf(req: AuthenticatedRequest): RequestContext {
+  return {
+    ip: req.ip,
+    userAgent: header(req, 'user-agent', 512),
+    deviceId: header(req, 'x-device-id', 191),
+    deviceName: header(req, 'x-device-name', 191),
+  };
+}
+
+function versionsOrThrow(v: unknown): Record<string, number> | undefined {
+  if (v === undefined) return undefined;
+  if (!isValidVersions(v)) throw new BadRequestException({ reason: 'validation' });
+  return v;
+}
+
+function proofOf(body: ReauthBody): ReauthProof {
+  return { password: body.password, social: body.social };
+}
+
+@Controller('auth')
+@UseFilters(AuthExceptionFilter)
+@UseGuards(RateLimitGuard)
+@UsePipes(pipe())
+export class AuthController {
+  constructor(
+    private readonly auth: AuthService,
+    private readonly jwt: JwtSessionIssuer,
+  ) {}
+
+  @Post('register')
+  @RateLimit('register')
+  @HttpCode(204)
+  async register(@Body() b: RegisterBody, @Req() req: AuthenticatedRequest): Promise<void> {
+    await this.auth.register(
+      { email: b.email, password: b.password, locale: b.locale, acceptedVersions: versionsOrThrow(b.acceptedVersions) },
+      contextOf(req),
+    );
+  }
+
+  @Post('login')
+  @RateLimit('login')
+  @HttpCode(200)
+  login(@Body() b: LoginBody, @Req() req: AuthenticatedRequest) {
+    return this.auth.login(b, contextOf(req));
+  }
+
+  @Post('verify-email')
+  @RateLimit('verify')
+  @HttpCode(200)
+  verifyEmail(@Body() b: VerifyEmailBody, @Req() req: AuthenticatedRequest) {
+    if (b.token && !b.email && !b.code) return this.auth.verifyEmailWithToken(b.token, contextOf(req));
+    if (b.email && b.code && !b.token) return this.auth.verifyEmailWithCode(b.email, b.code, contextOf(req));
+    throw new BadRequestException({ reason: 'validation' });
+  }
+
+  @Post('resend-verification')
+  @RateLimit('resend')
+  @HttpCode(204)
+  async resend(@Body() b: EmailBody): Promise<void> {
+    await this.auth.resendVerification(b.email);
+  }
+
+  @Post('forgot-password')
+  @RateLimit('forgot')
+  @HttpCode(204)
+  async forgot(@Body() b: EmailBody): Promise<void> {
+    await this.auth.forgotPassword(b.email);
+  }
+
+  @Post('verify-reset-code')
+  @RateLimit('verify')
+  @HttpCode(200)
+  async verifyResetCode(@Body() b: VerifyResetCodeBody) {
+    return { resetToken: await this.auth.verifyResetCode(b.email, b.code) };
+  }
+
+  @Post('reset-password')
+  @RateLimit('reset')
+  @HttpCode(204)
+  async reset(@Body() b: ResetPasswordBody): Promise<void> {
+    await this.auth.resetPassword(b.resetToken, b.newPassword);
+  }
+
+  @Post('google')
+  @RateLimit('social')
+  @HttpCode(200)
+  google(@Body() b: SocialBody, @Req() req: AuthenticatedRequest) {
+    return this.social('google', b, req);
+  }
+
+  @Post('apple')
+  @RateLimit('social')
+  @HttpCode(200)
+  apple(@Body() b: SocialBody, @Req() req: AuthenticatedRequest) {
+    return this.social('apple', b, req);
+  }
+
+  @Post('refresh')
+  @RateLimit('refresh')
+  @HttpCode(200)
+  refresh(@Body() b: RefreshBody, @Req() req: AuthenticatedRequest) {
+    return this.jwt.refresh(b.refreshToken, contextOf(req));
+  }
+
+  @Post('logout')
+  @UseGuards(AccessTokenGuard)
+  @HttpCode(204)
+  async logout(@CurrentAuth() a: AccessClaims): Promise<void> {
+    await this.auth.logout(a.userId, a.sid);
+  }
+
+  @Post('logout-all')
+  @UseGuards(AccessTokenGuard)
+  @HttpCode(204)
+  async logoutAll(@CurrentAuth() a: AccessClaims): Promise<void> {
+    await this.auth.logoutAll(a.userId);
+  }
+
+  @Post('change-password')
+  @UseGuards(AccessTokenGuard)
+  @RateLimit('sensitive')
+  @HttpCode(200)
+  changePassword(@CurrentAuth() a: AccessClaims, @Body() b: ChangePasswordBody, @Req() req: AuthenticatedRequest) {
+    return this.auth.changePassword(a.userId, b.current, b.next, contextOf(req));
+  }
+
+  private social(provider: 'google' | 'apple', b: SocialBody, req: AuthenticatedRequest) {
+    return this.auth.socialLogin(provider, b.idToken, {
+      ...contextOf(req),
+      nonce: b.nonce,
+      acceptedVersions: versionsOrThrow(b.acceptedVersions),
+      authorizationCode: b.authorizationCode,
+    });
+  }
+}
+
+@Controller('me')
+@UseFilters(AuthExceptionFilter)
+@UseGuards(RateLimitGuard, AccessTokenGuard)
+@UsePipes(pipe())
+export class MeController {
+  constructor(
+    private readonly auth: AuthService,
+    private readonly jwt: JwtSessionIssuer,
+    @Optional() private readonly legal?: LegalService,
+  ) {}
+
+  @Get()
+  me(@CurrentAuth() a: AccessClaims) {
+    return this.auth.me(a.userId);
+  }
+
+  @Patch()
+  update(@CurrentAuth() a: AccessClaims, @Body() b: UpdateProfileBody) {
+    return this.auth.updateProfile(a.userId, { locale: b.locale });
+  }
+
+  @Delete()
+  @RateLimit('sensitive')
+  @HttpCode(204)
+  async remove(@CurrentAuth() a: AccessClaims, @Body() b: ReauthBody): Promise<void> {
+    await this.auth.deleteAccount(a.userId, proofOf(b));
+  }
+
+  @Get('export')
+  @RateLimit('sensitive')
+  exportData(@CurrentAuth() a: AccessClaims) {
+    return this.auth.exportData(a.userId);
+  }
+
+  @Get('sessions')
+  async sessions(@CurrentAuth() a: AccessClaims) {
+    return (await this.jwt.sessions.list(a.userId, a.sid)).map((s) => ({
+      familyId: s.familyId,
+      deviceName: s.deviceName,
+      ip: s.ip,
+      createdAt: s.createdAt,
+      lastUsedAt: s.lastUsedAt,
+      current: s.current,
+    }));
+  }
+
+  @Delete('sessions/:familyId')
+  @HttpCode(204)
+  async revokeSession(@CurrentAuth() a: AccessClaims, @Param('familyId', ParseUUIDPipe) familyId: string): Promise<void> {
+    if (!(await this.jwt.revoke(a.userId, familyId))) throw new NotFoundException({ reason: 'not_found' });
+  }
+
+  @Post('sessions/revoke-others')
+  @HttpCode(204)
+  async revokeOthers(@CurrentAuth() a: AccessClaims): Promise<void> {
+    await this.jwt.sessions.revokeOthers(a.userId, a.sid);
+  }
+
+  @Get('logins')
+  async logins(@CurrentAuth() a: AccessClaims) {
+    return (await this.auth.recentLogins(a.userId)).map((e) => ({
+      at: e.at,
+      success: e.success,
+      method: e.method,
+      ip: e.ip,
+    }));
+  }
+
+  @Post('email')
+  @RateLimit('sensitive')
+  @HttpCode(204)
+  async changeEmail(@CurrentAuth() a: AccessClaims, @Body() b: ChangeEmailBody): Promise<void> {
+    await this.auth.requestEmailChange(a.userId, b.email, proofOf(b));
+  }
+
+  @Post('email/confirm')
+  @RateLimit('verify')
+  @HttpCode(204)
+  async confirmEmail(@CurrentAuth() a: AccessClaims, @Body() b: ConfirmEmailBody): Promise<void> {
+    await this.auth.confirmEmailChange(a.userId, b.email, b.code);
+  }
+
+  @Get('legal-status')
+  legalStatus(@CurrentAuth() a: AccessClaims) {
+    return this.mustLegal().getStatus(a.userId);
+  }
+
+  @Post('accept-terms')
+  @HttpCode(204)
+  async acceptTerms(@CurrentAuth() a: AccessClaims, @Body() b: AcceptTermsBody, @Req() req: AuthenticatedRequest): Promise<void> {
+    const versions = versionsOrThrow(b.versions)!;
+    const ctx = contextOf(req);
+    await this.mustLegal().accept(a.userId, versions, { ip: ctx.ip, userAgent: ctx.userAgent });
+  }
+
+  private mustLegal(): LegalService {
+    if (!this.legal) throw new NotFoundException({ reason: 'not_found' });
+    return this.legal;
+  }
+}
+
+@Controller('legal')
+@UseFilters(AuthExceptionFilter)
+export class LegalController {
+  constructor(@Optional() private readonly legal?: LegalService) {}
+
+  @Get()
+  list() {
+    return this.must().listPublished();
+  }
+
+  @Get(':type')
+  async get(@Param('type') type: string, @Query('lang') lang?: string) {
+    if (!/^[a-z_-]{1,32}$/.test(type) || (lang !== undefined && !/^[a-zA-Z-]{2,10}$/.test(lang))) {
+      throw new BadRequestException({ reason: 'validation' });
+    }
+    const d = await this.must().getPublished(type, lang ?? 'en');
+    return { type: d.type, version: d.version, title: d.title, effectiveDate: d.effectiveDate, sections: d.sections };
+  }
+
+  private must(): LegalService {
+    if (!this.legal) throw new NotFoundException({ reason: 'not_found' });
+    return this.legal;
+  }
+}

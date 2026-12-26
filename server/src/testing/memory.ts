@@ -1,0 +1,170 @@
+import {
+  AuthUser,
+  CreateUserData,
+  LockState,
+  LoginThrottleStore,
+  PasswordHasher,
+  SocialProvider,
+  UserStore,
+} from '../ports/auth-ports';
+import { LoginAuditStore, LoginEvent } from '../ports/login-audit-store';
+import { MailMessage, MailPort } from '../ports/mail-port';
+import { SessionRecord, SessionStore } from '../ports/session-store';
+import { TokenRecord, TokenStore } from '../ports/token-store';
+
+/** In-memory реалізації портів для тестів проєктів. Не для продакшену: нічого не зберігається між запусками. */
+
+export class MemoryUserStore implements UserStore {
+  users = new Map<string, AuthUser>();
+  identities = new Map<string, string>();
+  private n = 0;
+
+  async findByEmail(email: string) {
+    return [...this.users.values()].find((u) => u.email === email) ?? null;
+  }
+  async findById(id: string) {
+    return this.users.get(id) ?? null;
+  }
+  async findByIdentity(provider: SocialProvider, id: string) {
+    const uid = this.identities.get(`${provider}:${id}`);
+    return uid ? (this.users.get(uid) ?? null) : null;
+  }
+  async create(d: CreateUserData) {
+    const u: AuthUser = {
+      id: `u${++this.n}`,
+      email: d.email,
+      passwordHash: d.passwordHash,
+      emailVerifiedAt: d.emailVerified ? new Date() : null,
+      locale: d.locale,
+    };
+    this.users.set(u.id, u);
+    return u;
+  }
+  async markEmailVerified(id: string) {
+    const u = this.users.get(id)!;
+    u.emailVerifiedAt ??= new Date();
+  }
+  async setLocale(id: string, locale: string) {
+    this.users.get(id)!.locale = locale;
+  }
+  async updateEmail(id: string, email: string) {
+    const u = this.users.get(id)!;
+    u.email = email;
+    u.emailVerifiedAt ??= new Date();
+  }
+  async setPasswordHash(id: string, h: string | null) {
+    this.users.get(id)!.passwordHash = h;
+  }
+  async linkIdentity(id: string, p: SocialProvider, pid: string) {
+    this.identities.set(`${p}:${pid}`, id);
+  }
+  async delete(id: string) {
+    this.users.delete(id);
+  }
+}
+
+export class MemoryTokenStore implements TokenStore {
+  rows = new Map<string, TokenRecord>();
+  private k = (s: string, p: string) => `${p}:${s}`;
+  async put(r: TokenRecord) {
+    this.rows.set(this.k(r.subject, r.purpose), { ...r });
+  }
+  async find(s: string, p: string) {
+    return this.rows.get(this.k(s, p)) ?? null;
+  }
+  async findByHash(p: string, h: string) {
+    return [...this.rows.values()].find((r) => r.purpose === p && r.tokenHash === h) ?? null;
+  }
+  async incrementAttempts(s: string, p: string) {
+    const r = this.rows.get(this.k(s, p));
+    if (r) r.attempts++;
+  }
+  async delete(s: string, p: string) {
+    this.rows.delete(this.k(s, p));
+  }
+}
+
+export class MemoryThrottleStore implements LoginThrottleStore {
+  m = new Map<string, LockState>();
+  async get(k: string) {
+    return this.m.get(k) ?? { failures: 0, lockedUntil: null };
+  }
+  async recordFailure(k: string, max: number, lockMs: number, now: Date) {
+    const cur = await this.get(k);
+    const failures = cur.failures + 1;
+    const next = { failures, lockedUntil: failures >= max ? new Date(now.getTime() + lockMs) : null };
+    this.m.set(k, next);
+    return next;
+  }
+  async reset(k: string) {
+    this.m.delete(k);
+  }
+}
+
+export class MemorySessionStore implements SessionStore {
+  rows: SessionRecord[] = [];
+  async insert(r: SessionRecord) {
+    this.rows.push({ ...r });
+  }
+  async findByHash(h: string) {
+    return this.rows.find((r) => r.tokenHash === h) ?? null;
+  }
+  async claim(id: string, at: Date) {
+    const r = this.rows.find((x) => x.id === id);
+    if (!r || r.usedAt) return false;
+    r.usedAt = at;
+    return true;
+  }
+  async revokeFamily(f: string, at: Date) {
+    this.rows.filter((r) => r.familyId === f).forEach((r) => (r.revokedAt ??= at));
+  }
+  async revokeFamilyForUser(u: string, f: string, at: Date) {
+    const mine = this.rows.filter((r) => r.userId === u && r.familyId === f && !r.revokedAt);
+    mine.forEach((r) => (r.revokedAt = at));
+    return mine.length > 0;
+  }
+  async revokeAllForUser(u: string, at: Date, except?: string) {
+    this.rows.filter((r) => r.userId === u && r.familyId !== except).forEach((r) => (r.revokedAt ??= at));
+  }
+  async isFamilyActive(f: string, now: Date) {
+    return this.rows.some((r) => r.familyId === f && !r.revokedAt && r.expiresAt > now);
+  }
+  async listActive(u: string, now: Date) {
+    const latest = new Map<string, SessionRecord>();
+    for (const r of this.rows) {
+      if (r.userId !== u || r.revokedAt || r.expiresAt <= now) continue;
+      const cur = latest.get(r.familyId);
+      if (!cur || r.lastUsedAt >= cur.lastUsedAt) latest.set(r.familyId, r);
+    }
+    return [...latest.values()];
+  }
+}
+
+export class MemoryAuditStore implements LoginAuditStore {
+  events: LoginEvent[] = [];
+  async record(e: LoginEvent) {
+    this.events.push(e);
+  }
+  async hasAnySuccess(u: string) {
+    return this.events.some((e) => e.userId === u && e.success);
+  }
+  async hasSeenDevice(u: string, d: string) {
+    return this.events.some((e) => e.userId === u && e.success && e.deviceId === d);
+  }
+  async recent(u: string, limit: number) {
+    return this.events.filter((e) => e.userId === u).slice(-limit).reverse();
+  }
+}
+
+export class MemoryMail implements MailPort {
+  sent: MailMessage[] = [];
+  async send(m: MailMessage) {
+    this.sent.push(m);
+  }
+}
+
+/** Швидкий і НЕбезпечний хешер для тестів. У продакшені: BcryptHasher / Argon2Hasher. */
+export const fakeHasher: PasswordHasher = {
+  hash: async (p) => `h(${p})`,
+  verify: async (p, h) => h === `h(${p})`,
+};

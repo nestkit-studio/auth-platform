@@ -1,0 +1,77 @@
+import {
+  CanActivate,
+  ExecutionContext,
+  HttpException,
+  Inject,
+  Injectable,
+  SetMetadata,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+
+/** Лічильник запитів у вікні. Для кількох інстансів реалізуйте на Redis/БД. */
+export interface RateLimitStore {
+  /** Рахує запит і повертає, скільки їх у поточному вікні разом із цим. */
+  hit(key: string, windowMs: number, now: number): Promise<number>;
+}
+
+export class MemoryRateLimitStore implements RateLimitStore {
+  private readonly windows = new Map<string, { start: number; count: number }>();
+
+  async hit(key: string, windowMs: number, now: number): Promise<number> {
+    if (this.windows.size > 10_000) {
+      for (const [k, w] of this.windows) if (now - w.start >= windowMs) this.windows.delete(k);
+    }
+    const w = this.windows.get(key);
+    if (!w || now - w.start >= windowMs) {
+      this.windows.set(key, { start: now, count: 1 });
+      return 1;
+    }
+    return ++w.count;
+  }
+}
+
+export interface RateLimitRule {
+  limit: number;
+  windowMs: number;
+}
+
+/** Ліміти за IP. Підібрані під ручне введення людиною, не під ботів. */
+export const DEFAULT_RATE_LIMITS: Record<string, RateLimitRule> = {
+  login: { limit: 10, windowMs: 60_000 },
+  register: { limit: 5, windowMs: 60_000 },
+  social: { limit: 20, windowMs: 60_000 },
+  verify: { limit: 10, windowMs: 60_000 },
+  resend: { limit: 5, windowMs: 10 * 60_000 },
+  forgot: { limit: 5, windowMs: 10 * 60_000 },
+  reset: { limit: 10, windowMs: 60_000 },
+  refresh: { limit: 30, windowMs: 60_000 },
+  sensitive: { limit: 10, windowMs: 60_000 },
+};
+
+export const RATE_LIMIT_STORE = Symbol('AUTH_CORE_RATE_LIMIT_STORE');
+export const RATE_LIMIT_RULES = Symbol('AUTH_CORE_RATE_LIMIT_RULES');
+const META = 'auth-core:rate-limit';
+
+/** `@RateLimit('login')`: правило береться з `DEFAULT_RATE_LIMITS` або з налаштувань модуля. */
+export const RateLimit = (rule: keyof typeof DEFAULT_RATE_LIMITS | string) => SetMetadata(META, rule);
+
+@Injectable()
+export class RateLimitGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    @Inject(RATE_LIMIT_STORE) private readonly store: RateLimitStore,
+    @Inject(RATE_LIMIT_RULES) private readonly rules: Record<string, RateLimitRule>,
+  ) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const name = this.reflector.get<string | undefined>(META, ctx.getHandler());
+    const rule = name ? this.rules[name] : undefined;
+    if (!rule) return true;
+    const req = ctx.switchToHttp().getRequest<{ ip?: string }>();
+    const count = await this.store.hit(`${name}:${req.ip ?? 'unknown'}`, rule.windowMs, Date.now());
+    if (count > rule.limit) {
+      throw new HttpException({ reason: 'rate_limited' }, 429, { cause: 'rate limit' });
+    }
+    return true;
+  }
+}

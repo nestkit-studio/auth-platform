@@ -112,6 +112,12 @@ export class TypeOrmSessionStore implements SessionStore {
     await qb.execute();
   }
 
+  async isFamilyActive(familyId: string, now: Date): Promise<boolean> {
+    return this.ds
+      .getRepository(SessionRow)
+      .existsBy({ familyId, revokedAt: IsNull(), expiresAt: MoreThan(now) });
+  }
+
   async listActive(userId: string, now: Date): Promise<SessionRecord[]> {
     const rows = await this.ds.getRepository(SessionRow).find({
       where: { userId, revokedAt: IsNull(), expiresAt: MoreThan(now) },

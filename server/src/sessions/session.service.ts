@@ -96,6 +96,11 @@ export class SessionService {
     return this.store.revokeFamilyForUser(userId, familyId, this.now());
   }
 
+  /** Для перевірки access-токена: сесію могли скасувати, поки токен ще не прострочений. */
+  isActive(familyId: string): Promise<boolean> {
+    return this.store.isFamilyActive(familyId, this.now());
+  }
+
   revokeOthers(userId: string, keepFamilyId: string): Promise<void> {
     return this.store.revokeAllForUser(userId, this.now(), keepFamilyId);
   }

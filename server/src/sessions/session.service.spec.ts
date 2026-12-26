@@ -28,6 +28,9 @@ class MemSessions implements SessionStore {
       .filter((r) => r.userId === u && r.familyId !== except)
       .forEach((r) => (r.revokedAt ??= at));
   }
+  async isFamilyActive(f: string, now: Date) {
+    return this.rows.some((r) => r.familyId === f && !r.revokedAt && r.expiresAt > now);
+  }
   async listActive(u: string, now: Date) {
     const latest = new Map<string, SessionRecord>();
     for (const r of this.rows) {

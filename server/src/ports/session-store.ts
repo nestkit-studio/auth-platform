@@ -33,6 +33,8 @@ export interface SessionStore {
   /** Повертає, чи родина належить користувачу й була активною. */
   revokeFamilyForUser(userId: string, familyId: string, at: Date): Promise<boolean>;
   revokeAllForUser(userId: string, at: Date, exceptFamilyId?: string): Promise<void>;
+  /** Чи жива родина: не скасована й має неприсутній прострочений запис. */
+  isFamilyActive(familyId: string, now: Date): Promise<boolean>;
   /** Найновіший запис кожної активної родини користувача. */
   listActive(userId: string, now: Date): Promise<SessionRecord[]>;
 }
