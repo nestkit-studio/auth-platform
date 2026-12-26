@@ -28,6 +28,7 @@ export type AuthErrorReason =
   | 'expired_code'
   | 'too_many_attempts'
   | 'email_unchanged'
+  | 'unsupported_locale'
   | 'not_found';
 
 /** Без HTTP: адаптер проєкту мапить причину на статус (див. docs/CONTRACT.md). */
@@ -48,6 +49,8 @@ export interface AuthServiceOptions {
   resendCooldownMs?: number;
   maxLoginFailures?: number;
   lockMs?: number;
+  /** Дозволені мови профілю (лист іде мовою користувача). Порожньо: без перевірки. */
+  supportedLocales?: string[];
   /** Пускати до входу без підтвердженої пошти. За замовчуванням ні. */
   allowUnverifiedLogin?: boolean;
   now?: () => Date;
@@ -105,6 +108,7 @@ export class AuthService {
       maxLoginFailures: 5,
       lockMs: 15 * 60_000,
       allowUnverifiedLogin: false,
+      supportedLocales: [],
       now: () => new Date(),
       ...options,
     };
@@ -362,6 +366,22 @@ export class AuthService {
   /** Останні входи для екрана безпеки. Порожньо, якщо журнал не підключено. */
   async recentLogins(userId: string, limit = 20) {
     return (await this.d.audit?.recent(userId, limit)) ?? [];
+  }
+
+  /** Вихід з поточного пристрою: `familyId` береться з refresh-токена або JWT. */
+  async logout(userId: string, familyId: string): Promise<void> {
+    await this.d.sessions.revoke(userId, familyId);
+  }
+
+  /** Зараз змінюється лише мова: від неї залежить мова листів. Решту полів профілю веде проєкт. */
+  async updateProfile(userId: string, patch: { locale?: string }): Promise<PublicUser> {
+    await this.mustFindById(userId);
+    if (patch.locale !== undefined) {
+      const allowed = this.o.supportedLocales;
+      if (allowed.length > 0 && !allowed.includes(patch.locale)) throw new AuthError('unsupported_locale');
+      await this.d.users.setLocale(userId, patch.locale);
+    }
+    return this.me(userId);
   }
 
   async logoutAll(userId: string): Promise<void> {

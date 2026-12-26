@@ -45,6 +45,9 @@ class MemUsers implements UserStore {
     const u = this.users.get(id)!;
     u.emailVerifiedAt ??= new Date();
   }
+  async setLocale(id: string, locale: string) {
+    this.users.get(id)!.locale = locale;
+  }
   async updateEmail(id: string, email: string) {
     const u = this.users.get(id)!;
     u.email = email;
@@ -136,6 +139,7 @@ function setup(
   const mail: MailPort = { send: async (m) => void mails.push(m) };
   const sessions: SessionIssuer = {
     issue: async (u): Promise<AuthSession> => ({ accessToken: `jwt:${u.id}` }),
+    revoke: async (id, family) => (revoked.push(`${id}:${family}`), true),
     revokeAll: async (id) => void revoked.push(id),
   };
   const tokens = new OneTimeTokenService(new MemTokens(), { pepper: 'p', now: () => now });
@@ -491,5 +495,29 @@ describe('AuthService: change email', () => {
     const token = url.searchParams.get('token')!;
     await s.svc.register({ email: 'other@b.c', password: 'password1' });
     expect(await reason(s.svc.confirmEmailChange('u2', 'new@b.c', token))).toBe('invalid_code');
+  });
+});
+
+describe('AuthService: logout and profile', () => {
+  it('logout revokes only the given session', async () => {
+    const s = setup();
+    await registered(s);
+    await s.svc.logout('u1', 'fam-1');
+    expect(s.revoked).toEqual(['u1:fam-1']);
+  });
+
+  it('updates the locale, validating it against the supported list', async () => {
+    const s = setup({ supportedLocales: ['en', 'uk'] });
+    await registered(s);
+    expect((await s.svc.updateProfile('u1', { locale: 'en' })).locale).toBe('en');
+    expect(await reason(s.svc.updateProfile('u1', { locale: 'xx' }))).toBe('unsupported_locale');
+    expect(await reason(s.svc.updateProfile('nope', { locale: 'en' }))).toBe('not_found');
+    expect(s.users.users.get('u1')!.locale).toBe('en');
+  });
+
+  it('any locale is accepted when no list is configured', async () => {
+    const s = setup();
+    await registered(s);
+    expect((await s.svc.updateProfile('u1', { locale: 'pl' })).locale).toBe('pl');
   });
 });

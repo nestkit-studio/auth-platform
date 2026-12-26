@@ -29,20 +29,18 @@ reaccept написані тричі (проєкт A, проєкт B, проєк
 
 ## Зроблено
 
-**auth-core 0.3.0:** `LegalService`, `OneTimeTokenService`, `AuthService`
+**auth-core 0.4.0** (додано сесії, журнал входів, зміну email, адаптери TypeORM, хешери, Google/Apple verifier, вихід і оновлення мови): `LegalService`, `OneTimeTokenService`, `AuthService`
 (реєстрація, вхід, lockout, верифікація, скидання/зміна пароля, Google/Apple,
 профіль, експорт, видалення), `AuthCoreModule.forRoot/forRootAsync`, DTO,
-порти, 41 тест.
+порти, 72 тести.
 **auth-kit 0.2.0:** порти, `FlowController`, контролери: `Login`, `Register`,
 `SocialSignIn`, `BiometricLock`, `Account`, `VerifyEmail`, `ResetPassword`,
 `Legal`, `TermsReaccept`. 34 тести. Деталі: `../../auth-kit/docs/PLAN.md`.
 
 ## Що далі (backend)
 
-0. **Готові адаптери під ORM** (`TypeOrmUserStore`, `TypeOrmTokenStore`,
-   `TypeOrmLoginThrottleStore`, `TypeOrmLegalStore`, `BcryptHasher`,
-   `ArgonHasher`, `GoogleVerifier`, `AppleVerifier`) в окремих пакетах
-   `auth-core-typeorm`, `auth-core-social`, щоб проєкт не писав їх сам.
+0. **Prisma-адаптери** для проєкт A (`PrismaTokenStore`, `PrismaSessionStore` тощо)
+   поруч із TypeORM-адаптерами. Для TypeORM 1.1 (проєкт C) перевірити стори.
 1. **Адаптери `LegalStore`**: TypeORM 1.1 (проєкт C), TypeORM 0.3
    (проєкт B), Prisma (проєкт A, пізніше).
 2. **Журнал згод** `consent_log` і поле прийнятих версій на користувачі.

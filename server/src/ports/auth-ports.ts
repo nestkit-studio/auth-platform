@@ -23,6 +23,7 @@ export interface UserStore {
   findByIdentity(provider: SocialProvider, providerUserId: string): Promise<AuthUser | null>;
   create(data: CreateUserData): Promise<AuthUser>;
   markEmailVerified(userId: string): Promise<void>;
+  setLocale(userId: string, locale: string): Promise<void>;
   /** Змінює email (вже lowercase) і лишає його підтвердженим. */
   updateEmail(userId: string, email: string): Promise<void>;
   setPasswordHash(userId: string, passwordHash: string | null): Promise<void>;
@@ -45,6 +46,8 @@ export interface AuthSession {
 /** Видача JWT/сесій: у кожного проєкту своя схема. */
 export interface SessionIssuer {
   issue(user: AuthUser): Promise<AuthSession>;
+  /** Вихід з одного пристрою (родини токенів). Повертає, чи така сесія була. */
+  revoke(userId: string, familyId: string): Promise<boolean>;
   /** Скидає всі сесії користувача (після зміни пароля, видалення, logout-all). */
   revokeAll(userId: string): Promise<void>;
 }

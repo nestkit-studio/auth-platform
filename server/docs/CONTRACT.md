@@ -57,6 +57,15 @@ OpenAPI. Розбіжності між проєктами, які ще треб�
 | POST | `/auth/google`, `/auth/apple` | `{ idToken }` (Apple ще `givenName`, `familyName`) → сесія |
 | POST | `/auth/change-password` | `{ current, next }`, скидає інші сесії |
 | POST | `/auth/logout-all` | скидає всі сесії |
+| POST | `/auth/refresh` | `{ refreshToken }` → нова пара; повторне використання старого токена скасовує пристрій |
+| POST | `/auth/logout` | вихід із поточного пристрою |
+| GET | `/me/sessions` | `[{ familyId, deviceName, ip, createdAt, lastUsedAt, current }]` |
+| DELETE | `/me/sessions/:familyId` | вихід з одного пристрою |
+| POST | `/me/sessions/revoke-others` | вихід з усіх, крім поточного |
+| GET | `/me/logins` | останні входи (успішні й невдалі) |
+| PATCH | `/me` | `{ locale? }` |
+| POST | `/me/email` | `{ email, password? }`, код/лінк іде на нову адресу |
+| POST | `/me/email/confirm` | `{ email, code }` або `{ email, token }` |
 | GET | `/me` | `{ id, email, emailVerified, locale, hasPassword }` |
 | GET | `/me/export` | усі дані користувача (GDPR) |
 | DELETE | `/me` | `{ password? }`, пароль обов'язковий, якщо `hasPassword` |
@@ -72,7 +81,12 @@ OpenAPI. Розбіжності між проєктами, які ще треб�
 | `weak_password`, `invalid_code`, `social_email_unverified` | 400 |
 | `expired_code` | 410 |
 | `social_unavailable` | 501 |
+| `email_unchanged` | 400 |
+| `unsupported_locale` | 400 |
 | `not_found` | 404 |
+
+`SessionError.reason`: усе → 401. `reuse_detected` варто логувати як подію безпеки,
+`rotated_recently` клієнт обробляє повтором із новим токеном.
 
 ### Безпека, закладена в `AuthService`
 

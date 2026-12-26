@@ -1,6 +1,6 @@
 {
   "name": "auth-core",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "ORM-agnostic auth and legal building blocks for NestJS apps. Storage goes through ports.",
   "main": "dist/index.js",
@@ -17,7 +17,12 @@
   "peerDependencies": {
     "@nestjs/common": ">=10",
     "class-transformer": ">=0.5",
-    "class-validator": ">=0.14"
+    "class-validator": ">=0.14",
+    "typeorm": ">=0.3",
+    "jose": ">=5",
+    "bcrypt": ">=5",
+    "bcryptjs": ">=2",
+    "argon2": ">=0.30"
   },
   "devDependencies": {
     "@nestjs/common": "^11.0.0",
@@ -25,12 +30,17 @@
     "@nestjs/testing": "^11.2.15",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.0.0",
+    "@types/sql.js": "^1.16.1",
+    "bcryptjs": "^3.0.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "jest": "^30.0.0",
+    "jose": "^5.10.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
+    "sql.js": "^1.17.0",
     "ts-jest": "^29.2.5",
+    "typeorm": "^0.3.31",
     "typescript": "^5.7.3"
   },
   "jest": {
@@ -49,5 +59,53 @@
   "packageManager": "pnpm@11.1.1",
   "engines": {
     "node": ">=20"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./typeorm": {
+      "types": "./dist/typeorm/index.d.ts",
+      "default": "./dist/typeorm/index.js"
+    },
+    "./social": {
+      "types": "./dist/social/index.d.ts",
+      "default": "./dist/social/index.js"
+    },
+    "./hashers": {
+      "types": "./dist/hashers/index.d.ts",
+      "default": "./dist/hashers/index.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "typeorm": [
+        "dist/typeorm/index.d.ts"
+      ],
+      "social": [
+        "dist/social/index.d.ts"
+      ],
+      "hashers": [
+        "dist/hashers/index.d.ts"
+      ]
+    }
+  },
+  "peerDependenciesMeta": {
+    "typeorm": {
+      "optional": true
+    },
+    "jose": {
+      "optional": true
+    },
+    "bcrypt": {
+      "optional": true
+    },
+    "bcryptjs": {
+      "optional": true
+    },
+    "argon2": {
+      "optional": true
+    }
   }
 }

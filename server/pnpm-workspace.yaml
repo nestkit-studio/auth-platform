@@ -1,2 +1,5 @@
 allowBuilds:
   '@parcel/watcher': false
+  argon2: false
+  bcrypt: false
+autoInstallPeers: false
