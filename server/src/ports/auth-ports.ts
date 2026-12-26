@@ -1,3 +1,5 @@
+import { RequestContext } from './login-audit-store';
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -45,7 +47,7 @@ export interface AuthSession {
 
 /** Видача JWT/сесій: у кожного проєкту своя схема. */
 export interface SessionIssuer {
-  issue(user: AuthUser): Promise<AuthSession>;
+  issue(user: AuthUser, ctx?: RequestContext): Promise<AuthSession>;
   /** Вихід з одного пристрою (родини токенів). Повертає, чи така сесія була. */
   revoke(userId: string, familyId: string): Promise<boolean>;
   /** Скидає всі сесії користувача (після зміни пароля, видалення, logout-all). */
@@ -60,9 +62,60 @@ export interface SocialProfile {
   name?: string;
 }
 
-/** Перевірка id-токена Google/Apple (google-auth-library, apple-signin-auth тощо). */
+export interface SocialVerifyOptions {
+  /** Сире значення nonce, яке клієнт згенерував перед входом (захист від повтору токена). */
+  nonce?: string;
+}
+
+/** Перевірка id-токена Google/Apple. */
 export interface SocialVerifier {
-  verify(idToken: string): Promise<SocialProfile>;
+  verify(idToken: string, options?: SocialVerifyOptions): Promise<SocialProfile>;
+}
+
+/** Перевірка пароля на витік (Have I Been Pwned тощо). */
+export interface PasswordBreachChecker {
+  isBreached(password: string): Promise<boolean>;
+}
+
+/** Refresh-токени провайдерів, потрібні для відкликання (Apple вимагає при видаленні акаунта). */
+export interface SocialTokenStore {
+  save(userId: string, provider: SocialProvider, refreshToken: string): Promise<void>;
+  get(userId: string, provider: SocialProvider): Promise<string | null>;
+  delete(userId: string, provider: SocialProvider): Promise<void>;
+}
+
+export interface AppleAuthClient {
+  /** Обмінює authorizationCode із входу на refresh-токен Apple. */
+  exchangeCode(authorizationCode: string): Promise<{ refreshToken: string }>;
+  revoke(refreshToken: string): Promise<void>;
+}
+
+export type AuthEventType =
+  | 'registered'
+  | 'email_verified'
+  | 'login_success'
+  | 'login_failed'
+  | 'account_locked'
+  | 'password_reset'
+  | 'password_changed'
+  | 'email_changed'
+  | 'social_linked'
+  | 'social_account_created'
+  | 'account_deleted'
+  | 'apple_exchange_failed'
+  | 'apple_revoke_failed';
+
+/** Без паролів, токенів і кодів: події йдуть у Sentry, аналітику, аудит. */
+export interface AuthEvent {
+  type: AuthEventType;
+  userId?: string;
+  email?: string;
+  method?: string;
+  ip?: string;
+}
+
+export interface AuthEventSink {
+  emit(event: AuthEvent): void | Promise<void>;
 }
 
 export interface LockState {

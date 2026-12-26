@@ -3,6 +3,8 @@ export interface TokenRecord {
   purpose: string;
   tokenHash: string;
   expiresAt: Date;
+  /** Коли видано: з нього рахується cooldown на повторну відправку (працює на кількох інстансах). */
+  issuedAt: Date;
   attempts: number;
 }
 

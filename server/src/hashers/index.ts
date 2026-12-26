@@ -62,3 +62,4 @@ export class LegacyAwareHasher implements PasswordHasher {
     return this.isLegacy(hash);
   }
 }
+export * from './breach';

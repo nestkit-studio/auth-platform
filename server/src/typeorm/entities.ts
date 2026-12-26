@@ -7,6 +7,7 @@ export const TokenRow = new EntitySchema<{
   purpose: string;
   tokenHash: string;
   expiresAt: Date;
+  issuedAt: Date;
   attempts: number;
 }>({
   name: 'AuthCoreToken',
@@ -16,6 +17,7 @@ export const TokenRow = new EntitySchema<{
     purpose: { type: String, primary: true, length: 191 },
     tokenHash: { type: String, length: 64 },
     expiresAt: { type: Date },
+    issuedAt: { type: Date },
     attempts: { type: Number, default: 0 },
   },
   indices: [{ name: 'IDX_auth_core_tokens_hash', columns: ['purpose', 'tokenHash'] }],

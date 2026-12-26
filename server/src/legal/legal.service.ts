@@ -60,6 +60,14 @@ export class LegalService {
     return { needsReaccept: pending.length > 0, pending };
   }
 
+  /** Обов'язкові типи, яких нема серед `versions` на поточній версії (для реєстрації). */
+  async missingRequired(versions: Record<string, number> | undefined): Promise<string[]> {
+    const current = new Map((await this.listPublished()).map((d) => [d.type, d.version]));
+    return this.options.requiredTypes.filter(
+      (t) => current.has(t) && versions?.[t] !== current.get(t),
+    );
+  }
+
   /**
    * Приймає вказані версії. Версія має збігатися з поточною опублікованою,
    * інакше користувач прийняв би текст, якого вже нема в силі.

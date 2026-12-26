@@ -1,4 +1,5 @@
 import { AuthError, AuthService, AuthServiceOptions } from './auth.service';
+import { AuthDeps } from './auth.service';
 import {
   AuthSession,
   AuthUser,
@@ -12,6 +13,8 @@ import {
   UserStore,
 } from '../ports/auth-ports';
 import { MailMessage, MailPort } from '../ports/mail-port';
+import { LegalService } from '../legal/legal.service';
+import { AppleAuthClient, AuthEvent, SocialTokenStore } from '../ports/auth-ports';
 import { LoginAuditStore, LoginEvent } from '../ports/login-audit-store';
 import { TokenRecord, TokenStore } from '../ports/token-store';
 import { OneTimeTokenService } from '../tokens/one-time-token.service';
@@ -130,12 +133,14 @@ function setup(
   opts: Partial<AuthServiceOptions> = {},
   social?: Record<string, SocialProfile>,
   audit?: MemAudit,
+  extra: Partial<AuthDeps> = {},
 ) {
   let now = new Date('2026-01-01T12:00:00Z');
   const users = new MemUsers();
   const mails: MailMessage[] = [];
   const revoked: string[] = [];
   const deleted: string[] = [];
+  const verifyCalls: { token: string; nonce?: string }[] = [];
   const mail: MailPort = { send: async (m) => void mails.push(m) };
   const sessions: SessionIssuer = {
     issue: async (u): Promise<AuthSession> => ({ accessToken: `jwt:${u.id}` }),
@@ -154,7 +159,15 @@ function setup(
       social: social
         ? {
             google: {
-              verify: async (t) => {
+              verify: async (t, o) => {
+                verifyCalls.push({ token: t, nonce: o?.nonce });
+                if (!social[t]) throw new Error('bad token');
+                return social[t];
+              },
+            },
+            apple: {
+              verify: async (t, o) => {
+                verifyCalls.push({ token: t, nonce: o?.nonce });
                 if (!social[t]) throw new Error('bad token');
                 return social[t];
               },
@@ -164,10 +177,21 @@ function setup(
       exporter: { export: async (id) => ({ things: [`of:${id}`] }) },
       deletionHooks: [{ beforeDelete: async (id) => void deleted.push(id) }],
       audit,
+      ...extra,
     },
     { verification: 'code', now: () => now, ...opts },
   );
-  return { svc, users, mails, revoked, deleted, advance: (ms: number) => (now = new Date(now.getTime() + ms)) };
+  const forgot = svc.forgotPassword.bind(svc);
+  svc.forgotPassword = async (e) => {
+    await forgot(e);
+    await svc.idle();
+  };
+  const resend = svc.resendVerification.bind(svc);
+  svc.resendVerification = async (e) => {
+    await resend(e);
+    await svc.idle();
+  };
+  return { svc, users, mails, revoked, deleted, verifyCalls, advance: (ms: number) => (now = new Date(now.getTime() + ms)) };
 }
 
 const reason = async (p: Promise<unknown>) => {
@@ -242,7 +266,8 @@ describe('AuthService: register / verify / login', () => {
   it('resend honours the cooldown and stays silent for unknown or verified emails', async () => {
     const s = setup({ resendCooldownMs: 60_000 });
     await registered(s);
-    expect(await reason(s.svc.resendVerification('a@b.c'))).toBe('resend_too_soon');
+    expect(await reason(s.svc.resendVerification('a@b.c'))).toBe('ok');
+    expect(s.mails).toHaveLength(1); // cooldown: тихо ігнорується, відповідь та сама
     s.advance(61_000);
     expect(await reason(s.svc.resendVerification('a@b.c'))).toBe('ok');
     expect(s.mails).toHaveLength(2);
@@ -332,7 +357,8 @@ describe('AuthService: social login', () => {
   it('refuses an unverified provider email and a missing provider', async () => {
     const s = setup({}, { t1: profile({ emailVerified: false }) });
     expect(await reason(s.svc.socialLogin('google', 't1'))).toBe('social_email_unverified');
-    expect(await reason(s.svc.socialLogin('apple', 't1'))).toBe('social_unavailable');
+    const noApple = setup({}, undefined);
+    expect(await reason(noApple.svc.socialLogin('apple', 't1'))).toBe('social_unavailable');
   });
 
   it('links to an existing verified account without touching its password', async () => {
@@ -389,8 +415,26 @@ describe('AuthService: account data', () => {
     expect(s.users.users.size).toBe(0);
   });
 
-  it('a passwordless social account can be deleted without a password', async () => {
-    const s = setup({}, { t1: { providerUserId: 'g', email: 'a@b.c', emailVerified: true } });
+  it('a passwordless account needs a fresh id-token of its own identity to delete', async () => {
+    const s = setup(
+      {},
+      {
+        t1: { providerUserId: 'g', email: 'a@b.c', emailVerified: true },
+        stranger: { providerUserId: 'other', email: 'x@b.c', emailVerified: true },
+      },
+    );
+    await s.svc.socialLogin('google', 't1');
+    expect(await reason(s.svc.deleteAccount('u1'))).toBe('reauth_required');
+    expect(await reason(s.svc.deleteAccount('u1', { social: { provider: 'google', idToken: 'stranger' } }))).toBe('reauth_required');
+    expect(await reason(s.svc.deleteAccount('u1', { social: { provider: 'google', idToken: 'broken' } }))).toBe('reauth_required');
+    expect(s.users.users.size).toBe(1);
+    await s.svc.deleteAccount('u1', { social: { provider: 'google', idToken: 't1', nonce: 'n1' } });
+    expect(s.users.users.size).toBe(0);
+    expect(s.verifyCalls.at(-1)).toEqual({ token: 't1', nonce: 'n1' });
+  });
+
+  it('re-auth can be switched off for passwordless accounts', async () => {
+    const s = setup({ requireReauthForPasswordless: false }, { t1: { providerUserId: 'g', email: 'a@b.c', emailVerified: true } });
     await s.svc.socialLogin('google', 't1');
     await s.svc.deleteAccount('u1');
     expect(s.users.users.size).toBe(0);
@@ -519,5 +563,179 @@ describe('AuthService: logout and profile', () => {
     const s = setup();
     await registered(s);
     expect((await s.svc.updateProfile('u1', { locale: 'pl' })).locale).toBe('pl');
+  });
+});
+
+describe('AuthService: security hardening', () => {
+  const published = (type: string, version: number) => ({
+    type, language: 'en', version, title: type, sections: [], effectiveDate: '2026-01-01', isPublished: true,
+  });
+  const legalWith = () => {
+    const accepted: Record<string, Record<string, number>> = {};
+    const store = {
+      listPublished: async () => [published('terms', 3), published('privacy', 2)],
+      findLatestPublished: async () => null,
+      getAcceptedVersions: async (u: string) => accepted[u] ?? {},
+      saveAcceptance: async (u: string, v: Record<string, number>) => void (accepted[u] = { ...accepted[u], ...v }),
+    };
+    return { accepted, legal: new LegalService(store, { requiredTypes: ['terms', 'privacy'] }) };
+  };
+
+  it('registration needs the current required versions and records the consent', async () => {
+    const { legal, accepted } = legalWith();
+    const s = setup({}, undefined, undefined, { legal });
+    expect(await reason(s.svc.register({ email: 'a@b.c', password: 'password1' }))).toBe('terms_not_accepted');
+    expect(await reason(s.svc.register({ email: 'a@b.c', password: 'password1', acceptedVersions: { terms: 3 } }))).toBe('terms_not_accepted');
+    expect(await reason(s.svc.register({ email: 'a@b.c', password: 'password1', acceptedVersions: { terms: 2, privacy: 2 } }))).toBe('terms_not_accepted');
+    expect(s.users.users.size).toBe(0);
+    await s.svc.register({ email: 'a@b.c', password: 'password1', acceptedVersions: { terms: 3, privacy: 2 } }, { ip: '1.1.1.1' });
+    expect(accepted.u1).toEqual({ terms: 3, privacy: 2 });
+  });
+
+  it('a new social account also needs consent; an existing one does not', async () => {
+    const { legal, accepted } = legalWith();
+    const s = setup({}, { t1: { providerUserId: 'g', email: 'new@b.c', emailVerified: true } }, undefined, { legal });
+    expect(await reason(s.svc.socialLogin('google', 't1'))).toBe('terms_not_accepted');
+    expect(s.users.users.size).toBe(0);
+    await s.svc.socialLogin('google', 't1', { acceptedVersions: { terms: 3, privacy: 2 } });
+    expect(accepted.u1).toEqual({ terms: 3, privacy: 2 });
+    expect(await reason(s.svc.socialLogin('google', 't1'))).toBe('ok'); // повторний вхід без версій
+  });
+
+  it('password policy: length, 72-byte ceiling, not the email, breach check', async () => {
+    const breached = new Set(['password-leaked']);
+    const s = setup({}, undefined, undefined, { breach: { isBreached: async (p) => breached.has(p) } });
+    const reg = (password: string, email = 'a@b.c') => reason(s.svc.register({ email, password }));
+    expect(await reg('short')).toBe('weak_password');
+    expect(await reg('x'.repeat(73))).toBe('password_too_long');
+    expect(await reg('я'.repeat(37))).toBe('password_too_long'); // 74 байти
+    expect(await reg('я'.repeat(36), 'b@b.c')).toBe('ok');
+    expect(await reg('A@B.c')).toBe('weak_password');
+    expect(await reg('password-leaked')).toBe('password_breached');
+  });
+
+  it('the same policy guards reset and change of password', async () => {
+    const s = setup({}, undefined, undefined, { breach: { isBreached: async (p) => p === 'password-leaked' } });
+    const code = await registered(s);
+    await s.svc.verifyEmailWithCode('a@b.c', code);
+    expect(await reason(s.svc.changePassword('u1', 'password1', 'password-leaked'))).toBe('password_breached');
+    expect(await reason(s.svc.changePassword('u1', 'password1', 'x'.repeat(80)))).toBe('password_too_long');
+    s.advance(61_000);
+    await s.svc.forgotPassword('a@b.c');
+    const token = await s.svc.verifyResetCode('a@b.c', s.mails.at(-1)!.params.code!);
+    expect(await reason(s.svc.resetPassword(token, 'short'))).toBe('weak_password');
+  });
+
+  it('hideRegisteredEmails answers success and mails the owner instead', async () => {
+    const s = setup({ hideRegisteredEmails: true });
+    await registered(s);
+    s.mails.length = 0;
+    expect(await reason(s.svc.register({ email: 'a@b.c', password: 'another-pass' }))).toBe('ok');
+    await s.svc.idle();
+    expect(s.mails).toEqual([{ to: 'a@b.c', template: 'account-exists', locale: 'uk', params: {} }]);
+    expect(s.users.users.size).toBe(1);
+  });
+
+  it('forgot/resend answer at once and never fail, even if the mailer is down', async () => {
+    const errors: unknown[] = [];
+    const s = setup({ onBackgroundError: (e) => errors.push(e) });
+    const code = await registered(s);
+    await s.svc.verifyEmailWithCode('a@b.c', code);
+    s.advance(61_000);
+    (s.svc as unknown as { d: AuthDeps }).d.mail = { send: async () => { throw new Error('smtp down'); } };
+    expect(await reason(s.svc.forgotPassword('a@b.c'))).toBe('ok');
+    expect(errors).toHaveLength(1);
+    expect(await reason(s.svc.forgotPassword('ghost@b.c'))).toBe('ok');
+    expect(errors).toHaveLength(1);
+  });
+
+  it('the reset cooldown lives in the token store, so a second instance honours it', async () => {
+    const s = setup({ resendCooldownMs: 60_000 });
+    const code = await registered(s);
+    await s.svc.verifyEmailWithCode('a@b.c', code);
+    s.advance(61_000);
+    await s.svc.forgotPassword('a@b.c');
+    await s.svc.forgotPassword('a@b.c');
+    expect(s.mails.filter((m) => m.template === 'reset-password')).toHaveLength(1);
+    s.advance(61_000);
+    await s.svc.forgotPassword('a@b.c');
+    expect(s.mails.filter((m) => m.template === 'reset-password')).toHaveLength(2);
+  });
+
+  it('the nonce reaches the verifier on social sign-in', async () => {
+    const s = setup({}, { t1: { providerUserId: 'g', email: 'a@b.c', emailVerified: true } });
+    await s.svc.socialLogin('apple', 't1', { nonce: 'raw-nonce' });
+    expect(s.verifyCalls).toEqual([{ token: 't1', nonce: 'raw-nonce' }]);
+  });
+
+  it('email change for a passwordless account needs a fresh social proof', async () => {
+    const s = setup({}, { t1: { providerUserId: 'g', email: 'a@b.c', emailVerified: true } });
+    await s.svc.socialLogin('google', 't1');
+    expect(await reason(s.svc.requestEmailChange('u1', 'new@b.c'))).toBe('reauth_required');
+    expect(await reason(s.svc.requestEmailChange('u1', 'new@b.c', { social: { provider: 'google', idToken: 't1' } }))).toBe('ok');
+  });
+});
+
+describe('AuthService: Apple token revoke and events', () => {
+  const appleSetup = (client: AppleAuthClient, extra: Partial<AuthDeps> = {}) => {
+    const saved = new Map<string, string>();
+    const events: AuthEvent[] = [];
+    const socialTokens: SocialTokenStore = {
+      save: async (u, p, t) => void saved.set(`${u}:${p}`, t),
+      get: async (u, p) => saved.get(`${u}:${p}`) ?? null,
+      delete: async (u, p) => void saved.delete(`${u}:${p}`),
+    };
+    const s = setup({}, { t1: { providerUserId: 'a-1', email: 'a@b.c', emailVerified: true } }, undefined, {
+      apple: client,
+      socialTokens,
+      events: { emit: (e) => void events.push(e) },
+      ...extra,
+    });
+    return { s, saved, events };
+  };
+
+  it('exchanges the authorization code on sign-in and revokes the token on deletion', async () => {
+    const revoked: string[] = [];
+    const { s, saved, events } = appleSetup({
+      exchangeCode: async (c) => ({ refreshToken: `rt-for-${c}` }),
+      revoke: async (t) => void revoked.push(t),
+    });
+    await s.svc.socialLogin('apple', 't1', { authorizationCode: 'code-1' });
+    expect(saved.get('u1:apple')).toBe('rt-for-code-1');
+    await s.svc.deleteAccount('u1', { social: { provider: 'apple', idToken: 't1' } });
+    expect(revoked).toEqual(['rt-for-code-1']);
+    expect(saved.size).toBe(0);
+    expect(events.map((e) => e.type)).toEqual(['social_account_created', 'login_success', 'account_deleted']);
+  });
+
+  it('a failed revoke still deletes the account and leaves an event for a retry', async () => {
+    const { s, events } = appleSetup({
+      exchangeCode: async () => ({ refreshToken: 'rt' }),
+      revoke: async () => { throw new Error('apple down'); },
+    });
+    await s.svc.socialLogin('apple', 't1', { authorizationCode: 'c' });
+    await s.svc.deleteAccount('u1', { social: { provider: 'apple', idToken: 't1' } });
+    expect(s.users.users.size).toBe(0);
+    expect(events.map((e) => e.type)).toContain('apple_revoke_failed');
+  });
+
+  it('a failed code exchange does not block sign-in', async () => {
+    const { s, events } = appleSetup({
+      exchangeCode: async () => { throw new Error('bad code'); },
+      revoke: async () => undefined,
+    });
+    expect(await reason(s.svc.socialLogin('apple', 't1', { authorizationCode: 'x' }))).toBe('ok');
+    expect(events.map((e) => e.type)).toContain('apple_exchange_failed');
+  });
+
+  it('events never carry secrets and an analytics failure does not break login', async () => {
+    const events: AuthEvent[] = [];
+    const s = setup({}, undefined, undefined, { events: { emit: (e) => { events.push(e); throw new Error('sentry down'); } } });
+    const code = await registered(s);
+    await s.svc.verifyEmailWithCode('a@b.c', code);
+    expect(await reason(s.svc.login({ email: 'a@b.c', password: 'password1' }, { ip: '2.2.2.2' }))).toBe('ok');
+    expect(await reason(s.svc.login({ email: 'a@b.c', password: 'nope-nope' }))).toBe('invalid_credentials');
+    expect(events.map((e) => e.type)).toEqual(['registered', 'email_verified', 'login_success', 'login_failed']);
+    expect(JSON.stringify(events)).not.toMatch(/password1|nope-nope|\d{6}/);
   });
 });

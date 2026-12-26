@@ -3,7 +3,8 @@ export type MailTemplate =
   | 'reset-password'
   | 'confirm-new-email'
   | 'email-changed'
-  | 'new-device';
+  | 'new-device'
+  | 'account-exists';
 
 export interface MailMessage {
   to: string;

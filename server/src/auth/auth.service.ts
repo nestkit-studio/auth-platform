@@ -1,17 +1,23 @@
-import { MailPort } from '../ports/mail-port';
-import { LoginAuditStore, LoginMethod, RequestContext } from '../ports/login-audit-store';
+import { LegalService } from '../legal/legal.service';
 import {
   AccountDeletionHook,
+  AppleAuthClient,
+  AuthEvent,
+  AuthEventSink,
   AuthSession,
   AuthUser,
   LoginThrottleStore,
+  PasswordBreachChecker,
   PasswordHasher,
   SessionIssuer,
   SocialProvider,
+  SocialTokenStore,
   SocialVerifier,
   UserDataExporter,
   UserStore,
 } from '../ports/auth-ports';
+import { LoginAuditStore, LoginMethod, RequestContext } from '../ports/login-audit-store';
+import { MailPort } from '../ports/mail-port';
 import { OneTimeTokenError, OneTimeTokenService } from '../tokens/one-time-token.service';
 
 export type AuthErrorReason =
@@ -20,10 +26,14 @@ export type AuthErrorReason =
   | 'email_not_verified'
   | 'account_locked'
   | 'weak_password'
+  | 'password_too_long'
+  | 'password_breached'
   | 'resend_too_soon'
   | 'social_email_unverified'
   | 'social_unavailable'
   | 'wrong_password'
+  | 'reauth_required'
+  | 'terms_not_accepted'
   | 'invalid_code'
   | 'expired_code'
   | 'too_many_attempts'
@@ -44,6 +54,8 @@ export interface AuthServiceOptions {
   /** Для режиму `link`: база посилання, токен додається як `?token=`. */
   linkBase?: { verifyEmail: string; resetPassword: string };
   passwordMinLength?: number;
+  /** bcrypt мовчки обрізає все після 72 байтів, тому за замовчуванням 72. */
+  passwordMaxBytes?: number;
   verifyTtlMs?: number;
   resetTtlMs?: number;
   resendCooldownMs?: number;
@@ -53,6 +65,15 @@ export interface AuthServiceOptions {
   supportedLocales?: string[];
   /** Пускати до входу без підтвердженої пошти. За замовчуванням ні. */
   allowUnverifiedLogin?: boolean;
+  /**
+   * Реєстрація на зайнятий email не видає, що акаунт існує: відповідь успішна, а
+   * власнику йде лист «акаунт уже є». Гірший UX, але закриває перебір адрес.
+   */
+  hideRegisteredEmails?: boolean;
+  /** Дії над акаунтом без пароля (соціальний вхід) вимагають свіжого id-токена. За замовчуванням так. */
+  requireReauthForPasswordless?: boolean;
+  /** Помилка у фоновому завданні (лист про скидання тощо). За замовчуванням мовчки ігнорується. */
+  onBackgroundError?: (error: unknown) => void;
   now?: () => Date;
 }
 
@@ -68,6 +89,13 @@ export interface AuthDeps {
   deletionHooks?: AccountDeletionHook[];
   /** Журнал входів і сповіщення про новий пристрій. */
   audit?: LoginAuditStore;
+  /** Якщо є, реєстрація вимагає прийняти поточні версії обов'язкових документів і пише згоду. */
+  legal?: LegalService;
+  breach?: PasswordBreachChecker;
+  events?: AuthEventSink;
+  /** Разом дають змогу відкликати токен Apple при видаленні акаунта (вимога App Store 5.1.1(v)). */
+  apple?: AppleAuthClient;
+  socialTokens?: SocialTokenStore;
 }
 
 export interface PublicUser {
@@ -76,6 +104,21 @@ export interface PublicUser {
   emailVerified: boolean;
   locale: string;
   hasPassword: boolean;
+}
+
+export interface SocialLoginOptions extends RequestContext {
+  /** Сире nonce, яке клієнт згенерував для цього входу. */
+  nonce?: string;
+  /** Для нового акаунта: прийняті версії документів. */
+  acceptedVersions?: Record<string, number>;
+  /** Apple: код для обміну на refresh-токен (потрібен для відкликання). */
+  authorizationCode?: string;
+}
+
+/** Підтвердження особи для дій над акаунтом. */
+export interface ReauthProof {
+  password?: string;
+  social?: { provider: SocialProvider; idToken: string; nonce?: string };
 }
 
 const VERIFY = 'verify-email';
@@ -87,14 +130,11 @@ const DEFAULT_LOCALE = 'en';
 /**
  * Реєстрація, вхід, підтвердження пошти, скидання пароля, Google/Apple,
  * дані користувача й видалення акаунта. Усе зовнішнє йде через порти.
- *
- * Cooldown на повторну відправку тримається в пам'яті процесу. Для кількох
- * інстансів додайте throttling на рівні HTTP (@nestjs/throttler).
  */
 export class AuthService {
-  private readonly o: Required<Omit<AuthServiceOptions, 'linkBase'>> &
-    Pick<AuthServiceOptions, 'linkBase'>;
-  private readonly lastSent = new Map<string, number>();
+  private readonly o: Required<Omit<AuthServiceOptions, 'linkBase' | 'onBackgroundError'>> &
+    Pick<AuthServiceOptions, 'linkBase' | 'onBackgroundError'>;
+  private readonly background = new Set<Promise<void>>();
 
   constructor(
     private readonly d: AuthDeps,
@@ -102,13 +142,16 @@ export class AuthService {
   ) {
     this.o = {
       passwordMinLength: 8,
+      passwordMaxBytes: 72,
       verifyTtlMs: 24 * 60 * 60_000,
       resetTtlMs: 30 * 60_000,
       resendCooldownMs: 60_000,
       maxLoginFailures: 5,
       lockMs: 15 * 60_000,
-      allowUnverifiedLogin: false,
       supportedLocales: [],
+      allowUnverifiedLogin: false,
+      hideRegisteredEmails: false,
+      requireReauthForPasswordless: true,
       now: () => new Date(),
       ...options,
     };
@@ -117,16 +160,44 @@ export class AuthService {
     }
   }
 
-  async register(input: { email: string; password: string; locale?: string }): Promise<void> {
+  /** Чекає фонових завдань (листи скидання/повторної відправки). Для тестів і graceful shutdown. */
+  async idle(): Promise<void> {
+    while (this.background.size > 0) await Promise.allSettled([...this.background]);
+  }
+
+  async register(
+    input: {
+      email: string;
+      password: string;
+      locale?: string;
+      acceptedVersions?: Record<string, number>;
+    },
+    ctx: RequestContext = {},
+  ): Promise<void> {
     const email = normalize(input.email);
-    this.assertPassword(input.password);
-    if (await this.d.users.findByEmail(email)) throw new AuthError('email_taken');
+    await this.assertPassword(input.password, email);
+    await this.assertConsent(input.acceptedVersions);
+
+    const existing = await this.d.users.findByEmail(email);
+    if (existing) {
+      if (!this.o.hideRegisteredEmails) throw new AuthError('email_taken');
+      // Хешуємо для вирівнювання часу, власнику йде лист, нападник нічого не дізнається.
+      await this.d.hasher.hash(input.password);
+      this.defer(() =>
+        this.d.mail.send({ to: existing.email, template: 'account-exists', locale: existing.locale, params: {} }),
+      );
+      return;
+    }
     const user = await this.d.users.create({
       email,
       passwordHash: await this.d.hasher.hash(input.password),
       locale: input.locale ?? DEFAULT_LOCALE,
       emailVerified: false,
     });
+    if (this.d.legal && input.acceptedVersions) {
+      await this.d.legal.accept(user.id, input.acceptedVersions, { ip: ctx.ip, userAgent: ctx.userAgent });
+    }
+    await this.emit({ type: 'registered', userId: user.id, email, ip: ctx.ip });
     await this.sendVerification(user);
   }
 
@@ -146,59 +217,64 @@ export class AuthService {
       : (await this.d.hasher.hash(input.password), false);
     if (!user || !ok) {
       await this.audit(user ?? null, email, 'password', false, ctx);
+      await this.emit({ type: 'login_failed', userId: user?.id, email, method: 'password', ip: ctx.ip });
       const next = await this.d.throttle.recordFailure(email, this.o.maxLoginFailures, this.o.lockMs, now);
-      if (next.lockedUntil && next.lockedUntil > now) throw new AuthError('account_locked');
+      if (next.lockedUntil && next.lockedUntil > now) {
+        await this.emit({ type: 'account_locked', userId: user?.id, email, ip: ctx.ip });
+        throw new AuthError('account_locked');
+      }
       throw new AuthError('invalid_credentials');
     }
     await this.d.throttle.reset(email);
     if (!user.emailVerifiedAt && !this.o.allowUnverifiedLogin) throw new AuthError('email_not_verified');
     await this.afterLogin(user, 'password', ctx);
-    return this.d.sessions.issue(user);
+    return this.d.sessions.issue(user, ctx);
   }
 
   /** Режим «код»: email + код. Повертає сесію, щоб клієнт увійшов одразу. */
-  async verifyEmailWithCode(emailRaw: string, code: string): Promise<AuthSession> {
+  async verifyEmailWithCode(emailRaw: string, code: string, ctx: RequestContext = {}): Promise<AuthSession> {
     const user = await this.mustFindByEmail(normalize(emailRaw));
     await this.consume(() => this.d.tokens.verifyCode(user.id, VERIFY, code));
-    return this.finishVerification(user);
+    return this.finishVerification(user, ctx);
   }
 
   /** Режим «лінк»: токен з листа. */
-  async verifyEmailWithToken(token: string): Promise<AuthSession> {
+  async verifyEmailWithToken(token: string, ctx: RequestContext = {}): Promise<AuthSession> {
     const userId = await this.consume(() => this.d.tokens.verifyToken(VERIFY, token));
     const user = await this.d.users.findById(userId);
     if (!user) throw new AuthError('invalid_code');
-    return this.finishVerification(user);
+    return this.finishVerification(user, ctx);
   }
 
+  /**
+   * Відповідь завжди однакова й миттєва: пошук, cooldown і лист ідуть у фоні,
+   * тож за часом чи помилкою не видно, чи існує акаунт.
+   */
   async resendVerification(emailRaw: string): Promise<void> {
-    const user = await this.d.users.findByEmail(normalize(emailRaw));
-    // Мовчимо, якщо акаунта нема або вже підтверджений.
-    if (!user || user.emailVerifiedAt) return;
-    this.assertCooldown(`verify:${user.id}`);
-    await this.sendVerification(user);
+    this.defer(async () => {
+      const user = await this.d.users.findByEmail(normalize(emailRaw));
+      if (!user || user.emailVerifiedAt || (await this.coolingDown(user.id, VERIFY))) return;
+      await this.sendVerification(user);
+    });
   }
 
-  /** Відповідь однакова, чи є email у базі чи нема. */
+  /** Те саме правило, що й у `resendVerification`. */
   async forgotPassword(emailRaw: string): Promise<void> {
-    const user = await this.d.users.findByEmail(normalize(emailRaw));
-    if (!user) return;
-    try {
-      this.assertCooldown(`reset:${user.id}`);
-    } catch {
-      return;
-    }
-    const opts = { ttlMs: this.o.resetTtlMs };
-    const secret =
-      this.o.verification === 'code'
-        ? await this.d.tokens.issueCode(user.id, RESET, opts)
-        : await this.d.tokens.issueToken(user.id, RESET, opts);
-    await this.d.mail.send({
-      to: user.email,
-      template: 'reset-password',
-      locale: user.locale,
-      params:
-        this.o.verification === 'code' ? { code: secret } : { link: this.link('resetPassword', secret) },
+    this.defer(async () => {
+      const user = await this.d.users.findByEmail(normalize(emailRaw));
+      if (!user || (await this.coolingDown(user.id, RESET))) return;
+      const opts = { ttlMs: this.o.resetTtlMs };
+      const secret =
+        this.o.verification === 'code'
+          ? await this.d.tokens.issueCode(user.id, RESET, opts)
+          : await this.d.tokens.issueToken(user.id, RESET, opts);
+      await this.d.mail.send({
+        to: user.email,
+        template: 'reset-password',
+        locale: user.locale,
+        params:
+          this.o.verification === 'code' ? { code: secret } : { link: this.link('resetPassword', secret) },
+      });
     });
   }
 
@@ -211,41 +287,49 @@ export class AuthService {
 
   /** `resetToken`: з `verifyResetCode` (режим «код») або токен з листа (режим «лінк»). */
   async resetPassword(resetToken: string, newPassword: string): Promise<void> {
-    this.assertPassword(newPassword);
     const purpose = this.o.verification === 'code' ? RESET_EXCHANGED : RESET;
     const userId = await this.consume(() => this.d.tokens.verifyToken(purpose, resetToken));
+    const user = await this.mustFindById(userId);
+    await this.assertPassword(newPassword, user.email);
     await this.d.users.setPasswordHash(userId, await this.d.hasher.hash(newPassword));
     await this.d.users.markEmailVerified(userId); // лист дійшов на цю пошту
     await this.d.sessions.revokeAll(userId);
-    const user = await this.d.users.findById(userId);
-    if (user) await this.d.throttle.reset(user.email);
+    await this.d.throttle.reset(user.email);
+    await this.emit({ type: 'password_reset', userId, email: user.email });
   }
 
-  async changePassword(userId: string, current: string, next: string): Promise<AuthSession> {
-    this.assertPassword(next);
+  async changePassword(
+    userId: string,
+    current: string,
+    next: string,
+    ctx: RequestContext = {},
+  ): Promise<AuthSession> {
     const user = await this.mustFindById(userId);
     if (!user.passwordHash || !(await this.d.hasher.verify(current, user.passwordHash))) {
       throw new AuthError('wrong_password');
     }
+    await this.assertPassword(next, user.email);
     await this.d.users.setPasswordHash(userId, await this.d.hasher.hash(next));
     await this.d.sessions.revokeAll(userId);
-    return this.d.sessions.issue(user); // поточний пристрій лишається в системі
+    await this.emit({ type: 'password_changed', userId, email: user.email, ip: ctx.ip });
+    return this.d.sessions.issue(user, ctx); // поточний пристрій лишається в системі
   }
 
   async socialLogin(
     provider: SocialProvider,
     idToken: string,
-    ctx: RequestContext = {},
+    opts: SocialLoginOptions = {},
   ): Promise<AuthSession> {
     const verifier = this.d.social?.[provider];
     if (!verifier) throw new AuthError('social_unavailable');
-    const profile = await verifier.verify(idToken);
+    const profile = await verifier.verify(idToken, { nonce: opts.nonce });
     if (!profile.emailVerified) throw new AuthError('social_email_unverified');
 
     const linked = await this.d.users.findByIdentity(provider, profile.providerUserId);
     if (linked) {
-      await this.afterLogin(linked, provider, ctx);
-      return this.d.sessions.issue(linked);
+      await this.afterLogin(linked, provider, opts);
+      await this.storeAppleToken(linked.id, provider, opts.authorizationCode);
+      return this.d.sessions.issue(linked, opts);
     }
 
     const email = normalize(profile.email);
@@ -259,9 +343,13 @@ export class AuthService {
         await this.d.sessions.revokeAll(existing.id);
       }
       await this.d.users.linkIdentity(existing.id, provider, profile.providerUserId);
-      await this.afterLogin(existing, provider, ctx);
-      return this.d.sessions.issue(existing);
+      await this.emit({ type: 'social_linked', userId: existing.id, email, method: provider, ip: opts.ip });
+      await this.afterLogin(existing, provider, opts);
+      await this.storeAppleToken(existing.id, provider, opts.authorizationCode);
+      return this.d.sessions.issue(existing, opts);
     }
+
+    await this.assertConsent(opts.acceptedVersions);
     const created = await this.d.users.create({
       email,
       passwordHash: null,
@@ -269,8 +357,13 @@ export class AuthService {
       emailVerified: true,
     });
     await this.d.users.linkIdentity(created.id, provider, profile.providerUserId);
-    await this.afterLogin(created, provider, ctx);
-    return this.d.sessions.issue(created);
+    if (this.d.legal && opts.acceptedVersions) {
+      await this.d.legal.accept(created.id, opts.acceptedVersions, { ip: opts.ip, userAgent: opts.userAgent });
+    }
+    await this.emit({ type: 'social_account_created', userId: created.id, email, method: provider, ip: opts.ip });
+    await this.afterLogin(created, provider, opts);
+    await this.storeAppleToken(created.id, provider, opts.authorizationCode);
+    return this.d.sessions.issue(created, opts);
   }
 
   async me(userId: string): Promise<PublicUser> {
@@ -291,38 +384,34 @@ export class AuthService {
   }
 
   /**
-   * Видалення акаунта. Для акаунта з паролем потрібен пароль. Для соціального
-   * (без пароля) повторну автентифікацію має зробити адаптер проєкту.
+   * Видалення акаунта. Для акаунта з паролем потрібен пароль, для безпарольного
+   * (Google/Apple) свіжий id-токен свого ж провайдера (`proof.social`). Токен Apple
+   * відкликається; якщо Apple не відповів, акаунт усе одно видаляється, а подія
+   * `apple_revoke_failed` лишається для повтору.
    */
-  async deleteAccount(userId: string, password?: string): Promise<void> {
+  async deleteAccount(userId: string, proof: ReauthProof | string = {}): Promise<void> {
     const user = await this.mustFindById(userId);
-    if (user.passwordHash) {
-      if (!password || !(await this.d.hasher.verify(password, user.passwordHash))) {
-        throw new AuthError('wrong_password');
-      }
-    }
+    await this.assertReauth(user, typeof proof === 'string' ? { password: proof } : proof);
     for (const hook of this.d.deletionHooks ?? []) await hook.beforeDelete(userId);
+    await this.revokeAppleToken(userId);
     await this.d.sessions.revokeAll(userId);
     await this.d.users.delete(userId);
+    await this.emit({ type: 'account_deleted', userId, email: user.email });
   }
 
   /**
-   * Крок 1 зміни email: код (або лінк) іде на НОВУ адресу. Для акаунта з паролем
-   * потрібен пароль, інакше вкрадена сесія захопила б акаунт.
+   * Крок 1 зміни email: код (або лінк) іде на НОВУ адресу. Потрібне підтвердження
+   * особи (пароль або свіжий id-токен), інакше вкрадена сесія захопила б акаунт.
    */
-  async requestEmailChange(userId: string, newEmailRaw: string, password?: string): Promise<void> {
+  async requestEmailChange(userId: string, newEmailRaw: string, proof: ReauthProof | string = {}): Promise<void> {
     const user = await this.mustFindById(userId);
+    await this.assertReauth(user, typeof proof === 'string' ? { password: proof } : proof);
     const newEmail = normalize(newEmailRaw);
-    if (user.passwordHash) {
-      if (!password || !(await this.d.hasher.verify(password, user.passwordHash))) {
-        throw new AuthError('wrong_password');
-      }
-    }
     if (newEmail === user.email) throw new AuthError('email_unchanged');
     if (await this.d.users.findByEmail(newEmail)) throw new AuthError('email_taken');
-    this.assertCooldown(`email:${userId}`);
-
     const purpose = `${CHANGE_EMAIL}:${newEmail}`;
+    if (await this.coolingDown(userId, purpose)) throw new AuthError('resend_too_soon');
+
     const opts = { ttlMs: this.o.verifyTtlMs };
     const secret =
       this.o.verification === 'code'
@@ -361,6 +450,7 @@ export class AuthService {
       locale: user.locale,
       params: { newEmail },
     });
+    await this.emit({ type: 'email_changed', userId, email: newEmail });
   }
 
   /** Останні входи для екрана безпеки. Порожньо, якщо журнал не підключено. */
@@ -388,6 +478,112 @@ export class AuthService {
     await this.d.sessions.revokeAll(userId);
   }
 
+  // --- внутрішнє ---
+
+  private async assertReauth(user: AuthUser, proof: ReauthProof): Promise<void> {
+    if (user.passwordHash) {
+      if (!proof.password || !(await this.d.hasher.verify(proof.password, user.passwordHash))) {
+        throw new AuthError('wrong_password');
+      }
+      return;
+    }
+    if (!this.o.requireReauthForPasswordless) return;
+    const s = proof.social;
+    const verifier = s && this.d.social?.[s.provider];
+    if (!s || !verifier) throw new AuthError('reauth_required');
+    let profile;
+    try {
+      profile = await verifier.verify(s.idToken, { nonce: s.nonce });
+    } catch {
+      throw new AuthError('reauth_required');
+    }
+    const owner = await this.d.users.findByIdentity(s.provider, profile.providerUserId);
+    if (owner?.id !== user.id) throw new AuthError('reauth_required');
+  }
+
+  private async assertPassword(password: string, email?: string): Promise<void> {
+    if (password.length < this.o.passwordMinLength) throw new AuthError('weak_password');
+    if (Buffer.byteLength(password, 'utf8') > this.o.passwordMaxBytes) throw new AuthError('password_too_long');
+    if (email && password.toLowerCase() === email.toLowerCase()) throw new AuthError('weak_password');
+    if (this.d.breach && (await this.d.breach.isBreached(password))) throw new AuthError('password_breached');
+  }
+
+  private async assertConsent(versions: Record<string, number> | undefined): Promise<void> {
+    if (!this.d.legal) return;
+    if ((await this.d.legal.missingRequired(versions)).length > 0) throw new AuthError('terms_not_accepted');
+  }
+
+  private async coolingDown(subject: string, purpose: string): Promise<boolean> {
+    const at = await this.d.tokens.issuedAt(subject, purpose);
+    return at != null && this.o.now().getTime() - at.getTime() < this.o.resendCooldownMs;
+  }
+
+  private defer(task: () => Promise<unknown>): void {
+    const p: Promise<void> = Promise.resolve()
+      .then(task)
+      .then(
+        () => undefined,
+        (e) => this.o.onBackgroundError?.(e),
+      )
+      .finally(() => this.background.delete(p));
+    this.background.add(p);
+  }
+
+  private async emit(event: AuthEvent): Promise<void> {
+    try {
+      await this.d.events?.emit(event);
+    } catch (e) {
+      this.o.onBackgroundError?.(e); // збій аналітики не ламає вхід
+    }
+  }
+
+  private async storeAppleToken(userId: string, provider: SocialProvider, code?: string): Promise<void> {
+    if (provider !== 'apple' || !code || !this.d.apple || !this.d.socialTokens) return;
+    try {
+      const { refreshToken } = await this.d.apple.exchangeCode(code);
+      await this.d.socialTokens.save(userId, 'apple', refreshToken);
+    } catch {
+      await this.emit({ type: 'apple_exchange_failed', userId, method: 'apple' });
+    }
+  }
+
+  private async revokeAppleToken(userId: string): Promise<void> {
+    if (!this.d.apple || !this.d.socialTokens) return;
+    try {
+      const token = await this.d.socialTokens.get(userId, 'apple');
+      if (!token) return;
+      await this.d.apple.revoke(token);
+      await this.d.socialTokens.delete(userId, 'apple');
+    } catch {
+      await this.emit({ type: 'apple_revoke_failed', userId, method: 'apple' });
+    }
+  }
+
+  private async finishVerification(user: AuthUser, ctx: RequestContext): Promise<AuthSession> {
+    await this.d.users.markEmailVerified(user.id);
+    await this.emit({ type: 'email_verified', userId: user.id, email: user.email });
+    return this.d.sessions.issue({ ...user, emailVerifiedAt: this.o.now() }, ctx);
+  }
+
+  private async sendVerification(user: AuthUser): Promise<void> {
+    const opts = { ttlMs: this.o.verifyTtlMs };
+    const secret =
+      this.o.verification === 'code'
+        ? await this.d.tokens.issueCode(user.id, VERIFY, opts)
+        : await this.d.tokens.issueToken(user.id, VERIFY, opts);
+    await this.d.mail.send({
+      to: user.email,
+      template: 'verify-email',
+      locale: user.locale,
+      params:
+        this.o.verification === 'code' ? { code: secret } : { link: this.link('verifyEmail', secret) },
+    });
+  }
+
+  private link(kind: 'verifyEmail' | 'resetPassword', token: string): string {
+    return `${this.o.linkBase![kind]}?token=${encodeURIComponent(token)}`;
+  }
+
   private async audit(
     user: AuthUser | null,
     email: string,
@@ -409,6 +605,7 @@ export class AuthService {
 
   /** Журнал + лист «вхід з нового пристрою» (не для першого входу взагалі). */
   private async afterLogin(user: AuthUser, method: LoginMethod, ctx: RequestContext): Promise<void> {
+    await this.emit({ type: 'login_success', userId: user.id, email: user.email, method, ip: ctx.ip });
     const audit = this.d.audit;
     if (!audit) return;
     const notify =
@@ -428,44 +625,6 @@ export class AuthService {
         },
       });
     }
-  }
-
-  private async finishVerification(user: AuthUser): Promise<AuthSession> {
-    await this.d.users.markEmailVerified(user.id);
-    return this.d.sessions.issue({ ...user, emailVerifiedAt: this.o.now() });
-  }
-
-  private async sendVerification(user: AuthUser): Promise<void> {
-    const opts = { ttlMs: this.o.verifyTtlMs };
-    this.lastSent.set(`verify:${user.id}`, this.o.now().getTime());
-    const secret =
-      this.o.verification === 'code'
-        ? await this.d.tokens.issueCode(user.id, VERIFY, opts)
-        : await this.d.tokens.issueToken(user.id, VERIFY, opts);
-    await this.d.mail.send({
-      to: user.email,
-      template: 'verify-email',
-      locale: user.locale,
-      params:
-        this.o.verification === 'code' ? { code: secret } : { link: this.link('verifyEmail', secret) },
-    });
-  }
-
-  private link(kind: 'verifyEmail' | 'resetPassword', token: string): string {
-    return `${this.o.linkBase![kind]}?token=${encodeURIComponent(token)}`;
-  }
-
-  private assertCooldown(key: string): void {
-    const now = this.o.now().getTime();
-    const last = this.lastSent.get(key);
-    if (last !== undefined && now - last < this.o.resendCooldownMs) {
-      throw new AuthError('resend_too_soon');
-    }
-    this.lastSent.set(key, now);
-  }
-
-  private assertPassword(password: string): void {
-    if (password.length < this.o.passwordMinLength) throw new AuthError('weak_password');
   }
 
   private async consume<T>(fn: () => Promise<T>): Promise<T> {

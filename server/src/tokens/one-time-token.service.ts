@@ -79,12 +79,18 @@ export class OneTimeTokenService {
     return record.subject;
   }
 
+  /** Коли для subject + purpose востаннє видавали код/токен, якщо він ще активний. */
+  async issuedAt(subject: string, purpose: string): Promise<Date | null> {
+    return (await this.store.find(subject, purpose))?.issuedAt ?? null;
+  }
+
   private async save(subject: string, purpose: string, value: string, opts: IssueOptions) {
     await this.store.put({
       subject,
       purpose,
       tokenHash: this.hash(value),
       expiresAt: new Date(this.now().getTime() + opts.ttlMs),
+      issuedAt: this.now(),
       attempts: 0,
     });
   }
