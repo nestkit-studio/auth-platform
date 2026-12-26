@@ -1,3 +1,4 @@
+import '../models/account.dart';
 import '../models/legal.dart';
 
 /// Backend ports. An app implements only the ones it uses; adapters throw
@@ -34,4 +35,54 @@ abstract interface class LegalBackend {
   Future<LegalStatus> getLegalStatus();
 
   Future<void> acceptTerms(Map<String, int> versionsByType);
+}
+
+/// The adapter owns the session: it stores tokens after a successful call.
+abstract interface class CredentialsBackend {
+  Future<void> login(String email, String password);
+
+  /// Sends the verification code or link; the user is not signed in yet.
+  Future<void> register({
+    required String email,
+    required String password,
+    String? locale,
+    Map<String, int>? acceptedVersions,
+  });
+}
+
+abstract interface class SocialBackend {
+  Future<void> signInWithGoogle(String idToken);
+
+  Future<void> signInWithApple(AppleCredential credential);
+}
+
+abstract interface class AccountBackend {
+  Future<AccountProfile> getProfile();
+
+  /// [password] is required for accounts that have one.
+  Future<void> deleteAccount({String? password});
+
+  Future<Map<String, dynamic>> exportData();
+}
+
+/// Platform side of social sign-in (google_sign_in, sign_in_with_apple).
+/// The app implements it, the kit never imports those plugins.
+abstract interface class SocialCredentialSource {
+  /// Null when the user dismissed the sheet.
+  Future<String?> googleIdToken();
+
+  Future<AppleCredential?> appleCredential();
+}
+
+/// Platform side of the biometric lock (local_auth).
+abstract interface class BiometricAuthenticator {
+  Future<bool> isAvailable();
+
+  Future<bool> authenticate(String reason);
+}
+
+abstract interface class BiometricPreferenceStore {
+  Future<bool> isEnabled();
+
+  Future<void> setEnabled(bool value);
 }

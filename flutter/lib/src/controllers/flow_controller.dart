@@ -41,6 +41,17 @@ abstract class FlowController extends ChangeNotifier {
     notify();
   }
 
+  /// For subclasses that reject input before any request is made.
+  @protected
+  void reject(AuthErrorCode code) => _fail(code);
+
+  @protected
+  void resetToIdle() {
+    _status = FlowStatus.idle;
+    _error = null;
+    notify();
+  }
+
   void clearError() {
     if (_error == null) return;
     _error = null;

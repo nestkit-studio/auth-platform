@@ -3,14 +3,18 @@
 Оновлено 2026-12-26. Загальний план, контракт і розбіжності між проєктами:
 `../../auth-core/docs/PLAN.md`. Тут лише Flutter-частина.
 
-## Зроблено (0.1.0)
+## Зроблено (0.2.0)
 
 - Порти: `VerificationBackend`, `PasswordResetBackend`, `LegalBackend`.
 - `FlowController` (статус, код помилки, безпечний `notify` після dispose).
 - `VerifyEmailController` (код і лінк, cooldown на resend).
 - `ResetPasswordController` (email → код → пароль, або з токеном лінка).
 - `LegalController`, `TermsReacceptController`.
-- Тести на всі контролери, `flutter analyze` чистий.
+- `LoginController`, `RegisterController`, `SocialSignInController`,
+  `BiometricLockController`, `AccountController` і порти `CredentialsBackend`,
+  `SocialBackend`, `AccountBackend`, `SocialCredentialSource`,
+  `BiometricAuthenticator`, `BiometricPreferenceStore`.
+- 34 тести, `flutter analyze` чистий.
 
 ## Далі, за порядком
 

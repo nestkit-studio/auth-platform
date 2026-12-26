@@ -3,10 +3,16 @@
 library;
 
 export 'src/backend/auth_backend.dart';
+export 'src/controllers/account_controller.dart';
+export 'src/controllers/biometric_lock_controller.dart';
 export 'src/controllers/flow_controller.dart';
 export 'src/controllers/legal_controller.dart';
+export 'src/controllers/login_controller.dart';
+export 'src/controllers/register_controller.dart';
 export 'src/controllers/reset_password_controller.dart';
+export 'src/controllers/social_sign_in_controller.dart';
 export 'src/controllers/terms_reaccept_controller.dart';
 export 'src/controllers/verify_email_controller.dart';
+export 'src/models/account.dart';
 export 'src/models/auth_kit_exception.dart';
 export 'src/models/legal.dart';
