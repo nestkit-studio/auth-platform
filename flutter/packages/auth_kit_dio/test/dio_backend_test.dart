@@ -212,6 +212,22 @@ void main() {
     expect(refreshes, 1);
   });
 
+  test('a 401 for a wrong password does not trigger a refresh', () async {
+    await storage.save(const TokenPair(accessToken: 'a', refreshToken: 'r1'));
+    adapter.routes['DELETE /me'] = (_) => errResp(401, 'wrong_password');
+    var refreshes = 0;
+    adapter.routes['POST /auth/refresh'] = (_) {
+      refreshes++;
+      return ok({'accessToken': 'n'});
+    };
+    await expectLater(
+      backend.deleteAccount(password: 'bad'),
+      throwsA(isA<AuthKitException>().having((e) => e.code, 'code', AuthErrorCode.unauthorized)),
+    );
+    expect(refreshes, 0);
+    expect((await storage.read())?.refreshToken, 'r1');
+  });
+
   test('a rejected refresh clears the session and reports expiry', () async {
     await storage.save(const TokenPair(accessToken: 'old', refreshToken: 'r1'));
     adapter.routes['GET /me'] = (_) => errResp(401);

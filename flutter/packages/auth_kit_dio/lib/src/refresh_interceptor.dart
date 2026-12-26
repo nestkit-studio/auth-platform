@@ -43,7 +43,12 @@ class AuthRefreshInterceptor extends Interceptor {
   Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
     final req = err.requestOptions;
     final skip = skipPaths.any(req.path.endsWith);
-    if (err.response?.statusCode != 401 || skip || req.extra[_retriedKey] == true) {
+    // A 401 with another reason (wrong password on delete or change-password) is the
+    // answer to this request, not an expired token: refreshing would only burn a rotation.
+    final data = err.response?.data;
+    final reason = data is Map ? data['reason'] : null;
+    final tokenProblem = reason == null || reason == 'unauthorized';
+    if (err.response?.statusCode != 401 || !tokenProblem || skip || req.extra[_retriedKey] == true) {
       return handler.next(err);
     }
     final sent = req.headers['Authorization'] as String?;
