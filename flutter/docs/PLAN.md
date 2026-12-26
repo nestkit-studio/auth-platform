@@ -25,16 +25,18 @@
    свого `.arb`. Пакет не тягне власні переклади.
 3. **Рендер політик**: віджет `LegalDocumentView` над `LegalSection`,
    замінюваний.
-4. **`LoginController` і `RegisterController`** (email + пароль, поля,
-   валідація, помилки полів).
+4. **Екрани входу, реєстрації, соціального входу, біометричного замка й
+   акаунта** (контролери вже є, потрібен лише UI за замовчуванням).
 5. **Пакет `auth_kit_dio`**: готовий `AuthBackend` на Dio для контракту з
    `auth-core`, мапер `DioException` → `AuthKitException`. Окремий пакет,
    щоб `auth_kit` лишався без Dio.
 6. **Refresh-інтерцептор** з completer-ом проти гонки 401 (взяти з проєкт A
    `ApiService` як еталон) у `auth_kit_dio`.
 7. **Сесії**: список пристроїв, вихід з усіх.
-8. **Опційні модулі**: `request_signing` (HMAC), Google/Apple, об'єднання
-   акаунтів.
+8. **Опційні модулі**: `request_signing` (HMAC), готові
+   `SocialCredentialSource` на `google_sign_in`/`sign_in_with_apple` і
+   `BiometricAuthenticator` на `local_auth` в окремому пакеті
+   `auth_kit_platform`.
 
 ## Підключення до проєктів
 
