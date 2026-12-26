@@ -19,7 +19,7 @@ Flutter-пакет зі спільними auth- та legal-потоками д�
   `LegalBackend`). Додаток реалізує лише потрібні.
 - Навігація через колбеки, не через роутер.
 
-## Що вже є (0.6.0)
+## Що вже є
 
 | Контролер | Призначення |
 |---|---|
@@ -28,11 +28,11 @@ Flutter-пакет зі спільними auth- та legal-потоками д�
 | `LoginController`, `RegisterController` | Валідація полів до запиту (`FieldError`), виклик `CredentialsBackend` |
 | `SocialSignInController` | Google/Apple через `SocialCredentialSource`; закритий вікном вхід не помилка |
 | `BiometricLockController` | Біометричне блокування, grace-період у фоні, вмикання лише після успішного скану |
-| `AccountController` | Профіль, мова, зміна email, експорт даних, видалення акаунта |
+| `AccountController` | Профіль, мова, зміна email, експорт даних, видалення акаунта (із пільговим періодом), способи входу (пароль для Google/Apple, відв'язування) |
 | `SessionsController` | Пристрої, історія входів, вихід з одного/інших/усіх, зміна пароля |
 | `ConsentController` | Згоди за категоріями (аналітика, реклама, маркетинг) з екраном `ConsentScreen` |
-| `LegalController` | Список документів і читання одного |
-| `TermsReacceptController` | Що треба прийняти знову, accept / decline |
+| `LegalController` | Список документів і читання одного (блоки: текст, список, підзаголовок, таблиця, виділення) |
+| `TermsReacceptController` | Що треба прийняти знову, «що змінилось», строк і «Пізніше», accept / decline |
 
 ## Екрани («скелет»)
 
