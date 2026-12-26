@@ -3,7 +3,7 @@
 Оновлено 2026-12-26. Загальний план, контракт і розбіжності між проєктами:
 `../../auth-core/docs/PLAN.md`. Тут лише Flutter-частина.
 
-## Зроблено (0.3.0)
+## Зроблено (0.4.0)
 
 - Порти: `VerificationBackend`, `PasswordResetBackend`, `LegalBackend`.
 - `FlowController` (статус, код помилки, безпечний `notify` після dispose).
@@ -20,13 +20,16 @@
   ResetPassword, Legal, TermsReaccept, BiometricGate.
 - `packages/auth_kit_dio`: `DioAuthBackend`, refresh-інтерцептор, мапер помилок.
 - `packages/auth_kit_platform`: local_auth, Google/Apple, secure storage.
-- 54 тести в ядрі, 12 у dio, 2 у platform; `flutter analyze` чистий.
+- 0.4.0: nonce і `authorizationCode` для Apple, `SocialProof` для видалення й зміни email,
+  коди `termsRequired`/`reauthRequired`/`passwordBreached`, `SocialButtons`, `SecurityScreen`,
+  `AccountScreen`, `AuthStrings.forLocale` (en/uk/pl/de/cs), поля пароля з перемикачем і autofill,
+  помилки без даних запиту.
+- 67 тестів у ядрі, 16 у dio, 2 у platform; `flutter analyze` чистий.
 
 ## Далі, за порядком
 
-1. **Екрани для решти контролерів:** соціальні кнопки, безпека (сесії), акаунт
-   (видалення, експорт, зміна email), біометричні налаштування.
-2. **Готовий `AuthStrings` на `intl`** з uk/en/pl/de/cs як окремий пакет.
+1. **Example-застосунок** у репо.
+2. **Допрацювати:** deep link хелпер для режиму «лінк», голден-тести екранів, доступність (Semantics).
 3. **Інтеграція в проєкт C і проєкт B** (Riverpod-адаптери, роутинг).
 4. **Опційно:** `request_signing` (HMAC) як інтерцептор для Dio.
 

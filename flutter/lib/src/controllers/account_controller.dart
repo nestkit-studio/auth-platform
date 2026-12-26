@@ -33,12 +33,12 @@ class AccountController extends FlowController {
         _profile = await _backend.updateLocale(locale);
       });
 
-  Future<bool> requestEmailChange(String email, {String? password}) {
+  Future<bool> requestEmailChange(String email, {String? password, SocialProof? social}) {
     if (!AuthValidators.email(email)) {
       reject(AuthErrorCode.validation);
       return Future.value(false);
     }
-    return run(() => _backend.requestEmailChange(email: email.trim(), password: password));
+    return run(() => _backend.requestEmailChange(email: email.trim(), password: password, social: social));
   }
 
   Future<bool> confirmEmailChange(String email, String code) => run(() async {
@@ -46,9 +46,10 @@ class AccountController extends FlowController {
         _profile = await _backend.getProfile();
       });
 
-  /// [password] is required when `profile.hasPassword` is true.
-  Future<bool> delete({String? password}) async {
-    final ok = await run(() => _backend.deleteAccount(password: password));
+  /// `profile.hasPassword` decides: send [password], or for a Google/Apple-only
+  /// account a fresh [social] proof from `SocialCredentialSource`.
+  Future<bool> delete({String? password, SocialProof? social}) async {
+    final ok = await run(() => _backend.deleteAccount(password: password, social: social));
     if (ok) {
       _deleted = true;
       _profile = null;

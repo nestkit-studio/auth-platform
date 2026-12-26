@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:auth_kit/auth_kit.dart';
+import 'package:crypto/crypto.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
@@ -14,15 +17,18 @@ class PlatformSocialSource implements SocialCredentialSource {
 
   bool _googleReady = false;
 
+  /// google_sign_in 7 takes the nonce once at `initialize`, not per sign-in, so Google tokens
+  /// carry none; the backend treats the Google nonce as optional.
   @override
-  Future<String?> googleIdToken() async {
+  Future<SocialIdToken?> googleIdToken() async {
     if (!_googleReady) {
       await GoogleSignIn.instance.initialize(clientId: googleClientId, serverClientId: googleServerClientId);
       _googleReady = true;
     }
     try {
       final account = await GoogleSignIn.instance.authenticate();
-      return account.authentication.idToken;
+      final token = account.authentication.idToken;
+      return token == null ? null : SocialIdToken(idToken: token);
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) return null;
       throw AuthKitException(AuthErrorCode.unknown, cause: e);
@@ -32,12 +38,22 @@ class PlatformSocialSource implements SocialCredentialSource {
   @override
   Future<AppleCredential?> appleCredential() async {
     try {
+      // Apple puts the SHA-256 of the nonce into the token; the backend gets the raw value.
+      final raw = AuthNonce.generate();
+      final hashed = sha256.convert(utf8.encode(raw)).toString();
       final c = await SignInWithApple.getAppleIDCredential(
         scopes: [AppleIDAuthorizationScopes.email, AppleIDAuthorizationScopes.fullName],
+        nonce: hashed,
       );
       final token = c.identityToken;
       if (token == null) throw const AuthKitException(AuthErrorCode.unknown);
-      return AppleCredential(idToken: token, givenName: c.givenName, familyName: c.familyName);
+      return AppleCredential(
+        idToken: token,
+        nonce: raw,
+        authorizationCode: c.authorizationCode,
+        givenName: c.givenName,
+        familyName: c.familyName,
+      );
     } on SignInWithAppleAuthorizationException catch (e) {
       if (e.code == AuthorizationErrorCode.canceled) return null;
       throw AuthKitException(AuthErrorCode.unknown, cause: e);

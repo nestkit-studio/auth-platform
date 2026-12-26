@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 class FakeAccountBackend
     implements CredentialsBackend, SocialBackend, AccountBackend {
   AuthErrorCode? failWith;
+  bool passwordless = false;
   final calls = <String>[];
 
   void _maybeFail() {
@@ -29,32 +30,32 @@ class FakeAccountBackend
   }
 
   @override
-  Future<void> signInWithGoogle(String idToken) async {
-    calls.add('google:$idToken');
+  Future<void> signInWithGoogle(SocialIdToken token, {Map<String, int>? acceptedVersions}) async {
+    calls.add('google:${token.idToken}:${token.nonce}:$acceptedVersions');
     _maybeFail();
   }
 
   @override
-  Future<void> signInWithApple(AppleCredential credential) async {
-    calls.add('apple:${credential.idToken}:${credential.givenName}');
+  Future<void> signInWithApple(AppleCredential credential, {Map<String, int>? acceptedVersions}) async {
+    calls.add('apple:${credential.idToken}:${credential.givenName}:${credential.authorizationCode}');
     _maybeFail();
   }
 
   @override
   Future<AccountProfile> getProfile() async {
     _maybeFail();
-    return const AccountProfile(
+    return AccountProfile(
       id: 'u1',
       email: 'a@b.c',
       emailVerified: true,
       locale: 'en',
-      hasPassword: true,
+      hasPassword: !passwordless,
     );
   }
 
   @override
-  Future<void> deleteAccount({String? password}) async {
-    calls.add('delete:$password');
+  Future<void> deleteAccount({String? password, SocialProof? social}) async {
+    calls.add('delete:$password:${social?.idToken}');
     _maybeFail();
   }
 
@@ -78,8 +79,8 @@ class FakeAccountBackend
   }
 
   @override
-  Future<void> requestEmailChange({required String email, String? password}) async {
-    calls.add('emailReq:$email:$password');
+  Future<void> requestEmailChange({required String email, String? password, SocialProof? social}) async {
+    calls.add('emailReq:$email:$password:${social?.idToken}');
     _maybeFail();
   }
 
@@ -143,12 +144,12 @@ class FakeSessions implements SessionsBackend {
 }
 
 class FakeSource implements SocialCredentialSource {
-  String? google = 'g-token';
-  AppleCredential? apple =
-      const AppleCredential(idToken: 'a-token', givenName: 'Ann');
+  SocialIdToken? google = const SocialIdToken(idToken: 'g-token', nonce: 'n1');
+  AppleCredential? apple = const AppleCredential(
+      idToken: 'a-token', nonce: 'n2', authorizationCode: 'code-1', givenName: 'Ann');
 
   @override
-  Future<String?> googleIdToken() async => google;
+  Future<SocialIdToken?> googleIdToken() async => google;
 
   @override
   Future<AppleCredential?> appleCredential() async => apple;
@@ -177,6 +178,15 @@ class FakeBio implements BiometricAuthenticator, BiometricPreferenceStore {
 }
 
 void main() {
+  group('AuthNonce', () {
+    test('is url-safe, long enough and different every time', () {
+      final a = AuthNonce.generate();
+      final b = AuthNonce.generate();
+      expect(a, matches(RegExp(r'^[A-Za-z0-9_-]{43}$')));
+      expect(a, isNot(b));
+    });
+  });
+
   group('LoginController', () {
     test('validates before calling the backend', () async {
       final b = FakeAccountBackend();
@@ -245,14 +255,14 @@ void main() {
       final b = FakeAccountBackend();
       final c = SocialSignInController(backend: b, source: FakeSource());
       expect(await c.signInWithGoogle(), isTrue);
-      expect(b.calls, ['google:g-token']);
+      expect(b.calls, ['google:g-token:n1:null']);
     });
 
     test('apple passes the credential with the name', () async {
       final b = FakeAccountBackend();
       final c = SocialSignInController(backend: b, source: FakeSource());
       expect(await c.signInWithApple(), isTrue);
-      expect(b.calls, ['apple:a-token:Ann']);
+      expect(b.calls, ['apple:a-token:Ann:code-1']);
     });
 
     test('a dismissed sheet is not an error', () async {
@@ -265,6 +275,13 @@ void main() {
       expect(c.status, FlowStatus.idle);
       expect(c.error, isNull);
       expect(b.calls, isEmpty);
+    });
+
+    test('the retry after termsRequired carries the accepted versions', () async {
+      final b = FakeAccountBackend();
+      final c = SocialSignInController(backend: b, source: FakeSource());
+      await c.signInWithGoogle(acceptedVersions: {'terms': 3});
+      expect(b.calls.single, 'google:g-token:n1:{terms: 3}');
     });
 
     test('a backend failure is reported', () async {
@@ -369,9 +386,17 @@ void main() {
       final c = AccountController(backend: b);
       await c.load();
       expect(await c.delete(password: 'pw'), isTrue);
-      expect(b.calls, ['delete:pw']);
+      expect(b.calls, ['delete:pw:null']);
       expect(c.deleted, isTrue);
       expect(c.profile, isNull);
+    });
+
+    test('a social account sends a fresh proof instead of a password', () async {
+      final b = FakeAccountBackend();
+      final c = AccountController(backend: b);
+      const proof = SocialProof(provider: SocialProviderKind.google, idToken: 'fresh', nonce: 'n');
+      expect(await c.delete(social: proof), isTrue);
+      expect(b.calls, ['delete:null:fresh']);
     });
 
     test('a wrong password does not mark the account deleted', () async {
@@ -404,7 +429,7 @@ void main() {
       final c = AccountController(backend: b);
       expect(await c.requestEmailChange(' n@b.c ', password: 'pw'), isTrue);
       expect(await c.confirmEmailChange('n@b.c', '123456'), isTrue);
-      expect(b.calls, ['emailReq:n@b.c:pw', 'emailConfirm:n@b.c:123456']);
+      expect(b.calls, ['emailReq:n@b.c:pw:null', 'emailConfirm:n@b.c:123456']);
       expect(c.profile, isNotNull);
     });
   });

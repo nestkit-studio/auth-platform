@@ -88,15 +88,24 @@ class _LoginScreenState extends State<LoginScreen> {
         return slots.scaffold(
           c,
           title: s.loginTitle,
-          body: Column(
+          body: AutofillGroup(child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: _gap(slots.spacing, [
               slots.field(c,
                   controller: _email,
                   label: s.emailLabel,
                   keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.username, AutofillHints.email],
+                  textInputAction: TextInputAction.next,
                   errorText: errors.contains(FieldError.emailInvalid) ? s.fieldError(FieldError.emailInvalid) : null),
-              slots.field(c, controller: _password, label: s.passwordLabel, obscure: true),
+              slots.field(c,
+                  controller: _password,
+                  label: s.passwordLabel,
+                  obscure: true,
+                  autofillHints: const [AutofillHints.password],
+                  textInputAction: TextInputAction.done,
+                  showLabel: s.showPassword,
+                  hideLabel: s.hidePassword),
               ?_errorOf(c, widget.controller, s, slots),
               slots.primaryButton(c, label: s.loginButton, onPressed: _submit, loading: widget.controller.isLoading),
               if (widget.onForgotPassword != null)
@@ -105,7 +114,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 slots.secondaryButton(c, label: s.registerButton, onPressed: widget.onRegister),
               ...widget.extras,
             ]),
-          ),
+          )),
         );
       },
     );
@@ -174,12 +183,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
       builder: (c) => slots.scaffold(
         c,
         title: s.registerTitle,
-        body: Column(
+        body: AutofillGroup(child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: _gap(slots.spacing, [
-            slots.field(c, controller: _email, label: s.emailLabel, keyboardType: TextInputType.emailAddress, errorText: err(FieldError.emailInvalid)),
-            slots.field(c, controller: _password, label: s.passwordLabel, obscure: true, errorText: err(FieldError.passwordTooShort)),
-            slots.field(c, controller: _confirm, label: s.confirmPasswordLabel, obscure: true, errorText: err(FieldError.passwordsMismatch)),
+            slots.field(c, controller: _email, label: s.emailLabel, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.username, AutofillHints.email], textInputAction: TextInputAction.next, errorText: err(FieldError.emailInvalid)),
+            slots.field(c, controller: _password, label: s.passwordLabel, obscure: true, autofillHints: const [AutofillHints.newPassword], textInputAction: TextInputAction.next, showLabel: s.showPassword, hideLabel: s.hidePassword, errorText: err(FieldError.passwordTooShort)),
+            slots.field(c, controller: _confirm, label: s.confirmPasswordLabel, obscure: true, autofillHints: const [AutofillHints.newPassword], textInputAction: TextInputAction.done, showLabel: s.showPassword, hideLabel: s.hidePassword, errorText: err(FieldError.passwordsMismatch)),
             if (widget.controller.requireTerms)
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 CheckboxListTile(
@@ -195,7 +204,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ?_errorOf(c, widget.controller, s, slots),
             slots.primaryButton(c, label: s.registerButton, onPressed: _submit, loading: widget.controller.isLoading),
           ]),
-        ),
+        )),
       ),
     );
   }
@@ -259,7 +268,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: _gap(slots.spacing, [
-              if (isCode) slots.field(c, controller: _code, label: s.codeLabel, keyboardType: TextInputType.number),
+              if (isCode) slots.field(c, controller: _code, label: s.codeLabel, keyboardType: TextInputType.number, autofillHints: const [AutofillHints.oneTimeCode]),
               ?_errorOf(c, ctl, s, slots),
               if (isCode) slots.primaryButton(c, label: s.verifyButton, onPressed: _submit, loading: ctl.isLoading),
               if (!isCode && ctl.isLoading) const Center(child: CircularProgressIndicator()),
@@ -346,7 +355,11 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
               if (ctl.step == ResetStep.done)
                 Text(s.passwordChanged)
               else
-                slots.field(c, controller: input, label: label, obscure: ctl.step == ResetStep.newPassword),
+                slots.field(c, controller: input, label: label, obscure: ctl.step == ResetStep.newPassword, showLabel: s.showPassword, hideLabel: s.hidePassword, autofillHints: switch (ctl.step) {
+                  ResetStep.requestEmail => const [AutofillHints.email],
+                  ResetStep.enterCode => const [AutofillHints.oneTimeCode],
+                  _ => const [AutofillHints.newPassword],
+                }),
               ?_errorOf(c, ctl, s, slots),
               slots.primaryButton(c, label: button, onPressed: _next, loading: ctl.isLoading),
             ]),

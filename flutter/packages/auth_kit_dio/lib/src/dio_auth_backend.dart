@@ -113,17 +113,21 @@ class DioAuthBackend
 
   // SocialBackend
   @override
-  Future<void> signInWithGoogle(String idToken) =>
-      _call(() async => _saveSession(await dio.post<dynamic>('/auth/google', data: {'idToken': idToken})));
+  Future<void> signInWithGoogle(SocialIdToken token, {Map<String, int>? acceptedVersions}) =>
+      _call(() async => _saveSession(await dio.post<dynamic>('/auth/google', data: {
+            'idToken': token.idToken,
+            'nonce': ?token.nonce,
+            'acceptedVersions': ?acceptedVersions,
+          })));
 
   @override
-  Future<void> signInWithApple(AppleCredential credential) => _call(() async => _saveSession(
-        await dio.post<dynamic>('/auth/apple', data: {
-          'idToken': credential.idToken,
-          'givenName': ?credential.givenName,
-          'familyName': ?credential.familyName,
-        }),
-      ));
+  Future<void> signInWithApple(AppleCredential credential, {Map<String, int>? acceptedVersions}) =>
+      _call(() async => _saveSession(await dio.post<dynamic>('/auth/apple', data: {
+            'idToken': credential.idToken,
+            'nonce': ?credential.nonce,
+            'authorizationCode': ?credential.authorizationCode,
+            'acceptedVersions': ?acceptedVersions,
+          })));
 
   // LegalBackend
   @override
@@ -176,6 +180,10 @@ class DioAuthBackend
       _call(() => dio.post<dynamic>('/me/accept-terms', data: {'versions': versionsByType}));
 
   // AccountBackend
+  Map<String, Object>? _proof(SocialProof? p) => p == null
+      ? null
+      : {'provider': p.provider.name, 'idToken': p.idToken, 'nonce': ?p.nonce};
+
   AccountProfile _profile(Map d) => AccountProfile(
         id: d['id'] as String,
         email: d['email'] as String,
@@ -192,16 +200,16 @@ class DioAuthBackend
       _call(() async => _profile((await dio.patch<dynamic>('/me', data: {'locale': locale})).data as Map));
 
   @override
-  Future<void> requestEmailChange({required String email, String? password}) =>
-      _call(() => dio.post<dynamic>('/me/email', data: {'email': email, 'password': ?password}));
+  Future<void> requestEmailChange({required String email, String? password, SocialProof? social}) =>
+      _call(() => dio.post<dynamic>('/me/email', data: {'email': email, 'password': ?password, 'social': ?_proof(social)}));
 
   @override
   Future<void> confirmEmailChange({required String email, required String code}) =>
       _call(() => dio.post<dynamic>('/me/email/confirm', data: {'email': email, 'code': code}));
 
   @override
-  Future<void> deleteAccount({String? password}) => _call(() async {
-        await dio.delete<dynamic>('/me', data: {'password': ?password});
+  Future<void> deleteAccount({String? password, SocialProof? social}) => _call(() async {
+        await dio.delete<dynamic>('/me', data: {'password': ?password, 'social': ?_proof(social)});
         await storage.clear();
       });
 
@@ -234,9 +242,8 @@ class DioAuthBackend
 
   @override
   Future<void> logout() => _call(() async {
-        final refresh = (await storage.read())?.refreshToken;
         try {
-          await dio.post<dynamic>('/auth/logout', data: {'refreshToken': ?refresh});
+          await dio.post<dynamic>('/auth/logout');
         } finally {
           await storage.clear(); // signed out locally even if the server was unreachable
         }

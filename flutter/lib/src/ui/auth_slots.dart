@@ -20,6 +20,10 @@ class AuthSlots {
     String? errorText,
     bool obscure,
     TextInputType? keyboardType,
+    Iterable<String>? autofillHints,
+    TextInputAction? textInputAction,
+    String? showLabel,
+    String? hideLabel,
   }) field;
   final Widget Function(BuildContext, {required String label, required VoidCallback? onPressed, bool loading}) primaryButton;
   final Widget Function(BuildContext, {required String label, required VoidCallback? onPressed}) secondaryButton;
@@ -47,12 +51,21 @@ class AuthSlots {
     String? errorText,
     bool obscure = false,
     TextInputType? keyboardType,
+    Iterable<String>? autofillHints,
+    TextInputAction? textInputAction,
+    String? showLabel,
+    String? hideLabel,
   }) {
-    return TextField(
+    return _Field(
       controller: controller,
-      obscureText: obscure,
+      label: label,
+      errorText: errorText,
+      obscure: obscure,
       keyboardType: keyboardType,
-      decoration: InputDecoration(labelText: label, errorText: errorText, border: const OutlineInputBorder()),
+      autofillHints: autofillHints,
+      textInputAction: textInputAction,
+      showLabel: showLabel,
+      hideLabel: hideLabel,
     );
   }
 
@@ -71,5 +84,65 @@ class AuthSlots {
 
   static Widget _error(BuildContext context, String message) {
     return Text(message, style: TextStyle(color: Theme.of(context).colorScheme.error));
+  }
+}
+
+/// Password fields get a show/hide toggle and turn off suggestions, autocorrect and
+/// (through the platform) keyboard learning of what the user types.
+class _Field extends StatefulWidget {
+  const _Field({
+    required this.controller,
+    required this.label,
+    this.errorText,
+    this.obscure = false,
+    this.keyboardType,
+    this.autofillHints,
+    this.textInputAction,
+    this.showLabel,
+    this.hideLabel,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final String? errorText;
+  final bool obscure;
+  final TextInputType? keyboardType;
+  final Iterable<String>? autofillHints;
+  final TextInputAction? textInputAction;
+  final String? showLabel;
+  final String? hideLabel;
+
+  @override
+  State<_Field> createState() => _FieldState();
+}
+
+class _FieldState extends State<_Field> {
+  bool _hidden = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final secret = widget.obscure;
+    return TextField(
+      controller: widget.controller,
+      obscureText: secret && _hidden,
+      keyboardType: widget.keyboardType,
+      autofillHints: widget.autofillHints,
+      textInputAction: widget.textInputAction,
+      autocorrect: false,
+      enableSuggestions: !secret,
+      enableIMEPersonalizedLearning: !secret,
+      decoration: InputDecoration(
+        labelText: widget.label,
+        errorText: widget.errorText,
+        border: const OutlineInputBorder(),
+        suffixIcon: secret
+            ? IconButton(
+                tooltip: _hidden ? widget.showLabel : widget.hideLabel,
+                icon: Icon(_hidden ? Icons.visibility : Icons.visibility_off),
+                onPressed: () => setState(() => _hidden = !_hidden),
+              )
+            : null,
+      ),
+    );
   }
 }

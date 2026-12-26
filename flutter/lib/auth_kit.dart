@@ -18,6 +18,7 @@ export 'src/models/account.dart';
 export 'src/models/auth_kit_exception.dart';
 export 'src/models/legal.dart';
 export 'src/models/session_info.dart';
+export 'src/ui/account_screens.dart';
 export 'src/ui/auth_slots.dart';
 export 'src/ui/auth_strings.dart';
 export 'src/ui/screens.dart';

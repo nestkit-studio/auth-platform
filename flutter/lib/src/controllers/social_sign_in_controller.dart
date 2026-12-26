@@ -13,7 +13,8 @@ class SocialSignInController extends FlowController {
   final SocialBackend _backend;
   final SocialCredentialSource _source;
 
-  Future<bool> signInWithGoogle() async {
+  /// Pass [acceptedVersions] on the retry after `termsRequired`: a new account needs them.
+  Future<bool> signInWithGoogle({Map<String, int>? acceptedVersions}) async {
     var cancelled = false;
     final ok = await run(() async {
       final token = await _source.googleIdToken();
@@ -21,12 +22,12 @@ class SocialSignInController extends FlowController {
         cancelled = true;
         return;
       }
-      await _backend.signInWithGoogle(token);
+      await _backend.signInWithGoogle(token, acceptedVersions: acceptedVersions);
     });
     return _settle(ok, cancelled);
   }
 
-  Future<bool> signInWithApple() async {
+  Future<bool> signInWithApple({Map<String, int>? acceptedVersions}) async {
     var cancelled = false;
     final ok = await run(() async {
       final credential = await _source.appleCredential();
@@ -34,7 +35,7 @@ class SocialSignInController extends FlowController {
         cancelled = true;
         return;
       }
-      await _backend.signInWithApple(credential);
+      await _backend.signInWithApple(credential, acceptedVersions: acceptedVersions);
     });
     return _settle(ok, cancelled);
   }

@@ -10,6 +10,13 @@ enum AuthErrorCode {
   notFound,
   conflict,
   emailNotVerified,
+
+  /// The backend needs the user to accept the current documents (new account via Google/Apple).
+  termsRequired,
+
+  /// A password account must send the password, a social one a fresh id token.
+  reauthRequired,
+  passwordBreached,
   unknown,
 }
 

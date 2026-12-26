@@ -92,6 +92,59 @@ void main() {
     expect(adapter.requests.last.data, {'email': 'a@b.c', 'password': 'pw'});
   });
 
+  test('social sign-in sends the nonce and the accepted versions, never the names', () async {
+    adapter.routes['POST /auth/apple'] = (_) => ok({'accessToken': 'a', 'refreshToken': 'r'});
+    await backend.signInWithApple(
+      const AppleCredential(idToken: 'tok', nonce: 'raw', authorizationCode: 'code', givenName: 'Ann'),
+      acceptedVersions: {'terms': 3},
+    );
+    expect(adapter.requests.last.data, {
+      'idToken': 'tok', 'nonce': 'raw', 'authorizationCode': 'code', 'acceptedVersions': {'terms': 3},
+    });
+    adapter.routes['POST /auth/google'] = (_) => ok({'accessToken': 'a'});
+    await backend.signInWithGoogle(const SocialIdToken(idToken: 'g'));
+    expect(adapter.requests.last.data, {'idToken': 'g'});
+  });
+
+  test('delete and email change carry a social proof for passwordless accounts', () async {
+    adapter.routes['DELETE /me'] = (_) => ok();
+    adapter.routes['POST /me/email'] = (_) => ok();
+    const proof = SocialProof(provider: SocialProviderKind.apple, idToken: 'fresh', nonce: 'n');
+    await backend.deleteAccount(social: proof);
+    expect(adapter.requests.last.data, {'social': {'provider': 'apple', 'idToken': 'fresh', 'nonce': 'n'}});
+    await backend.requestEmailChange(email: 'n@b.c', social: proof);
+    expect((adapter.requests.last.data as Map)['social'], isNotNull);
+  });
+
+  test('new reasons map to dedicated codes', () async {
+    Future<AuthErrorCode> codeOf(int status, String reason) async {
+      adapter.routes['POST /auth/register'] = (_) => errResp(status, reason);
+      try {
+        await backend.register(email: 'a@b.c', password: 'pw');
+      } on AuthKitException catch (e) {
+        return e.code;
+      }
+      throw StateError('no error');
+    }
+
+    expect(await codeOf(400, 'terms_not_accepted'), AuthErrorCode.termsRequired);
+    expect(await codeOf(401, 'reauth_required'), AuthErrorCode.reauthRequired);
+    expect(await codeOf(400, 'password_breached'), AuthErrorCode.passwordBreached);
+    expect(await codeOf(429, 'rate_limited'), AuthErrorCode.rateLimited);
+    expect(await codeOf(401, 'reuse_detected'), AuthErrorCode.unauthorized);
+  });
+
+  test('an error never carries the request body, headers or URL', () async {
+    adapter.routes['POST /auth/login'] = (_) => errResp(401, 'invalid_credentials');
+    try {
+      await backend.login('a@b.c', 'super-secret-password');
+    } on AuthKitException catch (e) {
+      expect(e.toString(), isNot(contains('super-secret-password')));
+      expect(e.toString(), isNot(contains('api.test')));
+      expect(e.cause, isA<TransportCause>());
+    }
+  });
+
   test('verify by code stores the session the server returns', () async {
     adapter.routes['POST /auth/verify-email'] = (_) => ok({'accessToken': 'a', 'refreshToken': 'r'});
     await backend.verifyEmailWithCode('a@b.c', '123456');
@@ -168,7 +221,7 @@ void main() {
     expect(expired, 1);
   });
 
-  test('logout clears local tokens even when the server fails', () async {
+  test('logout sends no body and clears local tokens even when the server fails', () async {
     await storage.save(const TokenPair(accessToken: 'a', refreshToken: 'r'));
     adapter.routes['POST /auth/logout'] = (_) => errResp(500);
     await expectLater(backend.logout(), throwsA(isA<AuthKitException>()));

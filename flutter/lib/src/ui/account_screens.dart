@@ -1,0 +1,353 @@
+import 'package:flutter/material.dart';
+
+import '../backend/auth_backend.dart';
+import '../controllers/account_controller.dart';
+import '../controllers/biometric_lock_controller.dart';
+import '../controllers/flow_controller.dart';
+import '../controllers/sessions_controller.dart';
+import '../controllers/social_sign_in_controller.dart';
+import '../models/account.dart';
+import '../models/auth_kit_exception.dart';
+import 'auth_slots.dart';
+import 'auth_strings.dart';
+
+Widget _watch(Listenable l, WidgetBuilder b) => ListenableBuilder(listenable: l, builder: (c, _) => b(c));
+
+Widget? _err(BuildContext c, FlowController ctl, AuthStrings s, AuthSlots slots) =>
+    ctl.error == null ? null : slots.error(c, s.errorFor(ctl.error!));
+
+/// Google and Apple buttons. When the backend answers `termsRequired` (a new
+/// account), [onTermsRequired] lets the app show the documents; call the same
+/// button again with the accepted versions through [acceptedVersions].
+class SocialButtons extends StatelessWidget {
+  const SocialButtons({
+    super.key,
+    required this.controller,
+    this.strings = const EnglishAuthStrings(),
+    this.slots = const AuthSlots(),
+    this.showGoogle = true,
+    this.showApple = true,
+    this.acceptedVersions,
+    this.onSuccess,
+    this.onTermsRequired,
+  });
+
+  final SocialSignInController controller;
+  final AuthStrings strings;
+  final AuthSlots slots;
+  final bool showGoogle;
+
+  /// Apple sign-in exists on iOS/macOS (and web); the app decides.
+  final bool showApple;
+  final Map<String, int>? acceptedVersions;
+  final VoidCallback? onSuccess;
+  final VoidCallback? onTermsRequired;
+
+  Future<void> _run(Future<bool> Function() action) async {
+    if (await action()) {
+      onSuccess?.call();
+    } else if (controller.error == AuthErrorCode.termsRequired) {
+      onTermsRequired?.call();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _watch(
+      controller,
+      (c) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            const Expanded(child: Divider()),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text(strings.orDivider)),
+            const Expanded(child: Divider()),
+          ]),
+          SizedBox(height: slots.spacing),
+          if (showGoogle)
+            slots.secondaryButton(c,
+                label: strings.googleButton,
+                onPressed: controller.isLoading ? null : () => _run(() => controller.signInWithGoogle(acceptedVersions: acceptedVersions))),
+          if (showApple)
+            slots.secondaryButton(c,
+                label: strings.appleButton,
+                onPressed: controller.isLoading ? null : () => _run(() => controller.signInWithApple(acceptedVersions: acceptedVersions))),
+          if (controller.error != null && controller.error != AuthErrorCode.termsRequired) ?_err(c, controller, strings, slots),
+        ],
+      ),
+    );
+  }
+}
+
+/// Devices, sign-in history, password change and sign-out.
+class SecurityScreen extends StatefulWidget {
+  const SecurityScreen({
+    super.key,
+    required this.controller,
+    this.strings = const EnglishAuthStrings(),
+    this.slots = const AuthSlots(),
+    this.onSignedOut,
+  });
+
+  final SessionsController controller;
+  final AuthStrings strings;
+  final AuthSlots slots;
+
+  /// The current device is signed out (or everywhere): clear app state and leave.
+  final VoidCallback? onSignedOut;
+
+  @override
+  State<SecurityScreen> createState() => _SecurityScreenState();
+}
+
+class _SecurityScreenState extends State<SecurityScreen> {
+  final _current = TextEditingController();
+  final _next = TextEditingController();
+  bool _changed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.load();
+  }
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _next.dispose();
+    super.dispose();
+  }
+
+  Future<void> _end(Future<bool> Function() action) async {
+    if (await action()) widget.onSignedOut?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.strings;
+    final slots = widget.slots;
+    final ctl = widget.controller;
+    return _watch(
+      ctl,
+      (c) => slots.scaffold(
+        c,
+        title: s.securityTitle,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(s.devicesTitle, style: Theme.of(c).textTheme.titleMedium),
+            for (final d in ctl.sessions)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(d.deviceName ?? d.ip ?? '—'),
+                subtitle: Text(d.current ? s.thisDevice : d.lastUsedAt.toLocal().toString().split('.').first),
+                trailing: d.current ? null : TextButton(onPressed: () => ctl.revoke(d.familyId), child: Text(s.revokeButton)),
+              ),
+            SizedBox(height: slots.spacing),
+            slots.secondaryButton(c, label: s.signOutOthersButton, onPressed: ctl.sessions.length > 1 ? ctl.revokeOthers : null),
+            slots.secondaryButton(c, label: s.signOutButton, onPressed: () => _end(ctl.logout)),
+            slots.secondaryButton(c, label: s.signOutAllButton, onPressed: () => _end(ctl.logoutAll)),
+            SizedBox(height: slots.spacing),
+            Text(s.changePasswordTitle, style: Theme.of(c).textTheme.titleMedium),
+            SizedBox(height: slots.spacing),
+            slots.field(c, controller: _current, label: s.currentPasswordLabel, obscure: true, autofillHints: const [AutofillHints.password], showLabel: s.showPassword, hideLabel: s.hidePassword),
+            SizedBox(height: slots.spacing),
+            slots.field(c,
+                controller: _next,
+                label: s.newPasswordLabel,
+                obscure: true,
+                autofillHints: const [AutofillHints.newPassword],
+                showLabel: s.showPassword,
+                hideLabel: s.hidePassword,
+                errorText: ctl.fieldErrors.contains(FieldError.passwordTooShort) ? s.fieldError(FieldError.passwordTooShort) : null),
+            if (_changed && ctl.error == null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(s.passwordChanged)),
+            ?_err(c, ctl, s, slots),
+            SizedBox(height: slots.spacing),
+            slots.primaryButton(c, label: s.saveButton, loading: ctl.isLoading, onPressed: () async {
+              final ok = await ctl.changePassword(current: _current.text, next: _next.text);
+              if (ok) {
+                _current.clear();
+                _next.clear();
+              }
+              setState(() => _changed = ok);
+            }),
+            SizedBox(height: slots.spacing),
+            Text(s.recentLoginsTitle, style: Theme.of(c).textTheme.titleMedium),
+            for (final l in ctl.logins)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: Icon(l.success ? Icons.check_circle_outline : Icons.warning_amber_outlined),
+                title: Text('${l.success ? s.loginSucceeded : s.loginFailed} · ${l.method}'),
+                subtitle: Text('${l.at.toLocal().toString().split('.').first}${l.ip == null ? '' : ' · ${l.ip}'}'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Profile, language, biometric lock, data export, email change and deletion.
+class AccountScreen extends StatefulWidget {
+  const AccountScreen({
+    super.key,
+    required this.controller,
+    this.strings = const EnglishAuthStrings(),
+    this.slots = const AuthSlots(),
+    this.locales = const [],
+    this.biometric,
+    this.socialSource,
+    this.reauthProvider = SocialProviderKind.google,
+    this.onExport,
+    this.onDeleted,
+  });
+
+  final AccountController controller;
+  final AuthStrings strings;
+  final AuthSlots slots;
+
+  /// Language codes offered in the picker (empty hides it).
+  final List<String> locales;
+  final BiometricLockController? biometric;
+
+  /// Needed for accounts without a password: gives a fresh id token for the proof.
+  final SocialCredentialSource? socialSource;
+  final SocialProviderKind reauthProvider;
+
+  /// Receives the exported data; the app saves or shares it.
+  final void Function(Map<String, dynamic> data)? onExport;
+  final VoidCallback? onDeleted;
+
+  @override
+  State<AccountScreen> createState() => _AccountScreenState();
+}
+
+class _AccountScreenState extends State<AccountScreen> {
+  final _newEmail = TextEditingController();
+  final _password = TextEditingController();
+  final _code = TextEditingController();
+  bool _codeSent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.load();
+  }
+
+  @override
+  void dispose() {
+    _newEmail.dispose();
+    _password.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<SocialProof?> _proof() async {
+    final src = widget.socialSource;
+    if (src == null) return null;
+    if (widget.reauthProvider == SocialProviderKind.google) {
+      final t = await src.googleIdToken();
+      return t == null ? null : SocialProof(provider: SocialProviderKind.google, idToken: t.idToken, nonce: t.nonce);
+    }
+    final a = await src.appleCredential();
+    return a == null ? null : SocialProof(provider: SocialProviderKind.apple, idToken: a.idToken, nonce: a.nonce);
+  }
+
+  Future<void> _requestEmail() async {
+    final hasPassword = widget.controller.profile?.hasPassword ?? true;
+    final proof = hasPassword ? null : await _proof();
+    if (!hasPassword && proof == null) return;
+    final ok = await widget.controller.requestEmailChange(_newEmail.text,
+        password: hasPassword ? _password.text : null, social: proof);
+    if (ok) setState(() => _codeSent = true);
+  }
+
+  Future<void> _delete() async {
+    final s = widget.strings;
+    final hasPassword = widget.controller.profile?.hasPassword ?? true;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(s.deleteAccountTitle),
+        content: Text(s.deleteAccountWarning),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(s.cancelButton)),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: Text(s.deleteButton)),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final proof = hasPassword ? null : await _proof();
+    if (!hasPassword && proof == null) return;
+    if (await widget.controller.delete(password: hasPassword ? _password.text : null, social: proof)) {
+      widget.onDeleted?.call();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.strings;
+    final slots = widget.slots;
+    final ctl = widget.controller;
+    final bio = widget.biometric;
+    return _watch(
+      Listenable.merge([ctl, ?bio]),
+      (c) {
+        final p = ctl.profile;
+        final hasPassword = p?.hasPassword ?? true;
+        return slots.scaffold(
+          c,
+          title: s.accountTitle,
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (p != null) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.mail_outline), title: Text(p.email)),
+              if (widget.locales.isNotEmpty && p != null)
+                DropdownButtonFormField<String>(
+                  initialValue: widget.locales.contains(p.locale) ? p.locale : null,
+                  decoration: InputDecoration(labelText: s.languageLabel, border: const OutlineInputBorder()),
+                  items: [for (final l in widget.locales) DropdownMenuItem(value: l, child: Text(l.toUpperCase()))],
+                  onChanged: (v) => v == null ? null : ctl.setLocale(v),
+                ),
+              if (bio != null && bio.available)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(s.biometricLabel),
+                  value: bio.enabled,
+                  onChanged: (on) => on ? bio.enable(s.biometricLabel) : bio.disable(),
+                ),
+              SizedBox(height: slots.spacing),
+              Text(s.changeEmailTitle, style: Theme.of(c).textTheme.titleMedium),
+              SizedBox(height: slots.spacing),
+              slots.field(c, controller: _newEmail, label: s.newEmailLabel, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.email]),
+              if (hasPassword) ...[
+                SizedBox(height: slots.spacing),
+                slots.field(c, controller: _password, label: s.currentPasswordLabel, obscure: true, autofillHints: const [AutofillHints.password], showLabel: s.showPassword, hideLabel: s.hidePassword),
+              ],
+              if (_codeSent) ...[
+                SizedBox(height: slots.spacing),
+                slots.field(c, controller: _code, label: s.codeLabel, keyboardType: TextInputType.number, autofillHints: const [AutofillHints.oneTimeCode]),
+              ],
+              SizedBox(height: slots.spacing),
+              slots.primaryButton(c,
+                  label: _codeSent ? s.verifyButton : s.sendCodeButton,
+                  loading: ctl.isLoading,
+                  onPressed: _codeSent
+                      ? () async {
+                          if (await ctl.confirmEmailChange(_newEmail.text, _code.text.trim())) setState(() => _codeSent = false);
+                        }
+                      : _requestEmail),
+              ?_err(c, ctl, s, slots),
+              SizedBox(height: slots.spacing),
+              slots.secondaryButton(c, label: s.exportButton, onPressed: () async {
+                if (await ctl.export() && ctl.exported != null) widget.onExport?.call(ctl.exported!);
+              }),
+              slots.secondaryButton(c, label: s.deleteButton, onPressed: _delete),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

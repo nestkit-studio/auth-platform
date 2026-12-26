@@ -17,7 +17,7 @@ Flutter-пакет зі спільними auth- та legal-потоками д�
   `LegalBackend`). Додаток реалізує лише потрібні.
 - Навігація через колбеки, не через роутер.
 
-## Що вже є (0.3.0)
+## Що вже є (0.4.0)
 
 | Контролер | Призначення |
 |---|---|
@@ -52,6 +52,23 @@ LoginScreen(
 )
 ```
 
+Ще екрани: `SocialButtons`, `SecurityScreen` (пристрої, історія входів, зміна пароля, вихід),
+`AccountScreen` (мова, біометрія, зміна email, експорт, видалення). Переклади en/uk/pl/de/cs:
+`AuthStrings.forLocale('uk')`.
+
+## Безпека в клієнті
+
+- **Nonce для соціального входу.** `PlatformSocialSource` генерує його через `Random.secure()`, Apple отримує
+  SHA-256, бекенд сире значення. Google 7 приймає nonce лише при `initialize`, тож для нього він необов'язковий.
+- **Видалення акаунта й зміна email без пароля** (Google/Apple) потребують свіжого id-токена
+  (`SocialProof`), бекенд перевіряє, що він належить саме цьому акаунту.
+- **Поля пароля:** прихований текст із перемикачем, без підказок, автовиправлення й навчання клавіатури, з autofill-підказками.
+- **Помилки не несуть даних запиту:** `mapDioError` лишає лише статус і тип (`TransportCause`), тож
+  паролі й токени не потраплять у логи через `toString()`.
+- **Токени** лежать у keystore (`SecureSessionStorage`), refresh один на пачку 401, після відхиленого refresh сесія очищається.
+- **Реакція на `termsRequired`:** новий акаунт через Google/Apple без згоди отримує цю помилку; покажіть
+  документи й повторіть вхід з `acceptedVersions`.
+
 ## Пакети поруч
 
 | Пакет | Для чого |
@@ -61,7 +78,7 @@ LoginScreen(
 
 ```yaml
 auth_kit_dio:
-  git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.3.1, path: packages/auth_kit_dio }
+  git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.4.0, path: packages/auth_kit_dio }
 ```
 
 ## Підключення (приклад для Riverpod)
@@ -85,7 +102,7 @@ dependencies:
   auth_kit:
     git:
       url: https://github.com/nestkit-studio/auth-kit.git
-      ref: v0.3.1
+      ref: v0.4.0
 ```
 
 Репо приватне: у CI потрібен доступ (PAT або deploy key).

@@ -52,16 +52,17 @@ abstract interface class CredentialsBackend {
 }
 
 abstract interface class SocialBackend {
-  Future<void> signInWithGoogle(String idToken);
+  /// [acceptedVersions] is needed only when this creates a new account.
+  Future<void> signInWithGoogle(SocialIdToken token, {Map<String, int>? acceptedVersions});
 
-  Future<void> signInWithApple(AppleCredential credential);
+  Future<void> signInWithApple(AppleCredential credential, {Map<String, int>? acceptedVersions});
 }
 
 abstract interface class AccountBackend {
   Future<AccountProfile> getProfile();
 
-  /// [password] is required for accounts that have one.
-  Future<void> deleteAccount({String? password});
+  /// A password account sends [password], a social one a fresh [social] proof.
+  Future<void> deleteAccount({String? password, SocialProof? social});
 
   Future<Map<String, dynamic>> exportData();
 
@@ -69,7 +70,7 @@ abstract interface class AccountBackend {
   Future<AccountProfile> updateLocale(String locale);
 
   /// Asks the backend to email a code to the new address.
-  Future<void> requestEmailChange({required String email, String? password});
+  Future<void> requestEmailChange({required String email, String? password, SocialProof? social});
 
   Future<void> confirmEmailChange({required String email, required String code});
 }
@@ -94,8 +95,9 @@ abstract interface class SessionsBackend {
 /// Platform side of social sign-in (google_sign_in, sign_in_with_apple).
 /// The app implements it, the kit never imports those plugins.
 abstract interface class SocialCredentialSource {
-  /// Null when the user dismissed the sheet.
-  Future<String?> googleIdToken();
+  /// Null when the user dismissed the sheet. The source creates the nonce
+  /// (see [AuthNonce.generate]) and returns it next to the token.
+  Future<SocialIdToken?> googleIdToken();
 
   Future<AppleCredential?> appleCredential();
 }
