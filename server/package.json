@@ -88,6 +88,10 @@
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.js"
+    },
+    "./mail": {
+      "types": "./dist/mail/index.d.ts",
+      "default": "./dist/mail/index.js"
     }
   },
   "typesVersions": {
@@ -106,6 +110,9 @@
       ],
       "testing": [
         "dist/testing/index.d.ts"
+      ],
+      "mail": [
+        "dist/mail/index.d.ts"
       ]
     }
   },

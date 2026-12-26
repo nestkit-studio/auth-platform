@@ -1,0 +1,141 @@
+import { MailMessage, MailTemplate } from '../ports/mail-port';
+
+export const MAIL_LOCALES = ['en', 'uk', 'pl', 'de', 'cs'] as const;
+export type MailLocale = (typeof MAIL_LOCALES)[number];
+
+interface Strings {
+  verify: { subject: string; code: string; link: string };
+  reset: { subject: string; code: string; link: string };
+  confirmNew: { subject: string; code: string; link: string };
+  changed: { subject: string; body: string };
+  device: { subject: string; body: string };
+  exists: { subject: string; body: string };
+  ignore: string;
+}
+
+const S: Record<MailLocale, Strings> = {
+  en: {
+    verify: { subject: 'Confirm your email', code: 'Your confirmation code:', link: 'Open this link to confirm your email:' },
+    reset: { subject: 'Reset your password', code: 'Your password reset code:', link: 'Open this link to reset your password:' },
+    confirmNew: { subject: 'Confirm your new email', code: 'Code to confirm your new email address:', link: 'Open this link to confirm your new email address:' },
+    changed: { subject: 'Your email was changed', body: 'The email of your account was changed to {newEmail}. If this was not you, contact support right away.' },
+    device: { subject: 'New sign-in to your account', body: 'A new device signed in: {device}. {ip}{at}If this was not you, change your password.' },
+    exists: { subject: 'You already have an account', body: 'Someone tried to register with this email, but an account already exists. If it was you, sign in or reset your password.' },
+    ignore: 'If you did not request this, ignore this email.',
+  },
+  uk: {
+    verify: { subject: 'Підтвердіть пошту', code: 'Ваш код підтвердження:', link: 'Відкрийте посилання, щоб підтвердити пошту:' },
+    reset: { subject: 'Скидання пароля', code: 'Ваш код для скидання пароля:', link: 'Відкрийте посилання, щоб скинути пароль:' },
+    confirmNew: { subject: 'Підтвердіть нову пошту', code: 'Код для підтвердження нової адреси:', link: 'Відкрийте посилання, щоб підтвердити нову адресу:' },
+    changed: { subject: 'Вашу пошту змінено', body: 'Пошту вашого акаунта змінено на {newEmail}. Якщо це були не ви, негайно напишіть у підтримку.' },
+    device: { subject: 'Новий вхід в акаунт', body: 'Увійшов новий пристрій: {device}. {ip}{at}Якщо це були не ви, змініть пароль.' },
+    exists: { subject: 'Акаунт уже існує', body: 'Хтось спробував зареєструватися з цією поштою, але акаунт уже є. Якщо це були ви, увійдіть або скиньте пароль.' },
+    ignore: 'Якщо ви цього не робили, проігноруйте лист.',
+  },
+  pl: {
+    verify: { subject: 'Potwierdź adres e-mail', code: 'Twój kod potwierdzający:', link: 'Otwórz link, aby potwierdzić adres e-mail:' },
+    reset: { subject: 'Resetowanie hasła', code: 'Twój kod do resetowania hasła:', link: 'Otwórz link, aby zresetować hasło:' },
+    confirmNew: { subject: 'Potwierdź nowy adres e-mail', code: 'Kod potwierdzający nowy adres e-mail:', link: 'Otwórz link, aby potwierdzić nowy adres e-mail:' },
+    changed: { subject: 'Twój adres e-mail został zmieniony', body: 'Adres e-mail konta zmieniono na {newEmail}. Jeśli to nie ty, natychmiast skontaktuj się z pomocą.' },
+    device: { subject: 'Nowe logowanie na twoje konto', body: 'Zalogowało się nowe urządzenie: {device}. {ip}{at}Jeśli to nie ty, zmień hasło.' },
+    exists: { subject: 'Masz już konto', body: 'Ktoś próbował zarejestrować się na ten adres, ale konto już istnieje. Jeśli to ty, zaloguj się lub zresetuj hasło.' },
+    ignore: 'Jeśli to nie ty, zignoruj tę wiadomość.',
+  },
+  de: {
+    verify: { subject: 'E-Mail-Adresse bestätigen', code: 'Dein Bestätigungscode:', link: 'Öffne diesen Link, um deine E-Mail-Adresse zu bestätigen:' },
+    reset: { subject: 'Passwort zurücksetzen', code: 'Dein Code zum Zurücksetzen des Passworts:', link: 'Öffne diesen Link, um dein Passwort zurückzusetzen:' },
+    confirmNew: { subject: 'Neue E-Mail-Adresse bestätigen', code: 'Code zur Bestätigung deiner neuen E-Mail-Adresse:', link: 'Öffne diesen Link, um deine neue E-Mail-Adresse zu bestätigen:' },
+    changed: { subject: 'Deine E-Mail-Adresse wurde geändert', body: 'Die E-Mail-Adresse deines Kontos wurde auf {newEmail} geändert. Wenn du das nicht warst, wende dich sofort an den Support.' },
+    device: { subject: 'Neue Anmeldung bei deinem Konto', body: 'Ein neues Gerät hat sich angemeldet: {device}. {ip}{at}Wenn du das nicht warst, ändere dein Passwort.' },
+    exists: { subject: 'Du hast bereits ein Konto', body: 'Jemand hat versucht, sich mit dieser Adresse zu registrieren, aber es gibt bereits ein Konto. Wenn du das warst, melde dich an oder setze dein Passwort zurück.' },
+    ignore: 'Wenn du das nicht angefordert hast, ignoriere diese E-Mail.',
+  },
+  cs: {
+    verify: { subject: 'Potvrďte e-mail', code: 'Váš potvrzovací kód:', link: 'Otevřete odkaz a potvrďte e-mail:' },
+    reset: { subject: 'Obnovení hesla', code: 'Váš kód pro obnovení hesla:', link: 'Otevřete odkaz a obnovte heslo:' },
+    confirmNew: { subject: 'Potvrďte nový e-mail', code: 'Kód pro potvrzení nové e-mailové adresy:', link: 'Otevřete odkaz a potvrďte novou e-mailovou adresu:' },
+    changed: { subject: 'Váš e-mail byl změněn', body: 'E-mail vašeho účtu byl změněn na {newEmail}. Pokud jste to nebyli vy, okamžitě kontaktujte podporu.' },
+    device: { subject: 'Nové přihlášení k vašemu účtu', body: 'Přihlásilo se nové zařízení: {device}. {ip}{at}Pokud jste to nebyli vy, změňte heslo.' },
+    exists: { subject: 'Účet již máte', body: 'Někdo se pokusil registrovat s tímto e-mailem, ale účet už existuje. Pokud jste to byli vy, přihlaste se nebo obnovte heslo.' },
+    ignore: 'Pokud jste o to nežádali, e-mail ignorujte.',
+  },
+};
+
+export interface RenderedMail {
+  subject: string;
+  text: string;
+  html: string;
+}
+
+export const escapeHtml = (s: string): string =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+/** Лише http(s): `javascript:` та інші схеми з посилання не потрапляють у лист. */
+const safeLink = (link?: string): string | undefined => {
+  if (!link) return undefined;
+  try {
+    const u = new URL(link);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const pick = (locale: string): Strings => S[(MAIL_LOCALES as readonly string[]).includes(locale) ? (locale as MailLocale) : 'en'];
+
+/**
+ * Текст і HTML листа мовою користувача (запасна en). Усі підставлені значення
+ * екрануються, посилання проходять перевірку схеми.
+ */
+export function renderAuthMail(template: MailTemplate, locale: string, params: MailMessage['params']): RenderedMail {
+  const s = pick(locale);
+  const link = safeLink(params.link);
+  const lines: string[] = [];
+  let subject: string;
+
+  const withSecret = (b: { subject: string; code: string; link: string }) => {
+    subject = b.subject;
+    if (params.code) lines.push(b.code, params.code);
+    else if (link) lines.push(b.link, link);
+    lines.push(s.ignore);
+  };
+  const fill = (text: string) =>
+    text
+      .replace('{newEmail}', params.newEmail ?? '')
+      .replace('{device}', params.device ?? '')
+      .replace('{ip}', params.ip ? `IP ${params.ip}. ` : '')
+      .replace('{at}', params.at ? `${params.at}. ` : '');
+
+  switch (template) {
+    case 'verify-email':
+      withSecret(s.verify);
+      break;
+    case 'reset-password':
+      withSecret(s.reset);
+      break;
+    case 'confirm-new-email':
+      withSecret(s.confirmNew);
+      break;
+    case 'email-changed':
+      subject = s.changed.subject;
+      lines.push(fill(s.changed.body));
+      break;
+    case 'new-device':
+      subject = s.device.subject;
+      lines.push(fill(s.device.body));
+      break;
+    case 'account-exists':
+      subject = s.exists.subject;
+      lines.push(s.exists.body);
+      break;
+  }
+
+  const html = lines
+    .map((l) => {
+      if (l === params.code) return `<p style="font-size:24px;letter-spacing:4px"><b>${escapeHtml(l)}</b></p>`;
+      if (l === link) return `<p><a href="${escapeHtml(l)}">${escapeHtml(l)}</a></p>`;
+      return `<p>${escapeHtml(l)}</p>`;
+    })
+    .join('\n');
+  return { subject: subject!, text: lines.join('\n\n'), html };
+}
