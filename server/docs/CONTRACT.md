@@ -119,7 +119,7 @@ Flutter-адаптер `auth_kit_dio` мапить `reason` на `AuthErrorCode`
 
 ## Розбіжності між проєктами (станом на 2026-12-26)
 
-| | проєкт A | проєкт B | проєкт C |
+| | Проєкт A | Проєкт B | Проєкт C |
 |---|---|---|---|
 | verify-email | код | токен | JWT-токен |
 | reset | `verify-otp` + `reset-password` | `reset-password` | `reset-password` |
