@@ -5,6 +5,7 @@ import { SessionService } from '../sessions/session.service';
 import { LegalService } from '../legal/legal.service';
 import { authCoreEntities, ENTITY } from './entities';
 import {
+  TypeOrmConsentStore,
   TypeOrmLegalStore,
   TypeOrmLoginAuditStore,
   TypeOrmLoginThrottleStore,
@@ -125,5 +126,40 @@ describe('TypeORM stores (sql.js)', () => {
     expect(history[0]).toMatchObject({ type: 'terms', version: 2, ip: '1.1.1.1' });
     expect(history[0].acceptedAt).toBeInstanceOf(Date);
     expect(await store.listConsents('nobody')).toEqual([]);
+  });
+
+  it('consent store: upsert, log, history order, erase', async () => {
+    const store = new TypeOrmConsentStore(ds);
+    const t1 = new Date('2026-01-01T10:00:00Z');
+    const t2 = new Date('2026-01-02T10:00:00Z');
+    await store.save('user:1', [{ category: 'analytics', granted: true }, { category: 'ads', granted: false }], t1, { ip: '1.1.1.1' });
+    await store.save('user:1', [{ category: 'analytics', granted: false }], t2, { userAgent: 'UA' });
+    const now = Object.fromEntries((await store.get('user:1')).map((c) => [c.category, c.granted]));
+    expect(now).toEqual({ analytics: false, ads: false });
+    const hist = await store.history('user:1', 10);
+    expect(hist.map((h) => [h.category, h.granted])).toEqual([['analytics', false], ['ads', false], ['analytics', true]]);
+    expect(hist[2].ip).toBe('1.1.1.1');
+    expect(await store.history('user:1', 1)).toHaveLength(1);
+    await store.save('device:x', [{ category: 'analytics', granted: true }], t1, {});
+    await store.erase('user:1');
+    expect(await store.get('user:1')).toEqual([]);
+    expect(await store.history('user:1', 10)).toEqual([]);
+    expect(await store.get('device:x')).toHaveLength(1);
+  });
+
+  it('legal admin store: insert, find, update, delete and the sections round trip', async () => {
+    const store = new TypeOrmLegalStore(ds);
+    const doc = { type: 'terms', language: 'en', version: 1, title: 'T', effectiveDate: '2026-01-01', isPublished: false, material: true, graceDays: 7, changeSummary: 'x', publishedAt: null, createdAt: new Date(), updatedAt: new Date(),
+      sections: [{ heading: 'H', blocks: [{ type: 'table' as const, headers: ['a'], rows: [['b']] }] }] };
+    await store.insert(doc);
+    expect(await store.find('terms', 'en', 1)).toMatchObject({ graceDays: 7, material: true, isPublished: false, sections: doc.sections });
+    expect(await store.find('terms', 'en', 2)).toBeNull();
+    await store.update('terms', 'en', 1, { isPublished: true, publishedAt: new Date('2026-01-03T00:00:00Z'), title: 'T2' });
+    const got = await store.find('terms', 'en', 1);
+    expect(got).toMatchObject({ isPublished: true, title: 'T2' });
+    expect(got!.publishedAt).toBeInstanceOf(Date);
+    expect((await store.listAll())).toHaveLength(1);
+    await store.delete('terms', 'en', 1);
+    expect(await store.listAll()).toEqual([]);
   });
 });

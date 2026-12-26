@@ -23,10 +23,13 @@ export const AUTH_ERROR_STATUS: Record<AuthErrorReason, number> = {
   expired_code: 410,
   social_unavailable: 501,
   not_found: 404,
+  password_already_set: 409,
+  last_login_method: 409,
 };
 
 interface HttpResponseLike {
   status(code: number): { json(body: unknown): void };
+  setHeader?(name: string, value: string | number): void;
 }
 
 /**
@@ -40,7 +43,10 @@ export class AuthExceptionFilter implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<HttpResponseLike>();
     if (error instanceof AuthError) {
-      return void res.status(AUTH_ERROR_STATUS[error.reason]).json({ reason: error.reason });
+      if (error.retryAfterSeconds !== undefined) res.setHeader?.('Retry-After', error.retryAfterSeconds);
+      return void res
+        .status(AUTH_ERROR_STATUS[error.reason])
+        .json(error.retryAfterSeconds !== undefined ? { reason: error.reason, retryAfter: error.retryAfterSeconds } : { reason: error.reason });
     }
     if (error instanceof SessionError) {
       return void res.status(401).json({ reason: error.reason });
@@ -62,7 +68,12 @@ export class AuthExceptionFilter implements ExceptionFilter {
           : error.getStatus() === 400
             ? 'validation'
             : undefined;
-      return void res.status(error.getStatus()).json(reason ? { reason } : {});
+      const retryAfter =
+        typeof body === 'object' && body !== null && typeof (body as { retryAfter?: unknown }).retryAfter === 'number'
+          ? (body as { retryAfter: number }).retryAfter
+          : undefined;
+      if (retryAfter !== undefined) res.setHeader?.('Retry-After', retryAfter);
+      return void res.status(error.getStatus()).json({ ...(reason ? { reason } : {}), ...(retryAfter !== undefined ? { retryAfter } : {}) });
     }
     this.log.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
     res.status(500).json({ reason: 'internal_error' });

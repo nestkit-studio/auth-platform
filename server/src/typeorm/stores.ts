@@ -1,11 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, IsNull, MoreThan } from 'typeorm';
 import { AcceptanceMeta, ConsentRecord, LegalAdminStore, LegalDocumentRecord, LegalStore } from '../ports/legal-store';
+import { ConsentChoice, ConsentLogEntry, ConsentStore } from '../ports/consent-store';
 import { LockState, LoginThrottleStore, SocialProvider, SocialTokenStore } from '../ports/auth-ports';
 import { LoginAuditStore, LoginEvent } from '../ports/login-audit-store';
 import { SessionRecord, SessionStore } from '../ports/session-store';
 import { TokenRecord, TokenStore } from '../ports/token-store';
 import {
+  ConsentChoiceRowShape,
+  ConsentLogRowShape,
   ENTITY,
   LegalConsentRowShape,
   LegalDocumentRowShape,
@@ -266,5 +269,45 @@ export class TypeOrmSocialTokenStore implements SocialTokenStore {
 
   async delete(userId: string, provider: SocialProvider): Promise<void> {
     await this.ds.getRepository<SocialTokenRowShape>(ENTITY.socialToken).delete({ userId, provider });
+  }
+}
+
+@Injectable()
+export class TypeOrmConsentStore implements ConsentStore {
+  constructor(private readonly ds: DataSource) {}
+
+  async get(subject: string): Promise<ConsentChoice[]> {
+    const rows = await this.ds.getRepository<ConsentChoiceRowShape>(ENTITY.consentChoice).findBy({ subject });
+    return rows.map(({ category, granted, updatedAt }) => ({ category, granted, updatedAt }));
+  }
+
+  async save(
+    subject: string,
+    changes: { category: string; granted: boolean }[],
+    at: Date,
+    meta: { ip?: string; userAgent?: string },
+  ): Promise<void> {
+    await this.ds.transaction(async (m) => {
+      await m
+        .getRepository<ConsentChoiceRowShape>(ENTITY.consentChoice)
+        .upsert(changes.map((c) => ({ subject, category: c.category, granted: c.granted, updatedAt: at })) as never, ['subject', 'category']);
+      await m.getRepository<ConsentLogRowShape>(ENTITY.consentLog).insert(
+        changes.map((c) => ({ subject, category: c.category, granted: c.granted, at, ip: meta.ip ?? null, userAgent: meta.userAgent ?? null })) as never,
+      );
+    });
+  }
+
+  async history(subject: string, limit: number): Promise<ConsentLogEntry[]> {
+    const rows = await this.ds
+      .getRepository<ConsentLogRowShape>(ENTITY.consentLog)
+      .find({ where: { subject }, order: { id: 'DESC' }, take: limit });
+    return rows.map(({ category, granted, at, ip, userAgent }) => ({ category, granted, at, ip, userAgent }));
+  }
+
+  async erase(subject: string): Promise<void> {
+    await this.ds.transaction(async (m) => {
+      await m.getRepository<ConsentChoiceRowShape>(ENTITY.consentChoice).delete({ subject });
+      await m.getRepository<ConsentLogRowShape>(ENTITY.consentLog).delete({ subject });
+    });
   }
 }

@@ -55,6 +55,49 @@ Flutter-адаптер `auth_kit_dio` мапить `reason` на `AuthErrorCode`
 лишається запасним варіантом. Успішні відповіді входу, верифікації й соціального
 входу повертають `{ accessToken, refreshToken }`.
 
+## Легал v2
+
+| Метод | Шлях | Опис |
+|---|---|---|
+| GET | `/legal` | Остання **чинна** версія кожного типу. Версія діє з `effectiveDate` |
+| GET | `/legal/:type?lang=&format=` | Документ. Без `format`: `sections: [{ heading, paragraphs[] }]` (плоский текст для старих клієнтів). `format=rich`: `sections: [{ heading, blocks[] }]`, блоки `text`, `bullets`, `subheading`, `table`, `highlight`. Також `changeSummary`, `isFallback` |
+| GET | `/legal/:type/page?lang=` | Готова HTML-сторінка (для URL політики в магазинах). CSP `default-src 'none'`, без скриптів |
+| GET | `/me/legal-status` | `{ needsReaccept, blocking, pending: [{ type, version, effectiveDate, changeSummary, requiredBy, blocking }] }` |
+
+Правила прийняття: несуттєва зміна (`material: false`) не вимагає прийняття. Для суттєвої `graceDays` дає строк:
+до `requiredBy` (включно) `blocking: false`, застосунок дозволяє «пізніше», після цього блокує роботу.
+Новий користувач приймає одразу.
+
+Адмінка (`/admin/legal`, лише якщо проєкт вмикає `legalAdmin.authorize`): `GET /` (огляд: чинна, запланована,
+чернетка), `GET versions`, `GET|PUT|DELETE documents/:type/:language/:version`, `POST documents`,
+`POST documents/:type/:language/:version/publish`. Опублікована версія незмінна, одна чернетка на пару «тип + мова».
+
+## Згоди за категоріями
+
+| Метод | Шлях | Опис |
+|---|---|---|
+| GET / PUT / DELETE | `/me/consents` | Стан `[{ category, granted, decided, updatedAt, required }]`; `PUT { choices: { analytics: true } }`; `DELETE` відкликає все необов'язкове |
+| GET | `/me/consents/history` | Журнал змін (новіші першими) |
+| POST | `/me/consents/claim` | Переносить вибір, зроблений на цьому пристрої до входу (`X-Device-Id`) |
+| GET / PUT | `/consents` | Те саме до входу, за `X-Device-Id` (8..191 символів) |
+
+Невідома категорія й відкликання обов'язкової дають 400. Згода за замовчуванням відсутня (opt-in).
+
+## Способи входу
+
+| Метод | Шлях | Опис |
+|---|---|---|
+| GET | `/me/login-methods` | `{ hasPassword, providers: ['google', 'apple'] }` |
+| POST | `/me/password` | `{ newPassword, social }`: пароль для акаунта без пароля. 409 `password_already_set`, якщо він є. Повертає нову сесію, лист «пароль змінено» |
+| DELETE | `/me/identities/:provider` | `{ password? | social? }`, 204. 409 `last_login_method`, якщо це єдиний спосіб входу |
+
+Лист «пароль змінено» йде після зміни, скидання й встановлення пароля.
+
+## `Retry-After`
+
+Відповіді 429 (`account_locked`, `resend_too_soon`, `rate_limited`) мають заголовок `Retry-After` (секунди) і поле
+`retryAfter` у тілі.
+
 ## Акаунт
 
 | Метод | Шлях | Опис |
@@ -99,6 +142,7 @@ Flutter-адаптер `auth_kit_dio` мапить `reason` на `AuthErrorCode`
 | `unsupported_locale` | 400 |
 | `password_too_long`, `password_breached`, `terms_not_accepted` | 400 |
 | `reauth_required` | 401 |
+| `password_already_set`, `last_login_method` | 409 |
 | `not_found` | 404 |
 
 `SessionError.reason`: усе → 401. `reuse_detected` варто логувати як подію безпеки,

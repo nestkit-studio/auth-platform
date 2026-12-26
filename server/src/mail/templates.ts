@@ -12,6 +12,7 @@ interface Strings {
   exists: { subject: string; body: string };
   scheduled: { subject: string; body: string };
   cancelled: { subject: string; body: string };
+  passwordChanged: { subject: string; body: string };
   ignore: string;
 }
 
@@ -25,6 +26,7 @@ const S: Record<MailLocale, Strings> = {
     exists: { subject: 'You already have an account', body: 'Someone tried to register with this email, but an account already exists. If it was you, sign in or reset your password.' },
     scheduled: { subject: 'Your account will be deleted', body: 'Your account is scheduled for deletion on {deleteOn}. Sign in before then to cancel it. After that date your data cannot be restored.' },
     cancelled: { subject: 'Deletion cancelled', body: 'You signed in, so the deletion of your account was cancelled. If this was not you, change your password now.' },
+    passwordChanged: { subject: 'Your password was changed', body: 'The password of your account was changed. {ip}{at}If this was not you, reset your password right away and contact support.' },
     ignore: 'If you did not request this, ignore this email.',
   },
   uk: {
@@ -36,6 +38,7 @@ const S: Record<MailLocale, Strings> = {
     exists: { subject: 'Акаунт уже існує', body: 'Хтось спробував зареєструватися з цією поштою, але акаунт уже є. Якщо це були ви, увійдіть або скиньте пароль.' },
     scheduled: { subject: 'Ваш акаунт буде видалено', body: 'Акаунт заплановано до видалення {deleteOn}. Увійдіть до цієї дати, щоб скасувати видалення. Після неї дані відновити неможливо.' },
     cancelled: { subject: 'Видалення скасовано', body: 'Ви увійшли, тож видалення акаунта скасовано. Якщо це були не ви, негайно змініть пароль.' },
+    passwordChanged: { subject: 'Пароль змінено', body: 'Пароль вашого акаунта змінено. {ip}{at}Якщо це були не ви, негайно скиньте пароль і напишіть у підтримку.' },
     ignore: 'Якщо ви цього не робили, проігноруйте лист.',
   },
   pl: {
@@ -47,6 +50,7 @@ const S: Record<MailLocale, Strings> = {
     exists: { subject: 'Masz już konto', body: 'Ktoś próbował zarejestrować się na ten adres, ale konto już istnieje. Jeśli to ty, zaloguj się lub zresetuj hasło.' },
     scheduled: { subject: 'Twoje konto zostanie usunięte', body: 'Konto zaplanowano do usunięcia {deleteOn}. Zaloguj się przed tą datą, aby anulować usunięcie. Później danych nie da się przywrócić.' },
     cancelled: { subject: 'Usunięcie anulowane', body: 'Zalogowano się, więc usunięcie konta zostało anulowane. Jeśli to nie ty, natychmiast zmień hasło.' },
+    passwordChanged: { subject: 'Hasło zostało zmienione', body: 'Hasło do twojego konta zostało zmienione. {ip}{at}Jeśli to nie ty, natychmiast zresetuj hasło i skontaktuj się z pomocą.' },
     ignore: 'Jeśli to nie ty, zignoruj tę wiadomość.',
   },
   de: {
@@ -58,6 +62,7 @@ const S: Record<MailLocale, Strings> = {
     exists: { subject: 'Du hast bereits ein Konto', body: 'Jemand hat versucht, sich mit dieser Adresse zu registrieren, aber es gibt bereits ein Konto. Wenn du das warst, melde dich an oder setze dein Passwort zurück.' },
     scheduled: { subject: 'Dein Konto wird gelöscht', body: 'Dein Konto ist zur Löschung am {deleteOn} vorgemerkt. Melde dich vorher an, um die Löschung abzubrechen. Danach können die Daten nicht wiederhergestellt werden.' },
     cancelled: { subject: 'Löschung abgebrochen', body: 'Du hast dich angemeldet, daher wurde die Löschung deines Kontos abgebrochen. Wenn du das nicht warst, ändere sofort dein Passwort.' },
+    passwordChanged: { subject: 'Dein Passwort wurde geändert', body: 'Das Passwort deines Kontos wurde geändert. {ip}{at}Wenn du das nicht warst, setze es sofort zurück und wende dich an den Support.' },
     ignore: 'Wenn du das nicht angefordert hast, ignoriere diese E-Mail.',
   },
   cs: {
@@ -69,6 +74,7 @@ const S: Record<MailLocale, Strings> = {
     exists: { subject: 'Účet již máte', body: 'Někdo se pokusil registrovat s tímto e-mailem, ale účet už existuje. Pokud jste to byli vy, přihlaste se nebo obnovte heslo.' },
     scheduled: { subject: 'Váš účet bude smazán', body: 'Účet je naplánován ke smazání dne {deleteOn}. Přihlaste se před tímto datem a smazání zrušíte. Poté už data nelze obnovit.' },
     cancelled: { subject: 'Smazání zrušeno', body: 'Přihlásili jste se, takže smazání účtu bylo zrušeno. Pokud jste to nebyli vy, ihned změňte heslo.' },
+    passwordChanged: { subject: 'Vaše heslo bylo změněno', body: 'Heslo k vašemu účtu bylo změněno. {ip}{at}Pokud jste to nebyli vy, ihned heslo obnovte a kontaktujte podporu.' },
     ignore: 'Pokud jste o to nežádali, e-mail ignorujte.',
   },
 };
@@ -148,6 +154,10 @@ export function renderAuthMail(template: MailTemplate, locale: string, params: M
     case 'deletion-cancelled':
       subject = s.cancelled.subject;
       lines.push(s.cancelled.body);
+      break;
+    case 'password-changed':
+      subject = s.passwordChanged.subject;
+      lines.push(fill(s.passwordChanged.body));
       break;
   }
 

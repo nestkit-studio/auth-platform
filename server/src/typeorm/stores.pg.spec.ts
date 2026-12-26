@@ -3,7 +3,7 @@ import { DataSource } from 'typeorm';
 import { SessionService } from '../sessions/session.service';
 import { OneTimeTokenService } from '../tokens/one-time-token.service';
 import { createAuthCoreEntities } from './entities';
-import { TypeOrmLoginThrottleStore, TypeOrmSessionStore, TypeOrmSocialTokenStore, TypeOrmTokenStore } from './stores';
+import { TypeOrmConsentStore, TypeOrmLegalStore, TypeOrmLoginThrottleStore, TypeOrmSessionStore, TypeOrmSocialTokenStore, TypeOrmTokenStore } from './stores';
 
 /**
  * Справжній Postgres. Запуск:
@@ -72,5 +72,26 @@ d('TypeORM stores on Postgres', () => {
     expect(await s.get('u1', 'apple')).toBe('cipher-2');
     await s.delete('u1', 'apple');
     expect(await s.get('u1', 'apple')).toBeNull();
+  });
+
+  it('parallel consent changes for one subject never collide', async () => {
+    const store = new TypeOrmConsentStore(ds);
+    const at = new Date();
+    await Promise.all(Array.from({ length: 12 }, (_, i) => store.save('user:race', [{ category: 'analytics', granted: i % 2 === 0 }], at, {})));
+    expect(await store.get('user:race')).toHaveLength(1);
+    expect(await store.history('user:race', 50)).toHaveLength(12);
+  });
+
+  it('legal admin store round-trips sections and timestamps in every time zone', async () => {
+    const store = new TypeOrmLegalStore(ds);
+    const at = new Date('2026-06-15T23:30:00.000Z');
+    await store.insert({ type: 'privacy', language: 'uk', version: 1, title: 'П', effectiveDate: '2026-06-16', isPublished: true, material: false, graceDays: 14, changeSummary: 'змінили', publishedAt: at, createdAt: at, updatedAt: at,
+      sections: [{ heading: 'Розділ', blocks: [{ type: 'bullets', items: ['а', 'б'] }] }] });
+    await ds.query(`SET TIME ZONE 'Pacific/Auckland'`);
+    const got = await store.find('privacy', 'uk', 1);
+    await ds.query(`SET TIME ZONE 'UTC'`);
+    expect(got).toMatchObject({ material: false, graceDays: 14, changeSummary: 'змінили' });
+    expect(got!.publishedAt!.toISOString()).toBe(at.toISOString());
+    expect(got!.sections[0].blocks[0]).toEqual({ type: 'bullets', items: ['а', 'б'] });
   });
 });

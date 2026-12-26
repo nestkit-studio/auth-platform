@@ -1,4 +1,5 @@
-import { MemoryUserStore as MemUsers } from '../testing/memory';
+import { MemoryConsentStore, MemoryUserStore as MemUsers } from '../testing/memory';
+import { ConsentService } from '../consent/consent.service';
 import { AuthError, AuthService, AuthServiceOptions } from './auth.service';
 import { AuthDeps } from './auth.service';
 import {
@@ -884,5 +885,143 @@ describe('AuthService: data export', () => {
     const data = (await s.svc.exportData('u1')) as { consents: unknown[]; loginHistory: unknown[]; identities: unknown[] };
     expect([data.consents, data.loginHistory]).toEqual([[], []]);
     expect(data.identities).toEqual([]);
+  });
+});
+
+describe('AuthService: login methods, set password, unlink, notifications, Retry-After', () => {
+  const social = { t1: { providerUserId: 'g-1', email: 'a@b.c', emailVerified: true }, a1: { providerUserId: 'ap-1', email: 'a@b.c', emailVerified: true } };
+  const onlyGoogle = async (extra: Partial<AuthDeps> = {}) => {
+    const s = setup({}, social, undefined, extra);
+    await s.svc.socialLogin('google', 't1');
+    s.mails.length = 0;
+    return s;
+  };
+  const proof = { social: { provider: 'google' as const, idToken: 't1' } };
+
+  it('a Google-only account can set a password, gets a new session and a notification', async () => {
+    const s = await onlyGoogle();
+    expect((await s.svc.me('u1')).hasPassword).toBe(false);
+    const session = await s.svc.setPassword('u1', 'new-password-1', proof, { ip: '3.3.3.3' });
+    expect(session.accessToken).toBe('jwt:u1');
+    expect(s.revoked).toContain('u1');
+    expect((await s.svc.me('u1')).hasPassword).toBe(true);
+    expect(await reason(s.svc.login({ email: 'a@b.c', password: 'new-password-1' }))).toBe('ok');
+    expect(s.mails[0]).toMatchObject({ to: 'a@b.c', template: 'password-changed', params: { ip: '3.3.3.3' } });
+  });
+
+  it('set password needs fresh proof, the password policy and no existing password', async () => {
+    const s = await onlyGoogle();
+    expect(await reason(s.svc.setPassword('u1', 'new-password-1', {}))).toBe('reauth_required');
+    expect(await reason(s.svc.setPassword('u1', 'short', proof))).toBe('weak_password');
+    expect(await reason(s.svc.setPassword('u1', 'x'.repeat(80), proof))).toBe('password_too_long');
+    await s.svc.setPassword('u1', 'new-password-1', proof);
+    expect(await reason(s.svc.setPassword('u1', 'another-pass-2', proof))).toBe('password_already_set');
+  });
+
+  it('password changes and resets tell the owner', async () => {
+    const s = setup({ resendCooldownMs: 0 });
+    const code = await registered(s);
+    await s.svc.verifyEmailWithCode('a@b.c', code);
+    s.mails.length = 0;
+    await s.svc.changePassword('u1', 'password1', 'new-password-1', { ip: '4.4.4.4' });
+    expect(s.mails.map((m) => m.template)).toEqual(['password-changed']);
+    await s.svc.forgotPassword('a@b.c');
+    const token = await s.svc.verifyResetCode('a@b.c', s.mails.at(-1)!.params.code!);
+    await s.svc.resetPassword(token, 'reset-password-1');
+    expect(s.mails.at(-1)!.template).toBe('password-changed');
+  });
+
+  it('lists login methods', async () => {
+    const s = await onlyGoogle();
+    expect(await s.svc.loginMethods('u1')).toEqual({ hasPassword: false, providers: ['google'] });
+    await s.svc.setPassword('u1', 'new-password-1', proof);
+    await s.svc.socialLogin('apple', 'a1');
+    expect(await s.svc.loginMethods('u1')).toEqual({ hasPassword: true, providers: ['google', 'apple'] });
+  });
+
+  it('refuses to unlink the last way to sign in, then allows it once a password exists', async () => {
+    const s = await onlyGoogle();
+    expect(await reason(s.svc.unlinkProvider('u1', 'google', proof))).toBe('last_login_method');
+    await s.svc.setPassword('u1', 'new-password-1', proof);
+    await s.svc.unlinkProvider('u1', 'google', 'new-password-1');
+    expect((await s.svc.loginMethods('u1')).providers).toEqual([]);
+    expect(await reason(s.svc.socialLogin('google', 't1'))).toBe('ok'); // той самий email, тож зв'язується знову
+  });
+
+  it('unlinking needs re-authentication and a linked provider; two providers can go one by one', async () => {
+    const s = await onlyGoogle();
+    await s.svc.socialLogin('apple', 'a1');
+    expect(await reason(s.svc.unlinkProvider('u1', 'google'))).toBe('reauth_required');
+    expect(await reason(s.svc.unlinkProvider('u1', 'google', { social: { provider: 'apple', idToken: 'a1' } }))).toBe('ok');
+    expect(await reason(s.svc.unlinkProvider('u1', 'google', { social: { provider: 'apple', idToken: 'a1' } }))).toBe('not_found');
+    expect(await reason(s.svc.unlinkProvider('u1', 'apple', { social: { provider: 'apple', idToken: 'a1' } }))).toBe('last_login_method');
+  });
+
+  it('unlinking Apple revokes its token', async () => {
+    const revoked: string[] = [];
+    const tokens = new Map([['u1:apple', 'rt-1']]);
+    const s = setup({}, social, undefined, {
+      apple: { exchangeCode: async () => ({ refreshToken: 'x' }), revoke: async (t) => void revoked.push(t) },
+      socialTokens: { save: async () => undefined, get: async (u, p) => tokens.get(`${u}:${p}`) ?? null, delete: async (u, p) => void tokens.delete(`${u}:${p}`) },
+    });
+    await s.svc.socialLogin('google', 't1');
+    await s.svc.socialLogin('apple', 'a1');
+    await s.svc.unlinkProvider('u1', 'apple', { social: { provider: 'google', idToken: 't1' } });
+    expect(revoked).toEqual(['rt-1']);
+    expect(tokens.size).toBe(0);
+  });
+
+  it('a locked account says how long to wait', async () => {
+    const s = setup({ maxLoginFailures: 2, lockMs: 90_000 });
+    const code = await registered(s);
+    await s.svc.verifyEmailWithCode('a@b.c', code);
+    const fail = async () => {
+      try {
+        await s.svc.login({ email: 'a@b.c', password: 'wrong-wrong' });
+      } catch (e) {
+        return e as AuthError;
+      }
+      throw new Error('no error');
+    };
+    await fail();
+    expect((await fail()).retryAfterSeconds).toBe(90);
+    s.advance(30_000);
+    const again = await fail();
+    expect([again.reason, again.retryAfterSeconds]).toEqual(['account_locked', 60]);
+  });
+
+  it('the email-change cooldown reports the remaining seconds', async () => {
+    const s = setup({ resendCooldownMs: 60_000 });
+    const code = await registered(s);
+    await s.svc.verifyEmailWithCode('a@b.c', code);
+    s.advance(61_000);
+    await s.svc.requestEmailChange('u1', 'new@b.c', 'password1');
+    s.advance(20_000);
+    try {
+      await s.svc.requestEmailChange('u1', 'new@b.c', 'password1');
+      throw new Error('should have failed');
+    } catch (e) {
+      expect([(e as AuthError).reason, (e as AuthError).retryAfterSeconds]).toEqual(['resend_too_soon', 40]);
+    }
+  });
+});
+
+describe('AuthService: consents in export and erase', () => {
+  it('exports the category choices and their log, and erases them with the account', async () => {
+    const store = new MemoryConsentStore();
+    const consents = new ConsentService(store, { categories: [{ id: 'analytics' }, { id: 'ads' }] });
+    const s = setup({}, undefined, undefined, { consents });
+    const code = await registered(s);
+    await s.svc.verifyEmailWithCode('a@b.c', code);
+    await consents.set('user:u1', { analytics: true }, { ip: '5.5.5.5' });
+    const data = (await s.svc.exportData('u1')) as { consentChoices: { category: string; granted: boolean; decided: boolean }[]; consentChoiceLog: { ip: string }[] };
+    expect(data.consentChoices).toEqual([
+      expect.objectContaining({ category: 'analytics', granted: true, decided: true }),
+      expect.objectContaining({ category: 'ads', granted: false, decided: false }),
+    ]);
+    expect(data.consentChoiceLog[0].ip).toBe('5.5.5.5');
+    await s.svc.deleteAccount('u1', 'password1');
+    expect(store.choices.has('user:u1')).toBe(false);
+    expect(store.log.has('user:u1')).toBe(false);
   });
 });

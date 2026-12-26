@@ -122,3 +122,13 @@ export class LegalCreateBody extends LegalDraftBody {
   @IsString() @MaxLength(32) type!: string;
   @IsString() @MaxLength(10) language!: string;
 }
+
+export class SetPasswordBody {
+  @IsString() @MaxLength(PASSWORD_MAX) newPassword!: string;
+  @IsOptional() @ValidateNested() @Type(() => SocialProofBody) social?: SocialProofBody;
+}
+
+export class ConsentChoicesBody {
+  /** `{ analytics: true, ads: false }`: категорії й значення перевіряє `ConsentService`. */
+  @IsObject() choices!: Record<string, boolean>;
+}

@@ -166,7 +166,9 @@ describe('HTTP layer', () => {
     await start({ login: { limit: 3, windowMs: 60_000 } });
     for (let i = 0; i < 3; i++) await http().post('/auth/login').send({ email: 'a@example.com', password: 'wrong-wrong' }).expect(401);
     const res = await http().post('/auth/login').send({ email: 'a@example.com', password: 'wrong-wrong' }).expect(429);
-    expect(res.body).toEqual({ reason: 'rate_limited' });
+    expect(res.body.reason).toBe('rate_limited');
+    expect(res.body.retryAfter).toBeGreaterThan(0);
+    expect(Number(res.headers['retry-after'])).toBe(res.body.retryAfter);
   });
 
   it('forgot-password answers 204 for unknown and known emails alike', async () => {

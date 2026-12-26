@@ -40,11 +40,17 @@ export type AuthErrorReason =
   | 'too_many_attempts'
   | 'email_unchanged'
   | 'unsupported_locale'
+  | 'password_already_set'
+  | 'last_login_method'
   | 'not_found';
 
 /** Без HTTP: адаптер проєкту мапить причину на статус (див. docs/CONTRACT.md). */
 export class AuthError extends Error {
-  constructor(readonly reason: AuthErrorReason) {
+  constructor(
+    readonly reason: AuthErrorReason,
+    /** Через скільки секунд можна повторити (блокування входу, cooldown). Йде в `Retry-After`. */
+    readonly retryAfterSeconds?: number,
+  ) {
     super(`Auth error: ${reason}`);
   }
 }
@@ -225,7 +231,7 @@ export class AuthService {
     const email = normalize(input.email);
     const now = this.o.now();
     const lock = await this.d.throttle.get(email);
-    if (lock.lockedUntil && lock.lockedUntil > now) throw new AuthError('account_locked');
+    if (lock.lockedUntil && lock.lockedUntil > now) throw new AuthError('account_locked', secondsUntil(lock.lockedUntil, now));
 
     const user = await this.d.users.findByEmail(email);
     // Для відсутнього користувача все одно рахуємо хеш: час відповіді не видає, чи є email.
@@ -238,7 +244,7 @@ export class AuthService {
       const next = await this.d.throttle.recordFailure(email, this.o.maxLoginFailures, this.o.lockMs, now);
       if (next.lockedUntil && next.lockedUntil > now) {
         await this.emit({ type: 'account_locked', userId: user?.id, email, ip: ctx.ip });
-        throw new AuthError('account_locked');
+        throw new AuthError('account_locked', secondsUntil(next.lockedUntil, now));
       }
       throw new AuthError('invalid_credentials');
     }
@@ -315,6 +321,7 @@ export class AuthService {
     await this.d.sessions.revokeAll(userId);
     await this.d.throttle.reset(user.email);
     await this.emit({ type: 'password_reset', userId, email: user.email });
+    await this.notifyPasswordChanged(user);
   }
 
   async changePassword(
@@ -331,6 +338,7 @@ export class AuthService {
     await this.d.users.setPasswordHash(userId, await this.d.hasher.hash(next));
     await this.d.sessions.revokeAll(userId);
     await this.emit({ type: 'password_changed', userId, email: user.email, ip: ctx.ip });
+    await this.notifyPasswordChanged(user, ctx);
     return this.d.sessions.issue(user, ctx); // поточний пристрій лишається в системі
   }
 
@@ -387,6 +395,45 @@ export class AuthService {
     await this.afterLogin(created, provider, opts);
     await this.storeAppleToken(created.id, provider, opts.authorizationCode);
     return this.d.sessions.issue(created, opts);
+  }
+
+  /**
+   * Задає пароль акаунту, створеному через Google/Apple (у нього пароля нема). Потрібен свіжий id-токен
+   * (`proof.social`). Усі сесії скасовуються, повертається нова. Акаунту з паролем є `changePassword`.
+   */
+  async setPassword(userId: string, newPassword: string, proof: ReauthProof, ctx: RequestContext = {}): Promise<AuthSession> {
+    const user = await this.mustFindById(userId);
+    if (user.passwordHash) throw new AuthError('password_already_set');
+    await this.assertReauth(user, proof);
+    await this.assertPassword(newPassword, user.email);
+    await this.d.users.setPasswordHash(userId, await this.d.hasher.hash(newPassword));
+    await this.d.sessions.revokeAll(userId);
+    await this.emit({ type: 'password_changed', userId, email: user.email, ip: ctx.ip });
+    await this.notifyPasswordChanged(user, ctx);
+    return this.d.sessions.issue({ ...user, passwordHash: 'set' }, ctx);
+  }
+
+  /** Способи входу для екрана акаунта: пароль і прив'язані провайдери. */
+  async loginMethods(userId: string): Promise<{ hasPassword: boolean; providers: SocialProvider[] }> {
+    const user = await this.mustFindById(userId);
+    const identities = (await this.d.users.listIdentities?.(userId)) ?? [];
+    return { hasPassword: user.passwordHash != null, providers: identities.map((i) => i.provider) };
+  }
+
+  /**
+   * Відв'язує Google або Apple. Не дозволяє лишити акаунт без жодного способу входу (спершу задайте
+   * пароль). Потрібне підтвердження особи; токен Apple відкликається.
+   */
+  async unlinkProvider(userId: string, provider: SocialProvider, proof: ReauthProof | string = {}): Promise<void> {
+    const user = await this.mustFindById(userId);
+    if (!this.d.users.unlinkIdentity || !this.d.users.listIdentities) throw new AuthError('social_unavailable');
+    await this.assertReauth(user, typeof proof === 'string' ? { password: proof } : proof);
+    const linked = (await this.d.users.listIdentities(userId)).map((i) => i.provider);
+    if (!linked.includes(provider)) throw new AuthError('not_found');
+    if (!user.passwordHash && linked.length <= 1) throw new AuthError('last_login_method');
+    if (provider === 'apple') await this.revokeAppleToken(userId);
+    await this.d.users.unlinkIdentity(userId, provider);
+    await this.emit({ type: 'social_unlinked', userId, email: user.email, method: provider });
   }
 
   async me(userId: string): Promise<PublicUser> {
@@ -517,7 +564,8 @@ export class AuthService {
     if (newEmail === user.email) throw new AuthError('email_unchanged');
     if (await this.d.users.findByEmail(newEmail)) throw new AuthError('email_taken');
     const purpose = `${CHANGE_EMAIL}:${newEmail}`;
-    if (await this.coolingDown(userId, purpose)) throw new AuthError('resend_too_soon');
+    const wait = await this.cooldownLeft(userId, purpose);
+    if (wait > 0) throw new AuthError('resend_too_soon', wait);
 
     const opts = { ttlMs: this.o.verifyTtlMs };
     const secret =
@@ -649,8 +697,15 @@ export class AuthService {
   }
 
   private async coolingDown(subject: string, purpose: string): Promise<boolean> {
+    return (await this.cooldownLeft(subject, purpose)) > 0;
+  }
+
+  /** Скільки секунд лишилось до можливості повторної відправки (0: можна). */
+  private async cooldownLeft(subject: string, purpose: string): Promise<number> {
     const at = await this.d.tokens.issuedAt(subject, purpose);
-    return at != null && this.o.now().getTime() - at.getTime() < this.o.resendCooldownMs;
+    if (!at) return 0;
+    const left = this.o.resendCooldownMs - (this.o.now().getTime() - at.getTime());
+    return left > 0 ? Math.ceil(left / 1000) : 0;
   }
 
   private defer(task: () => Promise<unknown>): void {
@@ -692,6 +747,15 @@ export class AuthService {
     } catch {
       await this.emit({ type: 'apple_revoke_failed', userId, method: 'apple' });
     }
+  }
+
+  private async notifyPasswordChanged(user: AuthUser, ctx: RequestContext = {}): Promise<void> {
+    await this.d.mail.send({
+      to: user.email,
+      template: 'password-changed',
+      locale: user.locale,
+      params: { at: this.o.now().toISOString(), ip: ctx.ip },
+    });
   }
 
   private async finishVerification(user: AuthUser, ctx: RequestContext): Promise<AuthSession> {
@@ -792,6 +856,10 @@ export class AuthService {
     if (!user) throw new AuthError('not_found');
     return user;
   }
+}
+
+function secondsUntil(at: Date, now: Date): number {
+  return Math.max(1, Math.ceil((at.getTime() - now.getTime()) / 1000));
 }
 
 function normalize(email: string): string {

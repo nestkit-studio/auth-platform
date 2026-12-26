@@ -12,7 +12,7 @@
 ## 1. Встановлення
 
 ```bash
-pnpm add github:nestkit-studio/auth-core#v0.6.0 jose bcryptjs
+pnpm add github:nestkit-studio/auth-core#v0.7.0 jose bcryptjs
 ```
 
 Пакет збирається під час встановлення (`prepare`). У Docker/CI дайте доступ до приватного репо:
@@ -162,6 +162,33 @@ purge() { return this.auth.purgeDueDeletions(); }
 `events: { emit: (e) => sentry.addBreadcrumb({ category: 'auth', message: e.type }) }`. У подіях немає паролів,
 токенів і кодів. Корисні: `login_failed`, `account_locked`, `apple_revoke_failed` (повторити відкликання),
 `account_deletion_scheduled`.
+
+### Легал: адмінка, сторінки, згоди (0.7.0)
+
+```ts
+// у модулі-обгортці додайте й експортуйте:
+{ provide: LegalAdminService, inject: [TypeOrmLegalStore],
+  useFactory: (store) => new LegalAdminService(store, {
+    types: ['terms', 'privacy'], languages: ['uk', 'en', 'pl', 'de', 'cs'],
+    onPublished: (doc) => notifyUsers(doc),          // лист чи пуш «умови оновлено»; збій не скасовує публікацію
+  }) },
+{ provide: ConsentService, inject: [TypeOrmConsentStore],
+  useFactory: (store) => new ConsentService(store, { categories: [
+    { id: 'essential', required: true }, { id: 'analytics' }, { id: 'ads' }, { id: 'marketing' },
+  ] }) },
+
+// і підключіть адмінку:
+AuthHttpModule.forRoot({
+  imports: [AuthWiringModule],
+  legalAdmin: { authorize: ({ userId }) => admins.has(userId) },   // без цього /admin/legal не існує
+})
+```
+
+- `ConsentService` передайте і в `AuthService` (`consents`), тоді згоди потраплять в експорт і зникнуть при видаленні.
+- Тіла документів бувають великі: збільште ліміт JSON, наприклад `app.useBodyParser('json', { limit: '1mb' })`.
+- Публічні сторінки політик: `GET /legal/terms/page?lang=uk`; цей URL вказуйте в Google Play і App Store.
+- Документи в Markdown: `legalSectionsFromMarkdown(md)` дає розділи для `createDraft`.
+- Для способів входу в `UserStore` додайте `listIdentities` і `unlinkIdentity`.
 
 ## 5. Змінні середовища
 

@@ -65,6 +65,21 @@ export interface LegalConsentRowShape {
   ip: string | null;
   userAgent: string | null;
 }
+export interface ConsentChoiceRowShape {
+  subject: string;
+  category: string;
+  granted: boolean;
+  updatedAt: Date;
+}
+export interface ConsentLogRowShape {
+  id: number;
+  subject: string;
+  category: string;
+  granted: boolean;
+  at: Date;
+  ip: string | null;
+  userAgent: string | null;
+}
 export interface SocialTokenRowShape {
   userId: string;
   provider: string;
@@ -81,6 +96,8 @@ export const ENTITY = {
   legalDocument: 'AuthCoreLegalDocument',
   legalConsent: 'AuthCoreLegalConsent',
   socialToken: 'AuthCoreSocialToken',
+  consentChoice: 'AuthCoreConsentChoice',
+  consentLog: 'AuthCoreConsentLog',
 } as const;
 
 export interface AuthCoreEntityOptions {
@@ -191,6 +208,30 @@ export function createAuthCoreEntities(options: AuthCoreEntityOptions = {}): Ent
         userAgent: { type: String, length: 512, nullable: true },
       },
       indices: [{ name: 'IDX_auth_core_consents_user', columns: ['userId', 'type'] }],
+    }),
+    new EntitySchema<ConsentChoiceRowShape>({
+      name: ENTITY.consentChoice,
+      tableName: 'auth_core_consent_choices',
+      columns: {
+        subject: { type: String, primary: true, length: 80 },
+        category: { type: String, primary: true, length: 64 },
+        granted: { type: Boolean },
+        updatedAt: date(),
+      },
+    }),
+    new EntitySchema<ConsentLogRowShape>({
+      name: ENTITY.consentLog,
+      tableName: 'auth_core_consent_log',
+      columns: {
+        id: { type: Number, primary: true, generated: 'increment' },
+        subject: { type: String, length: 80 },
+        category: { type: String, length: 64 },
+        granted: { type: Boolean },
+        at: date(),
+        ip: { type: String, length: 64, nullable: true },
+        userAgent: { type: String, length: 512, nullable: true },
+      },
+      indices: [{ name: 'IDX_auth_core_consent_log_subject', columns: ['subject', 'at'] }],
     }),
     new EntitySchema<SocialTokenRowShape>({
       name: ENTITY.socialToken,

@@ -70,6 +70,9 @@ export class MemoryUserStore implements UserStore {
   async findDueForDeletion(now: Date, limit: number) {
     return [...this.users.values()].filter((u) => u.deletionDueAt && u.deletionDueAt <= now).slice(0, limit);
   }
+  async unlinkIdentity(id: string, provider: SocialProvider) {
+    for (const [k, uid] of this.identities) if (uid === id && k.startsWith(`${provider}:`)) this.identities.delete(k);
+  }
   async listIdentities(id: string) {
     return [...this.identities.entries()]
       .filter(([, uid]) => uid === id)

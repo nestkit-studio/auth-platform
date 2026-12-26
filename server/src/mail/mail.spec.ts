@@ -2,7 +2,7 @@ import { MailMessage } from '../ports/mail-port';
 import { NodemailerTransport, OutgoingMail, ResendTransport, TemplatedMailPort } from './adapters';
 import { MAIL_LOCALES, renderAuthMail } from './templates';
 
-const templates = ['verify-email', 'reset-password', 'confirm-new-email', 'email-changed', 'new-device', 'account-exists', 'deletion-scheduled', 'deletion-cancelled'] as const;
+const templates = ['verify-email', 'reset-password', 'confirm-new-email', 'email-changed', 'new-device', 'account-exists', 'deletion-scheduled', 'deletion-cancelled', 'password-changed'] as const;
 
 describe('mail templates', () => {
   it('every template renders in every locale with a subject and a body', () => {

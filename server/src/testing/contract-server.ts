@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { AuthService } from '../auth/auth.service';
 import { AuthHttpModule } from '../http/auth-http.module';
 import { JwtSessionIssuer } from '../http/jwt-session-issuer';
+import { ConsentService } from '../consent/consent.service';
 import { LegalService } from '../legal/legal.service';
 import { LegalDocumentRecord } from '../ports/legal-store';
 import { SessionService } from '../sessions/session.service';
@@ -11,6 +12,7 @@ import { OneTimeTokenService } from '../tokens/one-time-token.service';
 import {
   fakeHasher,
   MemoryAuditStore,
+  MemoryConsentStore,
   MemoryMail,
   MemorySessionStore,
   MemoryThrottleStore,
@@ -64,8 +66,22 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
     checkSessionOnVerify: true,
     clockToleranceSeconds: 0,
   });
+  const consents = new ConsentService(new MemoryConsentStore(), {
+    categories: [{ id: 'essential', required: true }, { id: 'analytics' }, { id: 'ads' }],
+  });
   const auth = new AuthService(
     {
+      consents,
+      /** Тестовий провайдер: токен `fake:<sub>:<email>` вважається справжнім id-токеном Google. */
+      social: {
+        google: {
+          verify: async (t: string) => {
+            const [kind, sub, email] = t.split(':');
+            if (kind !== 'fake' || !sub || !email) throw new Error('bad token');
+            return { providerUserId: sub, email, emailVerified: true };
+          },
+        },
+      },
       users: new MemoryUserStore(),
       hasher: fakeHasher,
       sessions: jwt,
@@ -110,8 +126,9 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
       { provide: AuthService, useValue: auth },
       { provide: JwtSessionIssuer, useValue: jwt },
       { provide: LegalService, useValue: legal },
+      { provide: ConsentService, useValue: consents },
     ],
-    exports: [AuthService, JwtSessionIssuer, LegalService],
+    exports: [AuthService, JwtSessionIssuer, LegalService, ConsentService],
   })
   class Wiring {}
 

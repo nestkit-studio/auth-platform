@@ -1,6 +1,6 @@
 import { DynamicModule, Module, ModuleMetadata } from '@nestjs/common';
 import { AuthExceptionFilter } from './auth-exception.filter';
-import { AuthController, LegalController, MeController } from './controllers';
+import { AuthController, ConsentController, LegalController, MeController } from './controllers';
 import { LEGAL_ADMIN_AUTHORIZE, LegalAdminAuthorize, LegalAdminController, LegalAdminGuard } from './legal-admin.controller';
 import { AccessTokenGuard } from './guards';
 import {
@@ -41,7 +41,7 @@ export class AuthHttpModule {
     return {
       module: AuthHttpModule,
       imports: o.imports,
-      controllers: [AuthController, MeController, LegalController, ...(o.legalAdmin ? [LegalAdminController] : [])],
+      controllers: [AuthController, MeController, LegalController, ConsentController, ...(o.legalAdmin ? [LegalAdminController] : [])],
       providers: [
         { provide: RATE_LIMIT_STORE, useValue: o.rateLimitStore ?? new MemoryRateLimitStore() },
         { provide: RATE_LIMIT_RULES, useValue: { ...DEFAULT_RATE_LIMITS, ...o.rateLimits } },

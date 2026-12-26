@@ -17,10 +17,16 @@ CREATE TABLE "auth_core_login_events" ("id" SERIAL NOT NULL, "userId" character 
 
 CREATE INDEX "IDX_auth_core_login_events_user" ON "auth_core_login_events" ("userId", "at") ;
 
-CREATE TABLE "auth_core_legal_documents" ("type" character varying(32) NOT NULL, "language" character varying(10) NOT NULL, "version" integer NOT NULL, "title" character varying(200) NOT NULL, "sections" text NOT NULL, "effectiveDate" character varying(10) NOT NULL, "isPublished" boolean NOT NULL DEFAULT false, CONSTRAINT "PK_ace8f485b5fd835972f24be5792" PRIMARY KEY ("type", "language", "version"));
+CREATE TABLE "auth_core_legal_documents" ("type" character varying(32) NOT NULL, "language" character varying(10) NOT NULL, "version" integer NOT NULL, "title" character varying(200) NOT NULL, "sections" text NOT NULL, "effectiveDate" character varying(10) NOT NULL, "isPublished" boolean NOT NULL DEFAULT false, "material" boolean NOT NULL DEFAULT true, "graceDays" integer NOT NULL DEFAULT '0', "changeSummary" text, "publishedAt" TIMESTAMP WITH TIME ZONE, "createdAt" TIMESTAMP WITH TIME ZONE, "updatedAt" TIMESTAMP WITH TIME ZONE, CONSTRAINT "PK_ace8f485b5fd835972f24be5792" PRIMARY KEY ("type", "language", "version"));
 
 CREATE TABLE "auth_core_legal_consents" ("id" SERIAL NOT NULL, "userId" character varying(64) NOT NULL, "type" character varying(32) NOT NULL, "version" integer NOT NULL, "acceptedAt" TIMESTAMP WITH TIME ZONE NOT NULL, "ip" character varying(64), "userAgent" character varying(512), CONSTRAINT "PK_6642ef5c0bd29d10fb95c747601" PRIMARY KEY ("id"));
 
 CREATE INDEX "IDX_auth_core_consents_user" ON "auth_core_legal_consents" ("userId", "type") ;
+
+CREATE TABLE "auth_core_consent_choices" ("subject" character varying(80) NOT NULL, "category" character varying(64) NOT NULL, "granted" boolean NOT NULL, "updatedAt" TIMESTAMP WITH TIME ZONE NOT NULL, CONSTRAINT "PK_62ca1bc8b07f8603879de3ad4af" PRIMARY KEY ("subject", "category"));
+
+CREATE TABLE "auth_core_consent_log" ("id" SERIAL NOT NULL, "subject" character varying(80) NOT NULL, "category" character varying(64) NOT NULL, "granted" boolean NOT NULL, "at" TIMESTAMP WITH TIME ZONE NOT NULL, "ip" character varying(64), "userAgent" character varying(512), CONSTRAINT "PK_14e0662a0f025fd712457c86e92" PRIMARY KEY ("id"));
+
+CREATE INDEX "IDX_auth_core_consent_log_subject" ON "auth_core_consent_log" ("subject", "at") ;
 
 CREATE TABLE "auth_core_social_tokens" ("userId" character varying(64) NOT NULL, "provider" character varying(16) NOT NULL, "value" text NOT NULL, CONSTRAINT "PK_c700d7f8592ceffdc28118b5357" PRIMARY KEY ("userId", "provider"));

@@ -12,6 +12,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseFilters,
@@ -22,6 +23,7 @@ import {
 import { AuthService, ReauthProof } from '../auth/auth.service';
 import { renderLegalPage } from '../legal/legal-html';
 import { toPlainParagraphs } from '../legal/legal-content';
+import { ConsentService, consentSubject } from '../consent/consent.service';
 import { LegalService } from '../legal/legal.service';
 import { LegalDocumentRecord } from '../ports/legal-store';
 import { RequestContext } from '../ports/login-audit-store';
@@ -32,6 +34,7 @@ import {
   ChangeEmailBody,
   ChangePasswordBody,
   ConfirmEmailBody,
+  ConsentChoicesBody,
   EmailBody,
   isValidVersions,
   LoginBody,
@@ -39,6 +42,7 @@ import {
   RegisterBody,
   ReauthBody,
   ResetPasswordBody,
+  SetPasswordBody,
   SocialBody,
   UpdateProfileBody,
   VerifyEmailBody,
@@ -278,6 +282,27 @@ export class MeController {
     await this.auth.confirmEmailChange(a.userId, b.email, b.code);
   }
 
+  @Get('login-methods')
+  loginMethods(@CurrentAuth() a: AccessClaims) {
+    return this.auth.loginMethods(a.userId);
+  }
+
+  /** Лише для акаунта без пароля (Google/Apple); з паролем є `POST /auth/change-password`. */
+  @Post('password')
+  @RateLimit('sensitive')
+  @HttpCode(200)
+  setPassword(@CurrentAuth() a: AccessClaims, @Body() b: SetPasswordBody, @Req() req: AuthenticatedRequest) {
+    return this.auth.setPassword(a.userId, b.newPassword, { social: b.social }, contextOf(req));
+  }
+
+  @Delete('identities/:provider')
+  @RateLimit('sensitive')
+  @HttpCode(204)
+  async unlink(@CurrentAuth() a: AccessClaims, @Param('provider') provider: string, @Body() b: ReauthBody): Promise<void> {
+    if (provider !== 'google' && provider !== 'apple') throw new BadRequestException({ reason: 'validation' });
+    await this.auth.unlinkProvider(a.userId, provider, proofOf(b));
+  }
+
   @Get('legal-status')
   legalStatus(@CurrentAuth() a: AccessClaims) {
     return this.mustLegal().getStatus(a.userId);
@@ -346,5 +371,81 @@ export class LegalController {
   private must(): LegalService {
     if (!this.legal) throw new NotFoundException({ reason: 'not_found' });
     return this.legal;
+  }
+}
+
+const DEVICE_ID = /^[\w.-]{8,191}$/;
+
+/**
+ * Згоди на аналітику, рекламу й маркетинг. Для залогіненого: `/me/consents`. До входу (банер при першому
+ * запуску): `/consents` за `X-Device-Id`, а після входу `POST /me/consents/claim` переносить вибір в акаунт.
+ */
+@Controller()
+@UseFilters(AuthExceptionFilter)
+@UseGuards(RateLimitGuard)
+@UsePipes(pipe())
+export class ConsentController {
+  constructor(@Optional() private readonly consent?: ConsentService) {}
+
+  @Get('me/consents')
+  @UseGuards(AccessTokenGuard)
+  mine(@CurrentAuth() a: AccessClaims) {
+    return this.must().get(consentSubject.user(a.userId));
+  }
+
+  @Put('me/consents')
+  @UseGuards(AccessTokenGuard)
+  @RateLimit('consent')
+  setMine(@CurrentAuth() a: AccessClaims, @Body() b: ConsentChoicesBody, @Req() req: AuthenticatedRequest) {
+    return this.must().set(consentSubject.user(a.userId), b.choices, this.meta(req));
+  }
+
+  @Delete('me/consents')
+  @UseGuards(AccessTokenGuard)
+  @RateLimit('consent')
+  withdrawMine(@CurrentAuth() a: AccessClaims, @Req() req: AuthenticatedRequest) {
+    return this.must().withdrawAll(consentSubject.user(a.userId), this.meta(req));
+  }
+
+  @Get('me/consents/history')
+  @UseGuards(AccessTokenGuard)
+  async history(@CurrentAuth() a: AccessClaims) {
+    return (await this.must().history(consentSubject.user(a.userId))).map((h) => ({ ...h, at: h.at.toISOString() }));
+  }
+
+  /** Після входу: переносить вибір, зроблений на цьому пристрої до входу. Рішення в акаунті мають пріоритет. */
+  @Post('me/consents/claim')
+  @UseGuards(AccessTokenGuard)
+  @RateLimit('consent')
+  @HttpCode(200)
+  claim(@CurrentAuth() a: AccessClaims, @Req() req: AuthenticatedRequest) {
+    return this.must().claim(this.device(req), consentSubject.user(a.userId), this.meta(req));
+  }
+
+  @Get('consents')
+  anonymous(@Req() req: AuthenticatedRequest) {
+    return this.must().get(this.device(req));
+  }
+
+  @Put('consents')
+  @RateLimit('consent')
+  setAnonymous(@Body() b: ConsentChoicesBody, @Req() req: AuthenticatedRequest) {
+    return this.must().set(this.device(req), b.choices, this.meta(req));
+  }
+
+  private device(req: AuthenticatedRequest): string {
+    const id = header(req, 'x-device-id', 191);
+    if (!id || !DEVICE_ID.test(id)) throw new BadRequestException({ reason: 'validation' });
+    return consentSubject.device(id);
+  }
+
+  private meta(req: AuthenticatedRequest) {
+    const c = contextOf(req);
+    return { ip: c.ip, userAgent: c.userAgent };
+  }
+
+  private must(): ConsentService {
+    if (!this.consent) throw new NotFoundException({ reason: 'not_found' });
+    return this.consent;
   }
 }

@@ -40,6 +40,8 @@ export interface UserStore {
   findDueForDeletion(now: Date, limit: number): Promise<AuthUser[]>;
   /** Прив'язані Google/Apple для експорту даних. Необов'язково. */
   listIdentities?(userId: string): Promise<{ provider: SocialProvider; linkedAt?: Date }[]>;
+  /** Відв'язує провайдера. Потрібне для `unlinkProvider`. */
+  unlinkIdentity?(userId: string, provider: SocialProvider): Promise<void>;
   /** М'яке чи жорстке видалення вирішує проєкт; пов'язані дані чистить `AccountDeletionHook`. */
   delete(userId: string): Promise<void>;
 }
@@ -112,6 +114,7 @@ export type AuthEventType =
   | 'password_changed'
   | 'email_changed'
   | 'social_linked'
+  | 'social_unlinked'
   | 'social_account_created'
   | 'account_deletion_scheduled'
   | 'account_deletion_cancelled'

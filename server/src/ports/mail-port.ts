@@ -6,7 +6,8 @@ export type MailTemplate =
   | 'new-device'
   | 'account-exists'
   | 'deletion-scheduled'
-  | 'deletion-cancelled';
+  | 'deletion-cancelled'
+  | 'password-changed';
 
 export interface MailMessage {
   to: string;
