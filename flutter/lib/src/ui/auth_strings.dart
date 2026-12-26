@@ -7,7 +7,15 @@ abstract class AuthStrings {
   const AuthStrings();
 
   /// en, uk, pl, de, cs; anything else falls back to English.
-  factory AuthStrings.forLocale(String languageCode) => MapAuthStrings(authStringTables[languageCode] ?? authStringTables['en']!);
+  ///
+  /// [overrides] replaces single strings by key, for example
+  /// `{'error.unauthorized': 'Wrong login or password', 'loginTitle': 'Welcome back'}`; every other
+  /// string keeps its translation. Keys are listed in [authStringKeys]: `error.<AuthErrorCode name>`
+  /// for errors, `field.<FieldError name>` for form fields, the getter name for everything else.
+  factory AuthStrings.forLocale(String languageCode, {Map<String, String> overrides = const {}}) {
+    final table = authStringTables[languageCode] ?? authStringTables['en']!;
+    return MapAuthStrings(overrides.isEmpty ? table : {...table, ...overrides});
+  }
 
   String get loginTitle;
   String get registerTitle;
@@ -668,6 +676,9 @@ const _cs = <String, String>{
   'fallbackNotice': 'Tento dokument zatím není ve vašem jazyce.',
   'error.lastLoginMethod': 'Toto je váš jediný způsob přihlášení. Nejprve nastavte heslo.',
 };
+
+/// Every string key the screens use (the English table is complete by definition, a test keeps the others in step).
+final authStringKeys = Set<String>.unmodifiable(_en.keys);
 
 /// Bundled translations by language code.
 const authStringTables = <String, Map<String, String>>{

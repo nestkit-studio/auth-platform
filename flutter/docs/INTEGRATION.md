@@ -14,11 +14,11 @@
 ```yaml
 dependencies:
   auth_kit:
-    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.6.0 }
+    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.6.1 }
   auth_kit_dio:
-    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.6.0, path: packages/auth_kit_dio }
+    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.6.1, path: packages/auth_kit_dio }
   auth_kit_platform:        # лише якщо потрібні біометрія, Google/Apple, secure storage
-    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.6.0, path: packages/auth_kit_platform }
+    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.6.1, path: packages/auth_kit_platform }
 ```
 
 **Усі три `ref` мають бути однаковими**, інакше `pub` не зрозуміє залежностей. Оновлюйте разом.
@@ -93,8 +93,18 @@ LoginScreen(
 **Свій дизайн:** передайте `AuthSlots(scaffold:, field:, primaryButton:, secondaryButton:, error:)`. Логіка при цьому
 не змінюється. Якщо дизайн сильно відрізняється, візьміть лише контролери й намалюйте екрани самі.
 
-**Свої переклади:** реалізуйте `AuthStrings` поверх `.arb` або перекрийте таблицю
-(`MapAuthStrings({...authStringTables['en']!, 'loginTitle': 'Увійти'})`).
+**Свої тексти.** Усі рядки, зокрема помилки, лежать за ключами: `error.<AuthErrorCode>` (наприклад `error.unauthorized`),
+`field.<FieldError>` (`field.emailInvalid`) і назва властивості для решти (`loginTitle`). Перевизначайте окремі, решта лишається
+перекладеною (запасна мова англійська):
+
+```dart
+AuthStrings.forLocale('uk', overrides: {
+  'error.unauthorized': 'Невірний логін або пароль',
+  'loginTitle': 'З поверненням',
+});
+```
+
+Повний список ключів: `authStringKeys`. Або реалізуйте `AuthStrings` поверх свого `.arb`.
 
 ## 5. Маршрутизація
 

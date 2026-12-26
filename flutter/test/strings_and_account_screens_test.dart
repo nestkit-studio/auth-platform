@@ -36,6 +36,30 @@ void main() {
       }
     });
 
+    test('single strings can be overridden by key; the rest keep their translation', () {
+      final s = AuthStrings.forLocale('uk', overrides: {'error.unauthorized': 'Невірний логін або пароль', 'loginTitle': 'З поверненням'});
+      expect(s.errorFor(AuthErrorCode.unauthorized), 'Невірний логін або пароль');
+      expect(s.loginTitle, 'З поверненням');
+      expect(s.registerTitle, authStringTables['uk']!['registerTitle']);
+      expect(s.errorFor(AuthErrorCode.network), authStringTables['uk']!['error.network']);
+    });
+
+    test('a partial table falls back to English for what it lacks, and unknown keys show themselves', () {
+      const partial = MapAuthStrings({'loginTitle': 'Hola'});
+      expect(partial.loginTitle, 'Hola');
+      expect(partial.registerTitle, 'Create account');
+      expect(partial.errorFor(AuthErrorCode.invalidCode), 'The code is wrong.');
+    });
+
+    test('every key an error code or field can ask for is listed', () {
+      for (final e in AuthErrorCode.values) {
+        expect(authStringKeys, contains('error.${e.name}'));
+      }
+      for (final f in FieldError.values) {
+        expect(authStringKeys, contains('field.${f.name}'));
+      }
+    });
+
     test('placeholders are filled and unknown locales fall back to English', () {
       expect(AuthStrings.forLocale('uk').resendIn(30), contains('30'));
       expect(AuthStrings.forLocale('uk').resendIn(30), isNot(contains('{n}')));
