@@ -33,7 +33,7 @@ NestJS-блоки для auth і legal, які не залежать від ORM.
 Репо приватне, пакет ставиться з git за тегом:
 
 ```json
-"auth-core": "github:nestkit-studio/auth-core#v0.5.0"
+"auth-core": "github:nestkit-studio/auth-core#v0.5.1"
 ```
 
 `prepare` збирає `dist` під час встановлення. У Docker і CI потрібен доступ
@@ -106,3 +106,19 @@ CORS, секрети (`JWT secret` ≥ 32 байти, pepper для токені
 `migrations/postgres.sql` створено зі схем (`createAuthCoreEntities({ dateType: 'timestamptz' })`).
 Додайте ті самі таблиці у свій інструмент міграцій. Тести на справжньому Postgres:
 `AUTH_CORE_PG_URL=postgres://... pnpm test stores.pg`.
+
+## Перевірка контракту клієнтами
+
+`dist/testing/contract-server.js` піднімає справжній HTTP-сервер на in-memory сторах (з `GET /__test/mail`,
+щоб дістати код з листа). Клієнти проганяють проти нього наскрізний сценарій; Flutter-адаптер
+(`auth-kit`, `packages/auth_kit_dio/test/contract_e2e_test.dart`) так і робить: реєстрація, верифікація,
+прозорий refresh, сесії, зміна пароля й email, скидання, видалення.
+
+```bash
+pnpm build && PORT=4010 ACCESS_TTL=2 node dist/testing/contract-server.js
+# в auth-kit/packages/auth_kit_dio:
+AUTH_KIT_E2E_URL=http://127.0.0.1:4010 flutter test test/contract_e2e_test.dart
+```
+
+Той самий сервер і сценарій підійдуть для перевірки майбутньої Laravel-реалізації: клієнт не змінюється,
+змінюється лише адреса.

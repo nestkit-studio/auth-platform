@@ -15,6 +15,8 @@ export interface JwtSessionOptions {
    * одразу, а не за TTL токена. Ціна: один запит до БД на виклик.
    */
   checkSessionOnVerify?: boolean;
+  /** Допуск на розбіжність годинників серверів. За замовчуванням 5 секунд. */
+  clockToleranceSeconds?: number;
   now?: () => Date;
 }
 
@@ -54,7 +56,7 @@ export class JwtSessionIssuer implements SessionIssuer {
       issuer: this.o.issuer,
       audience: this.o.audience,
       currentDate: this.now(),
-      clockTolerance: 5,
+      clockTolerance: this.o.clockToleranceSeconds ?? 5,
     });
     if (typeof payload.sub !== 'string' || typeof payload.sid !== 'string') throw new Error('Malformed token');
     if (this.o.checkSessionOnVerify && !(await this.sessions.isActive(payload.sid))) {
