@@ -1,0 +1,110 @@
+# auth-core: що вже є
+
+Стан на 2026-12-26, версія 0.5.1. Це довідник «що пакет вміє зараз». План і те, що ще не зроблено,
+дивись у `PLAN.md`, контракт ендпоінтів у `CONTRACT.md`.
+
+NestJS-пакет без залежності від ORM. Усе, що торкається БД, пошти чи сесій, іде через порти, які
+реалізує проєкт (або готові адаптери з підшляхів нижче).
+
+## Підшляхи імпорту
+
+| Імпорт | Що всередині |
+|---|---|
+| `auth-core` | `AuthService`, `LegalService`, `OneTimeTokenService`, `SessionService`, `AuthCoreModule`, DTO, усі порти |
+| `auth-core/http` | Контролери, `JwtSessionIssuer`, guard, фільтр помилок, rate limit |
+| `auth-core/typeorm` | Схеми таблиць і стори під TypeORM |
+| `auth-core/hashers` | `BcryptHasher`, `Argon2Hasher`, `LegacyAwareHasher`, `HibpBreachChecker` |
+| `auth-core/social` | `GoogleVerifier`, `AppleVerifier`, `AppleOAuthClient`, `EncryptingSocialTokenStore` |
+| `auth-core/mail` | Шаблони листів, `TemplatedMailPort`, `ResendTransport`, `NodemailerTransport` |
+| `auth-core/testing` | In-memory порти й `startContractServer` для тестів |
+
+Peer-залежності: `@nestjs/common`, `@nestjs/core`, `class-validator`, `class-transformer`. Необов'язкові:
+`typeorm`, `jose`, `bcrypt`/`bcryptjs`, `argon2`.
+
+## AuthService
+
+Реєстрація, вхід, підтвердження пошти, пароль, соціальний вхід, дані акаунта.
+
+| Метод | Що робить |
+|---|---|
+| `register` | Перевіряє пароль, згоду на документи, створює користувача, шле код або лінк. Опція `hideRegisteredEmails` не видає, що пошта зайнята |
+| `login` | Lockout за email, однаковий час для відсутнього користувача, журнал, лист «новий пристрій», видача сесії |
+| `verifyEmailWithCode` / `verifyEmailWithToken` | Режим «код» і режим «лінк», повертає сесію |
+| `resendVerification`, `forgotPassword` | Відповідають одразу, відправка й cooldown у фоні, не видають, чи є email |
+| `verifyResetCode` → `resetPassword` | Код → короткий `resetToken` → новий пароль; скидає всі сесії |
+| `changePassword` | Перевіряє поточний, скидає інші сесії, повертає нову сесію |
+| `socialLogin` | Google/Apple, nonce, об'єднання лише за підтвердженою поштою, згода для нового акаунта, обмін коду Apple |
+| `requestEmailChange` → `confirmEmailChange` | Код на нову адресу, лист-сповіщення на стару, потрібне підтвердження особи |
+| `me`, `updateProfile` | Профіль без хешу, зміна мови з перевіркою списку |
+| `exportData` | Профіль плюс дані проєкту через `UserDataExporter` |
+| `deleteAccount` | Пароль або свіжий id-токен, хуки чистки даних, відкликання токена Apple, скидання сесій |
+| `recentLogins`, `logout`, `logoutAll` | Історія входів, вихід з пристрою чи звідусіль |
+| `idle` | Чекає фонових завдань (для тестів і graceful shutdown) |
+
+Опції: режим верифікації (`code`/`link`), TTL, cooldown, ліміти спроб і тривалість блокування, мінімум
+і максимум пароля, список мов, вхід без підтвердженої пошти, `requireReauthForPasswordless`.
+
+## Інші сервіси
+
+- **`OneTimeTokenService`**: цифрові коди й токени для лінків, у БД лише HMAC-хеш із pepper, TTL, ліміт
+  спроб, видалення після перевірки, час видачі для cooldown.
+- **`SessionService`**: refresh-токени з ротацією, скасування «родини» при повторному використанні,
+  вікно `reuseGraceMs` для подвійного запиту, список пристроїв, вихід з одного/інших/усіх, `isActive`.
+- **`LegalService`**: список опублікованих документів, читання з запасною мовою `en`, «що прийняти
+  знову», прийняття лише поточної версії, `missingRequired` для реєстрації.
+- **`AuthCoreModule`**: `forRoot` / `forRootAsync` збирає `LegalService` і `OneTimeTokenService` над стораами проєкту.
+
+## HTTP-шар (`auth-core/http`)
+
+Підключається через `AuthHttpModule.forRoot({ imports: [...] })`, де імпортований модуль експортує
+`AuthService`, `JwtSessionIssuer` і (за бажанням) `LegalService`.
+
+| Група | Маршрути |
+|---|---|
+| `/auth` | `register`, `login`, `verify-email`, `resend-verification`, `forgot-password`, `verify-reset-code`, `reset-password`, `google`, `apple`, `refresh`, `logout`, `logout-all`, `change-password` |
+| `/me` | `GET`, `PATCH`, `DELETE`, `export`, `sessions`, `sessions/:familyId`, `sessions/revoke-others`, `logins`, `email`, `email/confirm`, `legal-status`, `accept-terms` |
+| `/legal` | список документів і документ за типом й мовою (публічні) |
+
+Також: `JwtSessionIssuer` (access JWT із `sid` + refresh з ротацією, опційна перевірка живої сесії),
+`AccessTokenGuard` і `@CurrentAuth()`, `AuthExceptionFilter` (відповідь `{ reason }`, 500 без деталей),
+`RateLimitGuard` з правилами за IP, валідація DTO (`whitelist`, ліміти довжин), `X-Device-Id`/`X-Device-Name`
+у контекст запиту.
+
+## Порти
+
+`UserStore`, `PasswordHasher`, `SessionIssuer`, `SocialVerifier`, `LoginThrottleStore`, `UserDataExporter`,
+`AccountDeletionHook`, `PasswordBreachChecker`, `SocialTokenStore`, `AppleAuthClient`, `AuthEventSink`,
+`LegalStore`, `TokenStore`, `SessionStore`, `LoginAuditStore`, `MailPort`, `RateLimitStore`.
+
+## Готові адаптери
+
+- **TypeORM** (`auth-core/typeorm`): токени, throttle, сесії, журнал входів, документи й згоди legal,
+  токени провайдерів; схеми з префіксом `auth_core_`, `createAuthCoreEntities({ dateType })`.
+  `migrations/postgres.sql` згенерований зі схем. Перевірено на sql.js і на Postgres 16.
+- **Хешери:** bcrypt (або bcryptjs), argon2, перехід між алгоритмами без скидання паролів.
+- **Google/Apple:** перевірка підпису, issuer, audience, терміну й nonce через `jose`.
+- **Apple:** обмін `authorizationCode`, відкликання refresh-токена, ES256 client secret на 10 хвилин.
+- **Шифрування:** токени провайдерів шифруються AES-256-GCM, прив'язані до `userId:provider`.
+- **Пошта:** шаблони en/uk/pl/de/cs для `verify-email`, `reset-password`, `confirm-new-email`,
+  `email-changed`, `new-device`, `account-exists`; екранування HTML, лише http(s)-посилання,
+  захист від CR/LF в адресах; транспорти Resend і nodemailer.
+- **Паролі на витік:** `HibpBreachChecker` за k-anonymity.
+
+## Тести й інструменти
+
+- 116 юніт- і інтеграційних тестів, 5 на справжньому Postgres (`AUTH_CORE_PG_URL`, без змінної пропускаються).
+- `contract-server`: живий HTTP-сервер на in-memory сторах для перевірки клієнтів. Flutter-адаптер
+  проганяє проти нього 9 наскрізних сценаріїв.
+- `scripts/gen-sql.js` генерує міграцію Postgres зі схем.
+
+## Безпекові властивості
+
+Детальна таблиця загроз і захистів: розділ «Безпека» в `README.md`.
+
+## Відомі межі
+
+- Rate limit і cooldown за замовчуванням у пам'яті процесу (для кількох інстансів потрібне спільне сховище для rate limit).
+- `UserStore` пише проєкт: у кожного своя таблиця користувачів. Prisma-стораів немає.
+- Немає пільгового періоду видалення акаунта, адмінки legal, 2FA, passkeys.
+- CI-файл лежить локально, не запушений (токен `gh` без scope `workflow`).
+- Зовнішнього аудиту безпеки не було.
