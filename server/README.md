@@ -22,7 +22,7 @@ NestJS-блоки для auth і legal, які не залежать від ORM.
 Репо приватне, пакет ставиться з git за тегом:
 
 ```json
-"auth-core": "github:nestkit-studio/auth-core#v0.1.0"
+"auth-core": "github:nestkit-studio/auth-core#v0.2.0"
 ```
 
 `prepare` збирає `dist` під час встановлення. У Docker і CI потрібен доступ
