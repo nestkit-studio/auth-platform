@@ -48,6 +48,13 @@ OpenAPI. Розбіжності між проєктами, які ще треб�
 `OneTimeTokenError.reason`: `invalid` → 400, `expired` → 410,
 `too_many_attempts` → 429.
 
+## Формат помилки
+
+Тіло відповіді з помилкою: `{ "reason": "<AuthError.reason | SessionError.reason>", "message"?: string }`.
+Flutter-адаптер `auth_kit_dio` мапить `reason` на `AuthErrorCode`, а статус HTTP
+лишається запасним варіантом. Успішні відповіді входу, верифікації й соціального
+входу повертають `{ accessToken, refreshToken }`.
+
 ## Акаунт
 
 | Метод | Шлях | Опис |
