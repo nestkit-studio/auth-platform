@@ -1,44 +1,51 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, IsNull, MoreThan } from 'typeorm';
 import { AcceptanceMeta, LegalDocumentRecord, LegalStore } from '../ports/legal-store';
-import { LockState, LoginThrottleStore } from '../ports/auth-ports';
+import { LockState, LoginThrottleStore, SocialProvider, SocialTokenStore } from '../ports/auth-ports';
 import { LoginAuditStore, LoginEvent } from '../ports/login-audit-store';
 import { SessionRecord, SessionStore } from '../ports/session-store';
 import { TokenRecord, TokenStore } from '../ports/token-store';
 import {
-  LegalConsentRow,
-  LegalDocumentRow,
-  LoginEventRow,
-  SessionRow,
-  ThrottleRow,
-  TokenRow,
+  ENTITY,
+  LegalConsentRowShape,
+  LegalDocumentRowShape,
+  LoginEventRowShape,
+  SessionRowShape,
+  SocialTokenRowShape,
+  ThrottleRowShape,
+  TokenRowShape,
 } from './entities';
+
+const TokenRow = ENTITY.token;
+const ThrottleRow = ENTITY.throttle;
+const SessionRow = ENTITY.session;
+const LoginEventRow = ENTITY.loginEvent;
+const LegalDocumentRow = ENTITY.legalDocument;
+const LegalConsentRow = ENTITY.legalConsent;
 
 @Injectable()
 export class TypeOrmTokenStore implements TokenStore {
   constructor(private readonly ds: DataSource) {}
 
   async put(r: TokenRecord): Promise<void> {
-    await this.ds.transaction(async (m) => {
-      await m.delete(TokenRow, { subject: r.subject, purpose: r.purpose });
-      await m.insert(TokenRow, r);
-    });
+    // Один запит замість delete + insert: два паралельні запити не б'ються об первинний ключ.
+    await this.ds.getRepository<TokenRowShape>(TokenRow).upsert(r, ['subject', 'purpose']);
   }
 
   find(subject: string, purpose: string): Promise<TokenRecord | null> {
-    return this.ds.getRepository(TokenRow).findOneBy({ subject, purpose });
+    return this.ds.getRepository<TokenRowShape>(TokenRow).findOneBy({ subject, purpose });
   }
 
   findByHash(purpose: string, tokenHash: string): Promise<TokenRecord | null> {
-    return this.ds.getRepository(TokenRow).findOneBy({ purpose, tokenHash });
+    return this.ds.getRepository<TokenRowShape>(TokenRow).findOneBy({ purpose, tokenHash });
   }
 
   async incrementAttempts(subject: string, purpose: string): Promise<void> {
-    await this.ds.getRepository(TokenRow).increment({ subject, purpose }, 'attempts', 1);
+    await this.ds.getRepository<TokenRowShape>(TokenRow).increment({ subject, purpose }, 'attempts', 1);
   }
 
   async delete(subject: string, purpose: string): Promise<void> {
-    await this.ds.getRepository(TokenRow).delete({ subject, purpose });
+    await this.ds.getRepository<TokenRowShape>(TokenRow).delete({ subject, purpose });
   }
 }
 
@@ -47,12 +54,12 @@ export class TypeOrmLoginThrottleStore implements LoginThrottleStore {
   constructor(private readonly ds: DataSource) {}
 
   async get(key: string): Promise<LockState> {
-    const row = await this.ds.getRepository(ThrottleRow).findOneBy({ key });
+    const row = await this.ds.getRepository<ThrottleRowShape>(ThrottleRow).findOneBy({ key });
     return { failures: row?.failures ?? 0, lockedUntil: row?.lockedUntil ?? null };
   }
 
   async recordFailure(key: string, max: number, lockMs: number, now: Date): Promise<LockState> {
-    const repo = this.ds.getRepository(ThrottleRow);
+    const repo = this.ds.getRepository<ThrottleRowShape>(ThrottleRow);
     const row = await repo.findOneBy({ key });
     if (!row) {
       await repo.insert({ key, failures: 0, lockedUntil: null }).catch(() => undefined); // гонка двох запитів
@@ -70,7 +77,7 @@ export class TypeOrmLoginThrottleStore implements LoginThrottleStore {
   }
 
   async reset(key: string): Promise<void> {
-    await this.ds.getRepository(ThrottleRow).delete({ key });
+    await this.ds.getRepository<ThrottleRowShape>(ThrottleRow).delete({ key });
   }
 }
 
@@ -79,25 +86,25 @@ export class TypeOrmSessionStore implements SessionStore {
   constructor(private readonly ds: DataSource) {}
 
   async insert(record: SessionRecord): Promise<void> {
-    await this.ds.getRepository(SessionRow).insert(record);
+    await this.ds.getRepository<SessionRowShape>(SessionRow).insert(record);
   }
 
   findByHash(tokenHash: string): Promise<SessionRecord | null> {
-    return this.ds.getRepository(SessionRow).findOneBy({ tokenHash });
+    return this.ds.getRepository<SessionRowShape>(SessionRow).findOneBy({ tokenHash });
   }
 
   async claim(id: string, at: Date): Promise<boolean> {
-    const res = await this.ds.getRepository(SessionRow).update({ id, usedAt: IsNull() }, { usedAt: at });
+    const res = await this.ds.getRepository<SessionRowShape>(SessionRow).update({ id, usedAt: IsNull() }, { usedAt: at });
     return res.affected === 1;
   }
 
   async revokeFamily(familyId: string, at: Date): Promise<void> {
-    await this.ds.getRepository(SessionRow).update({ familyId, revokedAt: IsNull() }, { revokedAt: at });
+    await this.ds.getRepository<SessionRowShape>(SessionRow).update({ familyId, revokedAt: IsNull() }, { revokedAt: at });
   }
 
   async revokeFamilyForUser(userId: string, familyId: string, at: Date): Promise<boolean> {
     const res = await this.ds
-      .getRepository(SessionRow)
+      .getRepository<SessionRowShape>(SessionRow)
       .update({ userId, familyId, revokedAt: IsNull() }, { revokedAt: at });
     return (res.affected ?? 0) > 0;
   }
@@ -106,7 +113,7 @@ export class TypeOrmSessionStore implements SessionStore {
     const qb = this.ds
       .createQueryBuilder()
       .update(SessionRow)
-      .set({ revokedAt: at })
+      .set({ revokedAt: at } as never)
       .where('userId = :userId AND revokedAt IS NULL', { userId });
     if (exceptFamilyId) qb.andWhere('familyId != :exceptFamilyId', { exceptFamilyId });
     await qb.execute();
@@ -114,12 +121,12 @@ export class TypeOrmSessionStore implements SessionStore {
 
   async isFamilyActive(familyId: string, now: Date): Promise<boolean> {
     return this.ds
-      .getRepository(SessionRow)
+      .getRepository<SessionRowShape>(SessionRow)
       .existsBy({ familyId, revokedAt: IsNull(), expiresAt: MoreThan(now) });
   }
 
   async listActive(userId: string, now: Date): Promise<SessionRecord[]> {
-    const rows = await this.ds.getRepository(SessionRow).find({
+    const rows = await this.ds.getRepository<SessionRowShape>(SessionRow).find({
       where: { userId, revokedAt: IsNull(), expiresAt: MoreThan(now) },
       order: { lastUsedAt: 'DESC' },
     });
@@ -134,20 +141,20 @@ export class TypeOrmLoginAuditStore implements LoginAuditStore {
   constructor(private readonly ds: DataSource) {}
 
   async record(event: LoginEvent): Promise<void> {
-    await this.ds.getRepository(LoginEventRow).insert(event);
+    await this.ds.getRepository<LoginEventRowShape>(LoginEventRow).insert(event);
   }
 
   async hasAnySuccess(userId: string): Promise<boolean> {
-    return this.ds.getRepository(LoginEventRow).existsBy({ userId, success: true });
+    return this.ds.getRepository<LoginEventRowShape>(LoginEventRow).existsBy({ userId, success: true });
   }
 
   async hasSeenDevice(userId: string, deviceId: string): Promise<boolean> {
-    return this.ds.getRepository(LoginEventRow).existsBy({ userId, deviceId, success: true });
+    return this.ds.getRepository<LoginEventRowShape>(LoginEventRow).existsBy({ userId, deviceId, success: true });
   }
 
   async recent(userId: string, limit: number): Promise<LoginEvent[]> {
     const rows = await this.ds
-      .getRepository(LoginEventRow)
+      .getRepository<LoginEventRowShape>(LoginEventRow)
       .find({ where: { userId }, order: { at: 'DESC' }, take: limit });
     return rows.map(({ id: _id, method, ...rest }) => ({ ...rest, method: method as LoginEvent['method'] }));
   }
@@ -158,19 +165,19 @@ export class TypeOrmLegalStore implements LegalStore {
   constructor(private readonly ds: DataSource) {}
 
   async listPublished(): Promise<LegalDocumentRecord[]> {
-    const rows = await this.ds.getRepository(LegalDocumentRow).findBy({ isPublished: true });
+    const rows = await this.ds.getRepository<LegalDocumentRowShape>(LegalDocumentRow).findBy({ isPublished: true });
     return rows.map(toRecord);
   }
 
   async findLatestPublished(type: string, language: string): Promise<LegalDocumentRecord | null> {
     const row = await this.ds
-      .getRepository(LegalDocumentRow)
+      .getRepository<LegalDocumentRowShape>(LegalDocumentRow)
       .findOne({ where: { type, language, isPublished: true }, order: { version: 'DESC' } });
     return row ? toRecord(row) : null;
   }
 
   async getAcceptedVersions(userId: string): Promise<Record<string, number>> {
-    const rows = await this.ds.getRepository(LegalConsentRow).findBy({ userId });
+    const rows = await this.ds.getRepository<LegalConsentRowShape>(LegalConsentRow).findBy({ userId });
     const out: Record<string, number> = {};
     for (const r of rows) out[r.type] = Math.max(out[r.type] ?? 0, r.version);
     return out;
@@ -182,7 +189,7 @@ export class TypeOrmLegalStore implements LegalStore {
     meta: AcceptanceMeta,
   ): Promise<void> {
     const acceptedAt = new Date();
-    await this.ds.getRepository(LegalConsentRow).insert(
+    await this.ds.getRepository<LegalConsentRowShape>(LegalConsentRow).insert(
       Object.entries(versions).map(([type, version]) => ({
         userId,
         type,
@@ -205,4 +212,27 @@ function toRecord(r: {
   isPublished: boolean;
 }): LegalDocumentRecord {
   return { ...r, sections: JSON.parse(r.sections) };
+}
+
+/** Сховище refresh-токенів провайдерів. Загортайте в `EncryptingSocialTokenStore`: сюди має потрапляти лише шифротекст. */
+@Injectable()
+export class TypeOrmSocialTokenStore implements SocialTokenStore {
+  constructor(private readonly ds: DataSource) {}
+
+  async save(userId: string, provider: SocialProvider, value: string): Promise<void> {
+    await this.ds
+      .getRepository<SocialTokenRowShape>(ENTITY.socialToken)
+      .upsert({ userId, provider, value }, ['userId', 'provider']);
+  }
+
+  async get(userId: string, provider: SocialProvider): Promise<string | null> {
+    const row = await this.ds
+      .getRepository<SocialTokenRowShape>(ENTITY.socialToken)
+      .findOneBy({ userId, provider });
+    return row?.value ?? null;
+  }
+
+  async delete(userId: string, provider: SocialProvider): Promise<void> {
+    await this.ds.getRepository<SocialTokenRowShape>(ENTITY.socialToken).delete({ userId, provider });
+  }
 }

@@ -29,10 +29,10 @@ reaccept написані тричі (проєкт A, проєкт B, проєк
 
 ## Зроблено
 
-**auth-core 0.4.0** (додано сесії, журнал входів, зміну email, адаптери TypeORM, хешери, Google/Apple verifier, вихід і оновлення мови): `LegalService`, `OneTimeTokenService`, `AuthService`
+**auth-core 0.5.0** (безпековий прохід: HTTP-шар, листи 5 мовами, nonce і відкликання Apple, політика паролів, повторна автентифікація, події, міграції Postgres, паралельні тести на справжній БД). До цього **0.4.0** (додано сесії, журнал входів, зміну email, адаптери TypeORM, хешери, Google/Apple verifier, вихід і оновлення мови): `LegalService`, `OneTimeTokenService`, `AuthService`
 (реєстрація, вхід, lockout, верифікація, скидання/зміна пароля, Google/Apple,
 профіль, експорт, видалення), `AuthCoreModule.forRoot/forRootAsync`, DTO,
-порти, 72 тести.
+порти, 116 тестів + 5 на Postgres.
 **auth-kit 0.2.0:** порти, `FlowController`, контролери: `Login`, `Register`,
 `SocialSignIn`, `BiometricLock`, `Account`, `VerifyEmail`, `ResetPassword`,
 `Legal`, `TermsReaccept`. 34 тести. Деталі: `../../auth-kit/docs/PLAN.md`.

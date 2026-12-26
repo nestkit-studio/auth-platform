@@ -2,38 +2,20 @@ import { EntitySchema } from 'typeorm';
 
 /** Усі таблиці з префіксом `auth_core_`: не конфліктують із власними таблицями проєкту. */
 
-export const TokenRow = new EntitySchema<{
+export interface TokenRowShape {
   subject: string;
   purpose: string;
   tokenHash: string;
   expiresAt: Date;
   issuedAt: Date;
   attempts: number;
-}>({
-  name: 'AuthCoreToken',
-  tableName: 'auth_core_tokens',
-  columns: {
-    subject: { type: String, primary: true, length: 191 },
-    purpose: { type: String, primary: true, length: 191 },
-    tokenHash: { type: String, length: 64 },
-    expiresAt: { type: Date },
-    issuedAt: { type: Date },
-    attempts: { type: Number, default: 0 },
-  },
-  indices: [{ name: 'IDX_auth_core_tokens_hash', columns: ['purpose', 'tokenHash'] }],
-});
-
-export const ThrottleRow = new EntitySchema<{ key: string; failures: number; lockedUntil: Date | null }>({
-  name: 'AuthCoreThrottle',
-  tableName: 'auth_core_login_throttle',
-  columns: {
-    key: { type: String, primary: true, length: 191 },
-    failures: { type: Number, default: 0 },
-    lockedUntil: { type: Date, nullable: true },
-  },
-});
-
-export const SessionRow = new EntitySchema<{
+}
+export interface ThrottleRowShape {
+  key: string;
+  failures: number;
+  lockedUntil: Date | null;
+}
+export interface SessionRowShape {
   id: string;
   familyId: string;
   userId: string;
@@ -47,31 +29,8 @@ export const SessionRow = new EntitySchema<{
   deviceName: string | null;
   ip: string | null;
   userAgent: string | null;
-}>({
-  name: 'AuthCoreSession',
-  tableName: 'auth_core_sessions',
-  columns: {
-    id: { type: String, primary: true, length: 36 },
-    familyId: { type: String, length: 36 },
-    userId: { type: String, length: 64 },
-    tokenHash: { type: String, length: 64, unique: true },
-    expiresAt: { type: Date },
-    usedAt: { type: Date, nullable: true },
-    revokedAt: { type: Date, nullable: true },
-    createdAt: { type: Date },
-    lastUsedAt: { type: Date },
-    deviceId: { type: String, length: 191, nullable: true },
-    deviceName: { type: String, length: 191, nullable: true },
-    ip: { type: String, length: 64, nullable: true },
-    userAgent: { type: String, length: 512, nullable: true },
-  },
-  indices: [
-    { name: 'IDX_auth_core_sessions_user', columns: ['userId', 'familyId'] },
-    { name: 'IDX_auth_core_sessions_family', columns: ['familyId'] },
-  ],
-});
-
-export const LoginEventRow = new EntitySchema<{
+}
+export interface LoginEventRowShape {
   id: number;
   userId: string | null;
   email: string;
@@ -81,24 +40,8 @@ export const LoginEventRow = new EntitySchema<{
   ip: string | null;
   userAgent: string | null;
   deviceId: string | null;
-}>({
-  name: 'AuthCoreLoginEvent',
-  tableName: 'auth_core_login_events',
-  columns: {
-    id: { type: Number, primary: true, generated: 'increment' },
-    userId: { type: String, length: 64, nullable: true },
-    email: { type: String, length: 320 },
-    method: { type: String, length: 16 },
-    success: { type: Boolean },
-    at: { type: Date },
-    ip: { type: String, length: 64, nullable: true },
-    userAgent: { type: String, length: 512, nullable: true },
-    deviceId: { type: String, length: 191, nullable: true },
-  },
-  indices: [{ name: 'IDX_auth_core_login_events_user', columns: ['userId', 'at'] }],
-});
-
-export const LegalDocumentRow = new EntitySchema<{
+}
+export interface LegalDocumentRowShape {
   type: string;
   language: string;
   version: number;
@@ -106,22 +49,8 @@ export const LegalDocumentRow = new EntitySchema<{
   sections: string;
   effectiveDate: string;
   isPublished: boolean;
-}>({
-  name: 'AuthCoreLegalDocument',
-  tableName: 'auth_core_legal_documents',
-  columns: {
-    type: { type: String, primary: true, length: 32 },
-    language: { type: String, primary: true, length: 10 },
-    version: { type: Number, primary: true },
-    title: { type: String, length: 200 },
-    sections: { type: 'text' },
-    effectiveDate: { type: String, length: 10 },
-    isPublished: { type: Boolean, default: false },
-  },
-});
-
-/** Журнал згод: з нього рахується, яку версію прийняв користувач, і видно історію. */
-export const LegalConsentRow = new EntitySchema<{
+}
+export interface LegalConsentRowShape {
   id: number;
   userId: string;
   type: string;
@@ -129,27 +58,139 @@ export const LegalConsentRow = new EntitySchema<{
   acceptedAt: Date;
   ip: string | null;
   userAgent: string | null;
-}>({
-  name: 'AuthCoreLegalConsent',
-  tableName: 'auth_core_legal_consents',
-  columns: {
-    id: { type: Number, primary: true, generated: 'increment' },
-    userId: { type: String, length: 64 },
-    type: { type: String, length: 32 },
-    version: { type: Number },
-    acceptedAt: { type: Date },
-    ip: { type: String, length: 64, nullable: true },
-    userAgent: { type: String, length: 512, nullable: true },
-  },
-  indices: [{ name: 'IDX_auth_core_consents_user', columns: ['userId', 'type'] }],
-});
+}
+export interface SocialTokenRowShape {
+  userId: string;
+  provider: string;
+  /** Уже зашифроване значення (див. EncryptingSocialTokenStore). */
+  value: string;
+}
 
-/** Додайте в `entities` DataSource і згенеруйте міграцію вашим інструментом. */
-export const authCoreEntities = [
-  TokenRow,
-  ThrottleRow,
-  SessionRow,
-  LoginEventRow,
-  LegalDocumentRow,
-  LegalConsentRow,
-];
+/** Імена, за якими стори беруть репозиторії. */
+export const ENTITY = {
+  token: 'AuthCoreToken',
+  throttle: 'AuthCoreThrottle',
+  session: 'AuthCoreSession',
+  loginEvent: 'AuthCoreLoginEvent',
+  legalDocument: 'AuthCoreLegalDocument',
+  legalConsent: 'AuthCoreLegalConsent',
+  socialToken: 'AuthCoreSocialToken',
+} as const;
+
+export interface AuthCoreEntityOptions {
+  /**
+   * Тип колонок із часом. Postgres: `'timestamptz'` (за замовчуванням `Date` дає
+   * `timestamp` без часового поясу, і значення залежать від TZ процесу).
+   * MySQL: `'datetime'`. sql.js/SQLite: `Date`.
+   */
+  dateType?: 'timestamptz' | 'datetime' | DateConstructor;
+}
+
+/** Створює схеми для `entities` DataSource. Згенеруйте міграцію вашим інструментом або візьміть готовий SQL з `migrations/`. */
+export function createAuthCoreEntities(options: AuthCoreEntityOptions = {}): EntitySchema[] {
+  const D = (options.dateType ?? Date) as never;
+  const date = (nullable = false) => ({ type: D, nullable });
+
+  return [
+    new EntitySchema<TokenRowShape>({
+      name: ENTITY.token,
+      tableName: 'auth_core_tokens',
+      columns: {
+        subject: { type: String, primary: true, length: 191 },
+        purpose: { type: String, primary: true, length: 191 },
+        tokenHash: { type: String, length: 64 },
+        expiresAt: date(),
+        issuedAt: date(),
+        attempts: { type: Number, default: 0 },
+      },
+      indices: [{ name: 'IDX_auth_core_tokens_hash', columns: ['purpose', 'tokenHash'] }],
+    }),
+    new EntitySchema<ThrottleRowShape>({
+      name: ENTITY.throttle,
+      tableName: 'auth_core_login_throttle',
+      columns: {
+        key: { type: String, primary: true, length: 191 },
+        failures: { type: Number, default: 0 },
+        lockedUntil: date(true),
+      },
+    }),
+    new EntitySchema<SessionRowShape>({
+      name: ENTITY.session,
+      tableName: 'auth_core_sessions',
+      columns: {
+        id: { type: String, primary: true, length: 36 },
+        familyId: { type: String, length: 36 },
+        userId: { type: String, length: 64 },
+        tokenHash: { type: String, length: 64, unique: true },
+        expiresAt: date(),
+        usedAt: date(true),
+        revokedAt: date(true),
+        createdAt: date(),
+        lastUsedAt: date(),
+        deviceId: { type: String, length: 191, nullable: true },
+        deviceName: { type: String, length: 191, nullable: true },
+        ip: { type: String, length: 64, nullable: true },
+        userAgent: { type: String, length: 512, nullable: true },
+      },
+      indices: [
+        { name: 'IDX_auth_core_sessions_user', columns: ['userId', 'familyId'] },
+        { name: 'IDX_auth_core_sessions_family', columns: ['familyId'] },
+      ],
+    }),
+    new EntitySchema<LoginEventRowShape>({
+      name: ENTITY.loginEvent,
+      tableName: 'auth_core_login_events',
+      columns: {
+        id: { type: Number, primary: true, generated: 'increment' },
+        userId: { type: String, length: 64, nullable: true },
+        email: { type: String, length: 320 },
+        method: { type: String, length: 16 },
+        success: { type: Boolean },
+        at: date(),
+        ip: { type: String, length: 64, nullable: true },
+        userAgent: { type: String, length: 512, nullable: true },
+        deviceId: { type: String, length: 191, nullable: true },
+      },
+      indices: [{ name: 'IDX_auth_core_login_events_user', columns: ['userId', 'at'] }],
+    }),
+    new EntitySchema<LegalDocumentRowShape>({
+      name: ENTITY.legalDocument,
+      tableName: 'auth_core_legal_documents',
+      columns: {
+        type: { type: String, primary: true, length: 32 },
+        language: { type: String, primary: true, length: 10 },
+        version: { type: Number, primary: true },
+        title: { type: String, length: 200 },
+        sections: { type: 'text' },
+        effectiveDate: { type: String, length: 10 },
+        isPublished: { type: Boolean, default: false },
+      },
+    }),
+    new EntitySchema<LegalConsentRowShape>({
+      name: ENTITY.legalConsent,
+      tableName: 'auth_core_legal_consents',
+      columns: {
+        id: { type: Number, primary: true, generated: 'increment' },
+        userId: { type: String, length: 64 },
+        type: { type: String, length: 32 },
+        version: { type: Number },
+        acceptedAt: date(),
+        ip: { type: String, length: 64, nullable: true },
+        userAgent: { type: String, length: 512, nullable: true },
+      },
+      indices: [{ name: 'IDX_auth_core_consents_user', columns: ['userId', 'type'] }],
+    }),
+    new EntitySchema<SocialTokenRowShape>({
+      name: ENTITY.socialToken,
+      tableName: 'auth_core_social_tokens',
+      columns: {
+        userId: { type: String, primary: true, length: 64 },
+        provider: { type: String, primary: true, length: 16 },
+        value: { type: 'text' },
+      },
+    }),
+  ];
+}
+
+/** Для sql.js/SQLite і швидкого старту; на Postgres беріть `createAuthCoreEntities({ dateType: 'timestamptz' })`. */
+export const authCoreEntities = createAuthCoreEntities();

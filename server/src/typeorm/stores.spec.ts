@@ -3,7 +3,7 @@ import { DataSource } from 'typeorm';
 import { OneTimeTokenService } from '../tokens/one-time-token.service';
 import { SessionService } from '../sessions/session.service';
 import { LegalService } from '../legal/legal.service';
-import { authCoreEntities, LegalDocumentRow } from './entities';
+import { authCoreEntities, ENTITY } from './entities';
 import {
   TypeOrmLegalStore,
   TypeOrmLoginAuditStore,
@@ -109,7 +109,7 @@ describe('TypeORM stores (sql.js)', () => {
       effectiveDate: '2026-01-01',
       isPublished,
     });
-    await ds.getRepository(LegalDocumentRow).insert([doc(1), doc(2), doc(3, false)]);
+    await ds.getRepository(ENTITY.legalDocument).insert([doc(1), doc(2), doc(3, false)]);
 
     const store = new TypeOrmLegalStore(ds);
     const svc = new LegalService(store, { requiredTypes: ['terms'] });

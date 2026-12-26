@@ -59,9 +59,9 @@ Flutter-адаптер `auth_kit_dio` мапить `reason` на `AuthErrorCode`
 
 | Метод | Шлях | Опис |
 |---|---|---|
-| POST | `/auth/register` | `{ email, password, locale?, acceptedVersions? }`, шле код або лінк |
+| POST | `/auth/register` | `{ email, password, locale?, acceptedVersions }`: `acceptedVersions` обов'язковий, якщо підключено legal (інакше `terms_not_accepted`); шле код або лінк. Відповідь 204 |
 | POST | `/auth/login` | `{ email, password }` → сесія |
-| POST | `/auth/google`, `/auth/apple` | `{ idToken }` (Apple ще `givenName`, `familyName`) → сесія |
+| POST | `/auth/google`, `/auth/apple` | `{ idToken, nonce?, acceptedVersions?, authorizationCode? }` → сесія. Apple: `nonce` обов'язковий (сире значення, у токені SHA-256), `authorizationCode` потрібен для відкликання при видаленні |
 | POST | `/auth/change-password` | `{ current, next }`, скидає інші сесії |
 | POST | `/auth/logout-all` | скидає всі сесії |
 | POST | `/auth/refresh` | `{ refreshToken }` → нова пара; повторне використання старого токена скасовує пристрій |
@@ -71,11 +71,11 @@ Flutter-адаптер `auth_kit_dio` мапить `reason` на `AuthErrorCode`
 | POST | `/me/sessions/revoke-others` | вихід з усіх, крім поточного |
 | GET | `/me/logins` | останні входи (успішні й невдалі) |
 | PATCH | `/me` | `{ locale? }` |
-| POST | `/me/email` | `{ email, password? }`, код/лінк іде на нову адресу |
+| POST | `/me/email` | `{ email, password?, social? }` (підтвердження особи як у видаленні), код/лінк іде на нову адресу |
 | POST | `/me/email/confirm` | `{ email, code }` або `{ email, token }` |
 | GET | `/me` | `{ id, email, emailVerified, locale, hasPassword }` |
 | GET | `/me/export` | усі дані користувача (GDPR) |
-| DELETE | `/me` | `{ password? }`, пароль обов'язковий, якщо `hasPassword` |
+| DELETE | `/me` | `{ password? , social?: { provider, idToken, nonce? } }`: пароль, якщо `hasPassword`, інакше свіжий id-токен свого провайдера |
 
 ### `AuthError.reason` → HTTP
 
@@ -90,6 +90,8 @@ Flutter-адаптер `auth_kit_dio` мапить `reason` на `AuthErrorCode`
 | `social_unavailable` | 501 |
 | `email_unchanged` | 400 |
 | `unsupported_locale` | 400 |
+| `password_too_long`, `password_breached`, `terms_not_accepted` | 400 |
+| `reauth_required` | 401 |
 | `not_found` | 404 |
 
 `SessionError.reason`: усе → 401. `reuse_detected` варто логувати як подію безпеки,

@@ -22,6 +22,10 @@ NestJS-блоки для auth і legal, які не залежать від ORM.
 | `auth-core/typeorm` | Готові стори й `EntitySchema` (токени, throttle, сесії, журнал входів, legal + журнал згод), таблиці `auth_core_*` |
 | `auth-core/hashers` | `BcryptHasher` (bcrypt або bcryptjs), `Argon2Hasher`, `LegacyAwareHasher` для переходу між алгоритмами |
 | `auth-core/social` | `GoogleVerifier`, `AppleVerifier` (jose, перевірка підпису, issuer, audience, exp) |
+| `auth-core/http` | Готові контролери `/auth/*`, `/me/*`, `/legal/*` за контрактом, `JwtSessionIssuer` (access JWT із `sid` + refresh з ротацією), `AccessTokenGuard`, `AuthExceptionFilter` (лише `{ reason }`, 500 без деталей), rate limit за IP, валідація з лімітами довжин |
+| `auth-core/mail` | Листи 5 мовами (en/uk/pl/de/cs) з екрануванням і перевіркою схеми посилання, `TemplatedMailPort`, `ResendTransport`, `NodemailerTransport`, захист від header injection |
+| `auth-core/testing` | In-memory порти для тестів проєктів |
+| Безпека `AuthService` | Згода на документи при реєстрації й створенні соціального акаунта; пароль: мін. довжина, межа 72 байти (bcrypt), не дорівнює email, перевірка на витік (`HibpBreachChecker`); nonce для Google/Apple; відкликання токена Apple при видаленні; повторна автентифікація для акаунтів без пароля; cooldown у сховищі; відповіді без розкриття існування email; події без секретів |
 | `AuthCoreModule` | `forRoot` / `forRootAsync`: збирає обидва сервіси над сторами проєкту |
 
 ## Встановлення
@@ -29,7 +33,7 @@ NestJS-блоки для auth і legal, які не залежать від ORM.
 Репо приватне, пакет ставиться з git за тегом:
 
 ```json
-"auth-core": "github:nestkit-studio/auth-core#v0.4.0"
+"auth-core": "github:nestkit-studio/auth-core#v0.5.0"
 ```
 
 `prepare` збирає `dist` під час встановлення. У Docker і CI потрібен доступ
@@ -76,3 +80,29 @@ pnpm build
 
 План, контракт і порядок підключення проєктів: `docs/PLAN.md`,
 `docs/CONTRACT.md`.
+
+## Безпека: що вмикається і де
+
+| Загроза | Захист | Де |
+|---|---|---|
+| Перебір пароля | lockout за email + rate limit за IP | `AuthService`, `RateLimitGuard` |
+| Перебір email | однакові відповіді й час, фонова відправка | `forgotPassword`, `resendVerification`, `login`; `hideRegisteredEmails` для реєстрації |
+| Викрадений refresh-токен | ротація, при повторі скасовується вся «родина» | `SessionService` |
+| Вкрадений access-токен після виходу | `checkSessionOnVerify: true` | `JwtSessionIssuer` |
+| Повтор перехопленого id-токена | nonce (Apple обов'язковий) | `AppleVerifier` |
+| Захоплення акаунта через соціальний вхід | об'єднання лише за підтвердженою поштою, пароль нападника знімається | `socialLogin` |
+| Захоплення сесією | пароль або свіжий id-токен для зміни email і видалення | `ReauthProof` |
+| Слабкі й витоківі паролі | політика + HIBP за k-anonymity | `assertPassword` |
+| Витік бази | HMAC-хеші кодів і токенів, шифрування токенів Apple (AES-GCM) | `OneTimeTokenService`, `EncryptingSocialTokenStore` |
+| Header/HTML injection у листах | перевірка CR/LF, екранування, лише http(s) | `auth-core/mail` |
+| Витік деталей помилок | 500 без тексту | `AuthExceptionFilter` |
+
+Налаштовує проєкт (пакет цього не робить сам): HTTPS і HSTS, `trust proxy` за балансувальником,
+CORS, секрети (`JWT secret` ≥ 32 байти, pepper для токенів), спільне сховище для rate limit на
+кількох інстансах, моніторинг подій `AuthEventSink`.
+
+## Міграції
+
+`migrations/postgres.sql` створено зі схем (`createAuthCoreEntities({ dateType: 'timestamptz' })`).
+Додайте ті самі таблиці у свій інструмент міграцій. Тести на справжньому Postgres:
+`AUTH_CORE_PG_URL=postgres://... pnpm test stores.pg`.
