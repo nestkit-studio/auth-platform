@@ -5,3 +5,5 @@ export * from './ports/mail-port';
 export * from './ports/token-store';
 export * from './tokens/one-time-token.service';
 export * from './auth-core.module';
+export * from './auth/auth.service';
+export * from './ports/auth-ports';

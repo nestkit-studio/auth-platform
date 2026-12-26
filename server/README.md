@@ -14,7 +14,8 @@ NestJS-блоки для auth і legal, які не залежать від ORM.
 | `LegalService` | Список опублікованих документів, читання з fallback `en`, статус «що прийняти знову», прийняття з перевіркою актуальної версії |
 | `OneTimeTokenService` | Одноразові коди (режим «код») і токени (режим «лінк»): HMAC-хеш із pepper, TTL, ліміт спроб, видалення після перевірки |
 | DTO | `ForgotPasswordDto`, `VerifyResetCodeDto`, `ResetPasswordDto`, `VerifyEmailDto` (код або токен), `ResendVerificationDto`, `AcceptTermsDto` |
-| Порти | `LegalStore`, `TokenStore`, `MailPort` |
+| Порти | `LegalStore`, `TokenStore`, `MailPort`, `UserStore`, `PasswordHasher`, `SessionIssuer`, `SocialVerifier`, `LoginThrottleStore`, `UserDataExporter`, `AccountDeletionHook` |
+| `AuthService` | Реєстрація, вхід з lockout, верифікація (код/лінк), скидання й зміна пароля, Google/Apple з безпечним об'єднанням акаунтів, профіль, експорт даних, видалення акаунта |
 | `AuthCoreModule` | `forRoot` / `forRootAsync`: збирає обидва сервіси над сторами проєкту |
 
 ## Встановлення
@@ -22,7 +23,7 @@ NestJS-блоки для auth і legal, які не залежать від ORM.
 Репо приватне, пакет ставиться з git за тегом:
 
 ```json
-"auth-core": "github:nestkit-studio/auth-core#v0.2.0"
+"auth-core": "github:nestkit-studio/auth-core#v0.3.0"
 ```
 
 `prepare` збирає `dist` під час встановлення. У Docker і CI потрібен доступ

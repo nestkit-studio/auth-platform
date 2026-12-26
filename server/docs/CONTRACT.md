@@ -48,6 +48,45 @@ OpenAPI. Розбіжності між проєктами, які ще треб�
 `OneTimeTokenError.reason`: `invalid` → 400, `expired` → 410,
 `too_many_attempts` → 429.
 
+## Акаунт
+
+| Метод | Шлях | Опис |
+|---|---|---|
+| POST | `/auth/register` | `{ email, password, locale?, acceptedVersions? }`, шле код або лінк |
+| POST | `/auth/login` | `{ email, password }` → сесія |
+| POST | `/auth/google`, `/auth/apple` | `{ idToken }` (Apple ще `givenName`, `familyName`) → сесія |
+| POST | `/auth/change-password` | `{ current, next }`, скидає інші сесії |
+| POST | `/auth/logout-all` | скидає всі сесії |
+| GET | `/me` | `{ id, email, emailVerified, locale, hasPassword }` |
+| GET | `/me/export` | усі дані користувача (GDPR) |
+| DELETE | `/me` | `{ password? }`, пароль обов'язковий, якщо `hasPassword` |
+
+### `AuthError.reason` → HTTP
+
+| reason | HTTP |
+|---|---|
+| `email_taken` | 409 |
+| `invalid_credentials`, `wrong_password` | 401 |
+| `email_not_verified` | 403 |
+| `account_locked`, `too_many_attempts`, `resend_too_soon` | 429 |
+| `weak_password`, `invalid_code`, `social_email_unverified` | 400 |
+| `expired_code` | 410 |
+| `social_unavailable` | 501 |
+| `not_found` | 404 |
+
+### Безпека, закладена в `AuthService`
+
+- Однакова відповідь для невідомого email у `forgot-password`, `login`, верифікації.
+- Lockout за email після N невдач; успішний вхід і скидання пароля обнуляють лічильник.
+- Скидання пароля і зміна пароля скидають усі сесії.
+- Об'єднання з Google/Apple лише за підтвердженою провайдером поштою. Якщо в
+  акаунта пошта була непідтверджена, пароль знімається (захист від захоплення
+  акаунта попередньою реєстрацією на чужу пошту).
+- Видалення акаунта з паролем вимагає пароль. Для соціального акаунта
+  повторну автентифікацію (свіжий id-токен) має зробити адаптер проєкту.
+- Cooldown на повторну відправку тримається в пам'яті процесу: для кількох
+  інстансів додати `@nestjs/throttler` на ендпоінти.
+
 ## Розбіжності між проєктами (станом на 2026-12-26)
 
 | | проєкт A | проєкт B | проєкт C |
