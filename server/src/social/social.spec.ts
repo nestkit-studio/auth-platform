@@ -50,7 +50,7 @@ describe('social verifiers', () => {
 
   it('apple: email_verified arrives as the string "true"', async () => {
     const { keys, sign } = await setup();
-    const v = new AppleVerifier({ audiences: ['ua.pp.app'], keys });
+    const v = new AppleVerifier({ audiences: ['ua.pp.app'], keys, requireNonce: false });
     const ok = await sign({ email: 'x@privaterelay.appleid.com', email_verified: 'true' }, 'https://appleid.apple.com', 'ua.pp.app');
     expect((await v.verify(ok)).emailVerified).toBe(true);
     const no = await sign({ email: 'x@b.c', email_verified: 'false' }, 'https://appleid.apple.com', 'ua.pp.app');
