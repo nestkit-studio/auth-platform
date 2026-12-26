@@ -24,6 +24,7 @@ NestJS-блоки для auth і legal, які не залежать від ORM.
 | `auth-core/typeorm` | Готові стори й `EntitySchema` (токени, throttle, сесії, журнал входів, legal + журнал згод), таблиці `auth_core_*` |
 | `auth-core/hashers` | `BcryptHasher` (bcrypt або bcryptjs), `Argon2Hasher`, `LegacyAwareHasher` для переходу між алгоритмами |
 | `auth-core/social` | `GoogleVerifier`, `AppleVerifier` (jose, перевірка підпису, issuer, audience, exp) |
+| Видалення й експорт | Пільговий період з відновленням входом і `purgeDueDeletions`; експорт даних JSON (профіль, провайдери, згоди, входи, дані проєкту) |
 | `auth-core/http` | Готові контролери `/auth/*`, `/me/*`, `/legal/*` за контрактом, `JwtSessionIssuer` (access JWT із `sid` + refresh з ротацією), `AccessTokenGuard`, `AuthExceptionFilter` (лише `{ reason }`, 500 без деталей), rate limit за IP, валідація з лімітами довжин |
 | `auth-core/mail` | Листи 5 мовами (en/uk/pl/de/cs) з екрануванням і перевіркою схеми посилання, `TemplatedMailPort`, `ResendTransport`, `NodemailerTransport`, захист від header injection |
 | `auth-core/testing` | In-memory порти для тестів проєктів |
@@ -35,7 +36,7 @@ NestJS-блоки для auth і legal, які не залежать від ORM.
 Репо приватне, пакет ставиться з git за тегом:
 
 ```json
-"auth-core": "github:nestkit-studio/auth-core#v0.5.1"
+"auth-core": "github:nestkit-studio/auth-core#v0.6.0"
 ```
 
 `prepare` збирає `dist` під час встановлення. У Docker і CI потрібен доступ
@@ -108,6 +109,18 @@ CORS, секрети (`JWT secret` ≥ 32 байти, pepper для токені
 `migrations/postgres.sql` створено зі схем (`createAuthCoreEntities({ dateType: 'timestamptz' })`).
 Додайте ті самі таблиці у свій інструмент міграцій. Тести на справжньому Postgres:
 `AUTH_CORE_PG_URL=postgres://... pnpm test stores.pg`.
+
+## Пільгове видалення: що налаштувати
+
+```ts
+new AuthService(deps, { verification: 'code', deletionGraceMs: 30 * 24 * 60 * 60_000 });
+
+// раз на годину, наприклад через @nestjs/schedule:
+@Cron(CronExpression.EVERY_HOUR)
+purge() { return this.auth.purgeDueDeletions(); }
+```
+
+Реалізуйте в `UserStore` `scheduleDeletion`, `cancelDeletion`, `findDueForDeletion` (індекс за `deletionDueAt`).
 
 ## Перевірка контракту клієнтами
 

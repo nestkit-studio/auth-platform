@@ -120,5 +120,10 @@ describe('TypeORM stores (sql.js)', () => {
     await svc.accept('u1', { terms: 2 }, { ip: '1.1.1.1' });
     expect((await svc.getStatus('u1')).needsReaccept).toBe(false);
     expect(await store.getAcceptedVersions('u1')).toEqual({ terms: 2 });
+    const history = await store.listConsents('u1');
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ type: 'terms', version: 2, ip: '1.1.1.1' });
+    expect(history[0].acceptedAt).toBeInstanceOf(Date);
+    expect(await store.listConsents('nobody')).toEqual([]);
   });
 });

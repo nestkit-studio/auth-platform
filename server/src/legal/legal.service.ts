@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { AcceptanceMeta, LegalDocumentRecord, LegalStore } from '../ports/legal-store';
+import { AcceptanceMeta, ConsentRecord, LegalDocumentRecord, LegalStore } from '../ports/legal-store';
 
 export interface LegalServiceOptions {
   /** Типи, які користувач зобов'язаний прийняти, наприклад ['terms', 'privacy']. */
@@ -47,6 +47,11 @@ export class LegalService {
       (language === this.fallback ? null : await this.store.findLatestPublished(type, this.fallback));
     if (!doc) throw new NotFoundException(`Legal document "${type}" not found`);
     return doc;
+  }
+
+  /** Історія згод для експорту даних. Порожньо, якщо сторі її не веде. */
+  async consentHistory(userId: string): Promise<ConsentRecord[]> {
+    return (await this.store.listConsents?.(userId)) ?? [];
   }
 
   async getStatus(userId: string): Promise<LegalStatus> {

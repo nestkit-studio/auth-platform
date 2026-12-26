@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { Controller, Get, INestApplication, Module } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, INestApplication, Module, Post } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AuthService } from '../auth/auth.service';
 import { AuthHttpModule } from '../http/auth-http.module';
@@ -28,9 +28,11 @@ export interface ContractServer {
  * Додає `GET /__test/mail`, якого в бібліотеці немає: так тест дістає код з листа.
  * НЕ для продакшену: хешер і сховища нічого не захищають.
  */
-export async function startContractServer(port = 0, opts: { accessTtlSeconds?: number } = {}): Promise<ContractServer> {
+export async function startContractServer(port = 0, opts: { accessTtlSeconds?: number; deletionGraceMs?: number } = {}): Promise<ContractServer> {
   const mail = new MemoryMail();
+  let clockOffsetMs = 0;
   const accepted: Record<string, Record<string, number>> = {};
+  const consentLog: { userId: string; type: string; version: number; acceptedAt: Date; ip: string | null; userAgent: string | null }[] = [];
   const doc = (version: number) => ({
     type: 'terms',
     language: 'en',
@@ -45,7 +47,13 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
       listPublished: async () => [doc(1)],
       findLatestPublished: async (t, l) => (t === 'terms' && l === 'en' ? doc(1) : null),
       getAcceptedVersions: async (u) => accepted[u] ?? {},
-      saveAcceptance: async (u, v) => void (accepted[u] = { ...accepted[u], ...v }),
+      saveAcceptance: async (u, v, meta) => {
+        accepted[u] = { ...accepted[u], ...v };
+        for (const [type, version] of Object.entries(v)) {
+          consentLog.push({ userId: u, type, version, acceptedAt: new Date(), ip: meta.ip ?? null, userAgent: meta.userAgent ?? null });
+        }
+      },
+      listConsents: async (u) => consentLog.filter((c) => c.userId === u),
     },
     { requiredTypes: ['terms'] },
   );
@@ -66,7 +74,13 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
       audit: new MemoryAuditStore(),
       tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'contract-pepper' }),
     },
-    { verification: 'code', supportedLocales: ['en', 'uk'], resendCooldownMs: 0 },
+    {
+      verification: 'code',
+      supportedLocales: ['en', 'uk'],
+      resendCooldownMs: 0,
+      deletionGraceMs: opts.deletionGraceMs ?? 0,
+      now: () => new Date(Date.now() + clockOffsetMs),
+    },
   );
 
   @Controller('__test')
@@ -74,6 +88,19 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
     @Get('mail')
     mails() {
       return mail.sent;
+    }
+
+    /** Перемотує годинник сервісу вперед: для сценаріїв із пільговим періодом. */
+    @Post('advance')
+    @HttpCode(204)
+    advance(@Body() b: { ms: number }) {
+      clockOffsetMs += Number(b.ms) || 0;
+    }
+
+    @Post('purge')
+    @HttpCode(200)
+    purge() {
+      return auth.purgeDueDeletions();
     }
   }
 
@@ -96,7 +123,7 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
 }
 
 if (require.main === module) {
-  startContractServer(Number(process.env.PORT ?? 4010), { accessTtlSeconds: Number(process.env.ACCESS_TTL ?? 900) }).then((s) => {
+  startContractServer(Number(process.env.PORT ?? 4010), { accessTtlSeconds: Number(process.env.ACCESS_TTL ?? 900), deletionGraceMs: Number(process.env.DELETION_GRACE_MS ?? 0) }).then((s) => {
     console.log(`contract server on ${s.url}`);
   });
 }

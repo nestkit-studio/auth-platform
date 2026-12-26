@@ -2,16 +2,16 @@ import { MailMessage } from '../ports/mail-port';
 import { NodemailerTransport, OutgoingMail, ResendTransport, TemplatedMailPort } from './adapters';
 import { MAIL_LOCALES, renderAuthMail } from './templates';
 
-const templates = ['verify-email', 'reset-password', 'confirm-new-email', 'email-changed', 'new-device', 'account-exists'] as const;
+const templates = ['verify-email', 'reset-password', 'confirm-new-email', 'email-changed', 'new-device', 'account-exists', 'deletion-scheduled', 'deletion-cancelled'] as const;
 
 describe('mail templates', () => {
   it('every template renders in every locale with a subject and a body', () => {
     for (const locale of MAIL_LOCALES) {
       for (const t of templates) {
-        const r = renderAuthMail(t, locale, { code: '123456', newEmail: 'n@x.com', device: 'Pixel', ip: '1.2.3.4', at: '2026-01-01' });
+        const r = renderAuthMail(t, locale, { code: '123456', newEmail: 'n@x.com', device: 'Pixel', ip: '1.2.3.4', at: '2026-01-01', deleteOn: '2026-02-01T00:00:00.000Z' });
         expect(r.subject.length).toBeGreaterThan(3);
         expect(r.text.length).toBeGreaterThan(10);
-        expect(r.text).not.toMatch(/\{(newEmail|device|ip|at)\}/);
+        expect(r.text).not.toMatch(/\{(newEmail|device|ip|at|deleteOn)\}/);
       }
     }
   });

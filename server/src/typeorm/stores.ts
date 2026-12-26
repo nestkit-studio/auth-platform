@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, IsNull, MoreThan } from 'typeorm';
-import { AcceptanceMeta, LegalDocumentRecord, LegalStore } from '../ports/legal-store';
+import { AcceptanceMeta, ConsentRecord, LegalDocumentRecord, LegalStore } from '../ports/legal-store';
 import { LockState, LoginThrottleStore, SocialProvider, SocialTokenStore } from '../ports/auth-ports';
 import { LoginAuditStore, LoginEvent } from '../ports/login-audit-store';
 import { SessionRecord, SessionStore } from '../ports/session-store';
@@ -181,6 +181,13 @@ export class TypeOrmLegalStore implements LegalStore {
     const out: Record<string, number> = {};
     for (const r of rows) out[r.type] = Math.max(out[r.type] ?? 0, r.version);
     return out;
+  }
+
+  async listConsents(userId: string): Promise<ConsentRecord[]> {
+    const rows = await this.ds
+      .getRepository<LegalConsentRowShape>(LegalConsentRow)
+      .find({ where: { userId }, order: { acceptedAt: 'ASC' } });
+    return rows.map(({ type, version, acceptedAt, ip, userAgent }) => ({ type, version, acceptedAt, ip, userAgent }));
   }
 
   async saveAcceptance(

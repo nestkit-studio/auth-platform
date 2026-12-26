@@ -36,6 +36,7 @@ export class MemoryUserStore implements UserStore {
       passwordHash: d.passwordHash,
       emailVerifiedAt: d.emailVerified ? new Date() : null,
       locale: d.locale,
+      deletionDueAt: null,
     };
     this.users.set(u.id, u);
     return u;
@@ -58,8 +59,24 @@ export class MemoryUserStore implements UserStore {
   async linkIdentity(id: string, p: SocialProvider, pid: string) {
     this.identities.set(`${p}:${pid}`, id);
   }
+  async scheduleDeletion(id: string, dueAt: Date) {
+    const u = this.users.get(id)!;
+    u.deletionDueAt ??= dueAt;
+  }
+  async cancelDeletion(id: string) {
+    this.users.get(id)!.deletionDueAt = null;
+  }
+  async findDueForDeletion(now: Date, limit: number) {
+    return [...this.users.values()].filter((u) => u.deletionDueAt && u.deletionDueAt <= now).slice(0, limit);
+  }
+  async listIdentities(id: string) {
+    return [...this.identities.entries()]
+      .filter(([, uid]) => uid === id)
+      .map(([k]) => ({ provider: k.split(':')[0] as SocialProvider }));
+  }
   async delete(id: string) {
     this.users.delete(id);
+    for (const [k, uid] of this.identities) if (uid === id) this.identities.delete(k);
   }
 }
 

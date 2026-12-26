@@ -209,17 +209,21 @@ export class MeController {
     return this.auth.updateProfile(a.userId, { locale: b.locale });
   }
 
+  /** `{ scheduledFor }`: дата остаточного видалення або null, якщо стерто одразу. */
   @Delete()
   @RateLimit('sensitive')
-  @HttpCode(204)
-  async remove(@CurrentAuth() a: AccessClaims, @Body() b: ReauthBody): Promise<void> {
-    await this.auth.deleteAccount(a.userId, proofOf(b));
+  @HttpCode(200)
+  async remove(@CurrentAuth() a: AccessClaims, @Body() b: ReauthBody) {
+    const r = await this.auth.deleteAccount(a.userId, proofOf(b));
+    return { scheduledFor: r.scheduledFor?.toISOString() ?? null };
   }
 
-  @Get('export')
+  /** Тіло (пароль чи id-токен) потрібне лише з `requireReauthForExport`, тож це POST, а не GET. */
+  @Post('export')
   @RateLimit('sensitive')
-  exportData(@CurrentAuth() a: AccessClaims) {
-    return this.auth.exportData(a.userId);
+  @HttpCode(200)
+  exportData(@CurrentAuth() a: AccessClaims, @Body() b: ReauthBody) {
+    return this.auth.exportData(a.userId, proofOf(b));
   }
 
   @Get('sessions')

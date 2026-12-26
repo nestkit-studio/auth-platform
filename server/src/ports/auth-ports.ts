@@ -7,6 +7,8 @@ export interface AuthUser {
   passwordHash: string | null;
   emailVerifiedAt: Date | null;
   locale: string;
+  /** Коли акаунт буде стерто, якщо його не відновити входом. null: видалення не заплановане. */
+  deletionDueAt: Date | null;
 }
 
 export interface CreateUserData {
@@ -30,6 +32,14 @@ export interface UserStore {
   updateEmail(userId: string, email: string): Promise<void>;
   setPasswordHash(userId: string, passwordHash: string | null): Promise<void>;
   linkIdentity(userId: string, provider: SocialProvider, providerUserId: string): Promise<void>;
+  /** Планує остаточне стирання на `dueAt`. Повторний виклик не змінює вже призначену дату. */
+  scheduleDeletion(userId: string, dueAt: Date): Promise<void>;
+  /** Скасовує заплановане видалення (користувач увійшов до строку). */
+  cancelDeletion(userId: string): Promise<void>;
+  /** Користувачі, чий строк минув: їх стирає `purgeDueDeletions`. */
+  findDueForDeletion(now: Date, limit: number): Promise<AuthUser[]>;
+  /** Прив'язані Google/Apple для експорту даних. Необов'язково. */
+  listIdentities?(userId: string): Promise<{ provider: SocialProvider; linkedAt?: Date }[]>;
   /** М'яке чи жорстке видалення вирішує проєкт; пов'язані дані чистить `AccountDeletionHook`. */
   delete(userId: string): Promise<void>;
 }
@@ -43,6 +53,8 @@ export interface PasswordHasher {
 export interface AuthSession {
   accessToken: string;
   refreshToken?: string;
+  /** Вхід під час пільгового періоду скасував заплановане видалення акаунта. */
+  deletionCancelled?: boolean;
 }
 
 /** Видача JWT/сесій: у кожного проєкту своя схема. */
@@ -101,6 +113,8 @@ export type AuthEventType =
   | 'email_changed'
   | 'social_linked'
   | 'social_account_created'
+  | 'account_deletion_scheduled'
+  | 'account_deletion_cancelled'
   | 'account_deleted'
   | 'apple_exchange_failed'
   | 'apple_revoke_failed';

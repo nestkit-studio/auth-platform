@@ -74,8 +74,15 @@ Flutter-адаптер `auth_kit_dio` мапить `reason` на `AuthErrorCode`
 | POST | `/me/email` | `{ email, password?, social? }` (підтвердження особи як у видаленні), код/лінк іде на нову адресу |
 | POST | `/me/email/confirm` | `{ email, code }` або `{ email, token }` |
 | GET | `/me` | `{ id, email, emailVerified, locale, hasPassword }` |
-| GET | `/me/export` | усі дані користувача (GDPR) |
-| DELETE | `/me` | `{ password? , social?: { provider, idToken, nonce? } }`: пароль, якщо `hasPassword`, інакше свіжий id-токен свого провайдера |
+| POST | `/me/export` | `{ password?, social? }` → JSON формату `auth-core.export/1`: `user`, `identities`, `consents`, `loginHistory`, `data` (дані проєкту); без хешів і токенів. Тіло потрібне лише з `requireReauthForExport` |
+| DELETE | `/me` | `{ password? , social?: { provider, idToken, nonce? } }`: пароль, якщо `hasPassword`, інакше свіжий id-токен свого провайдера. Відповідь `200 { scheduledFor }`: дата остаточного стирання (пільговий період) або `null`, якщо стерто одразу. Усі сесії скасовуються |
+
+### Видалення з пільговим періодом
+
+З `deletionGraceMs > 0` `DELETE /me` лише планує стирання: сесії скасовуються, на пошту йде лист з датою.
+`POST /auth/login` (або соціальний вхід) до цієї дати скасовує видалення, у відповіді `deletionCancelled: true`
+і лист «видалення скасовано». Після дати вхід неможливий (як для неіснуючого акаунта), а остаточне
+стирання робить `AuthService.purgeDueDeletions()`, який проєкт запускає за розкладом.
 
 ### `AuthError.reason` → HTTP
 

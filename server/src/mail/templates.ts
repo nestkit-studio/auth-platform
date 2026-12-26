@@ -10,6 +10,8 @@ interface Strings {
   changed: { subject: string; body: string };
   device: { subject: string; body: string };
   exists: { subject: string; body: string };
+  scheduled: { subject: string; body: string };
+  cancelled: { subject: string; body: string };
   ignore: string;
 }
 
@@ -21,6 +23,8 @@ const S: Record<MailLocale, Strings> = {
     changed: { subject: 'Your email was changed', body: 'The email of your account was changed to {newEmail}. If this was not you, contact support right away.' },
     device: { subject: 'New sign-in to your account', body: 'A new device signed in: {device}. {ip}{at}If this was not you, change your password.' },
     exists: { subject: 'You already have an account', body: 'Someone tried to register with this email, but an account already exists. If it was you, sign in or reset your password.' },
+    scheduled: { subject: 'Your account will be deleted', body: 'Your account is scheduled for deletion on {deleteOn}. Sign in before then to cancel it. After that date your data cannot be restored.' },
+    cancelled: { subject: 'Deletion cancelled', body: 'You signed in, so the deletion of your account was cancelled. If this was not you, change your password now.' },
     ignore: 'If you did not request this, ignore this email.',
   },
   uk: {
@@ -30,6 +34,8 @@ const S: Record<MailLocale, Strings> = {
     changed: { subject: 'Вашу пошту змінено', body: 'Пошту вашого акаунта змінено на {newEmail}. Якщо це були не ви, негайно напишіть у підтримку.' },
     device: { subject: 'Новий вхід в акаунт', body: 'Увійшов новий пристрій: {device}. {ip}{at}Якщо це були не ви, змініть пароль.' },
     exists: { subject: 'Акаунт уже існує', body: 'Хтось спробував зареєструватися з цією поштою, але акаунт уже є. Якщо це були ви, увійдіть або скиньте пароль.' },
+    scheduled: { subject: 'Ваш акаунт буде видалено', body: 'Акаунт заплановано до видалення {deleteOn}. Увійдіть до цієї дати, щоб скасувати видалення. Після неї дані відновити неможливо.' },
+    cancelled: { subject: 'Видалення скасовано', body: 'Ви увійшли, тож видалення акаунта скасовано. Якщо це були не ви, негайно змініть пароль.' },
     ignore: 'Якщо ви цього не робили, проігноруйте лист.',
   },
   pl: {
@@ -39,6 +45,8 @@ const S: Record<MailLocale, Strings> = {
     changed: { subject: 'Twój adres e-mail został zmieniony', body: 'Adres e-mail konta zmieniono na {newEmail}. Jeśli to nie ty, natychmiast skontaktuj się z pomocą.' },
     device: { subject: 'Nowe logowanie na twoje konto', body: 'Zalogowało się nowe urządzenie: {device}. {ip}{at}Jeśli to nie ty, zmień hasło.' },
     exists: { subject: 'Masz już konto', body: 'Ktoś próbował zarejestrować się na ten adres, ale konto już istnieje. Jeśli to ty, zaloguj się lub zresetuj hasło.' },
+    scheduled: { subject: 'Twoje konto zostanie usunięte', body: 'Konto zaplanowano do usunięcia {deleteOn}. Zaloguj się przed tą datą, aby anulować usunięcie. Później danych nie da się przywrócić.' },
+    cancelled: { subject: 'Usunięcie anulowane', body: 'Zalogowano się, więc usunięcie konta zostało anulowane. Jeśli to nie ty, natychmiast zmień hasło.' },
     ignore: 'Jeśli to nie ty, zignoruj tę wiadomość.',
   },
   de: {
@@ -48,6 +56,8 @@ const S: Record<MailLocale, Strings> = {
     changed: { subject: 'Deine E-Mail-Adresse wurde geändert', body: 'Die E-Mail-Adresse deines Kontos wurde auf {newEmail} geändert. Wenn du das nicht warst, wende dich sofort an den Support.' },
     device: { subject: 'Neue Anmeldung bei deinem Konto', body: 'Ein neues Gerät hat sich angemeldet: {device}. {ip}{at}Wenn du das nicht warst, ändere dein Passwort.' },
     exists: { subject: 'Du hast bereits ein Konto', body: 'Jemand hat versucht, sich mit dieser Adresse zu registrieren, aber es gibt bereits ein Konto. Wenn du das warst, melde dich an oder setze dein Passwort zurück.' },
+    scheduled: { subject: 'Dein Konto wird gelöscht', body: 'Dein Konto ist zur Löschung am {deleteOn} vorgemerkt. Melde dich vorher an, um die Löschung abzubrechen. Danach können die Daten nicht wiederhergestellt werden.' },
+    cancelled: { subject: 'Löschung abgebrochen', body: 'Du hast dich angemeldet, daher wurde die Löschung deines Kontos abgebrochen. Wenn du das nicht warst, ändere sofort dein Passwort.' },
     ignore: 'Wenn du das nicht angefordert hast, ignoriere diese E-Mail.',
   },
   cs: {
@@ -57,6 +67,8 @@ const S: Record<MailLocale, Strings> = {
     changed: { subject: 'Váš e-mail byl změněn', body: 'E-mail vašeho účtu byl změněn na {newEmail}. Pokud jste to nebyli vy, okamžitě kontaktujte podporu.' },
     device: { subject: 'Nové přihlášení k vašemu účtu', body: 'Přihlásilo se nové zařízení: {device}. {ip}{at}Pokud jste to nebyli vy, změňte heslo.' },
     exists: { subject: 'Účet již máte', body: 'Někdo se pokusil registrovat s tímto e-mailem, ale účet už existuje. Pokud jste to byli vy, přihlaste se nebo obnovte heslo.' },
+    scheduled: { subject: 'Váš účet bude smazán', body: 'Účet je naplánován ke smazání dne {deleteOn}. Přihlaste se před tímto datem a smazání zrušíte. Poté už data nelze obnovit.' },
+    cancelled: { subject: 'Smazání zrušeno', body: 'Přihlásili jste se, takže smazání účtu bylo zrušeno. Pokud jste to nebyli vy, ihned změňte heslo.' },
     ignore: 'Pokud jste o to nežádali, e-mail ignorujte.',
   },
 };
@@ -104,7 +116,8 @@ export function renderAuthMail(template: MailTemplate, locale: string, params: M
       .replace('{newEmail}', params.newEmail ?? '')
       .replace('{device}', params.device ?? '')
       .replace('{ip}', params.ip ? `IP ${params.ip}. ` : '')
-      .replace('{at}', params.at ? `${params.at}. ` : '');
+      .replace('{at}', params.at ? `${params.at}. ` : '')
+      .replace('{deleteOn}', params.deleteOn ? params.deleteOn.slice(0, 10) : '');
 
   switch (template) {
     case 'verify-email':
@@ -127,6 +140,14 @@ export function renderAuthMail(template: MailTemplate, locale: string, params: M
     case 'account-exists':
       subject = s.exists.subject;
       lines.push(s.exists.body);
+      break;
+    case 'deletion-scheduled':
+      subject = s.scheduled.subject;
+      lines.push(fill(s.scheduled.body));
+      break;
+    case 'deletion-cancelled':
+      subject = s.cancelled.subject;
+      lines.push(s.cancelled.body);
       break;
   }
 

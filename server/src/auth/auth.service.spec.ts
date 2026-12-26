@@ -1,3 +1,4 @@
+import { MemoryUserStore as MemUsers } from '../testing/memory';
 import { AuthError, AuthService, AuthServiceOptions } from './auth.service';
 import { AuthDeps } from './auth.service';
 import {
@@ -18,54 +19,6 @@ import { AppleAuthClient, AuthEvent, SocialTokenStore } from '../ports/auth-port
 import { LoginAuditStore, LoginEvent } from '../ports/login-audit-store';
 import { TokenRecord, TokenStore } from '../ports/token-store';
 import { OneTimeTokenService } from '../tokens/one-time-token.service';
-
-class MemUsers implements UserStore {
-  users = new Map<string, AuthUser>();
-  identities = new Map<string, string>();
-  private n = 0;
-  async findByEmail(email: string) {
-    return [...this.users.values()].find((u) => u.email === email) ?? null;
-  }
-  async findById(id: string) {
-    return this.users.get(id) ?? null;
-  }
-  async findByIdentity(p: SocialProvider, id: string) {
-    const uid = this.identities.get(`${p}:${id}`);
-    return uid ? (this.users.get(uid) ?? null) : null;
-  }
-  async create(d: CreateUserData) {
-    const u: AuthUser = {
-      id: `u${++this.n}`,
-      email: d.email,
-      passwordHash: d.passwordHash,
-      emailVerifiedAt: d.emailVerified ? new Date() : null,
-      locale: d.locale,
-    };
-    this.users.set(u.id, u);
-    return u;
-  }
-  async markEmailVerified(id: string) {
-    const u = this.users.get(id)!;
-    u.emailVerifiedAt ??= new Date();
-  }
-  async setLocale(id: string, locale: string) {
-    this.users.get(id)!.locale = locale;
-  }
-  async updateEmail(id: string, email: string) {
-    const u = this.users.get(id)!;
-    u.email = email;
-    u.emailVerifiedAt ??= new Date();
-  }
-  async setPasswordHash(id: string, h: string | null) {
-    this.users.get(id)!.passwordHash = h;
-  }
-  async linkIdentity(id: string, p: SocialProvider, pid: string) {
-    this.identities.set(`${p}:${pid}`, id);
-  }
-  async delete(id: string) {
-    this.users.delete(id);
-  }
-}
 
 class MemTokens implements TokenStore {
   rows = new Map<string, TokenRecord>();
@@ -400,7 +353,7 @@ describe('AuthService: account data', () => {
   it('exports the profile plus project data', async () => {
     const s = setup();
     await registered(s);
-    expect(await s.svc.exportData('u1')).toMatchObject({ user: { id: 'u1' }, things: ['of:u1'] });
+    expect(await s.svc.exportData('u1')).toMatchObject({ format: 'auth-core.export/1', user: { id: 'u1' }, data: { things: ['of:u1'] } });
   });
 
   it('deletes only with the right password, runs hooks and revokes sessions', async () => {
@@ -445,7 +398,7 @@ describe('AuthService: login audit and new device', () => {
   const verifiedUser = async (audit: MemAudit) => {
     const s = setup({}, undefined, audit);
     const code = await registered(s);
-    await s.svc.verifyEmailWithCode('a@b.c', code);
+    await s.svc.verifyEmailWithCode('a@b.c', code, { deviceId: 'd1', deviceName: 'Pixel' }); // зареєструвався з цього пристрою
     s.mails.length = 0;
     return s;
   };
@@ -477,8 +430,8 @@ describe('AuthService: login audit and new device', () => {
     await reason(s.svc.login({ email: 'a@b.c', password: 'wrong-wrong' }, { ip: '9.9.9.9' }));
     await s.svc.login({ email: 'a@b.c', password: 'password1' });
     const recent = await s.svc.recentLogins('u1');
-    expect(recent.map((e) => e.success)).toEqual([true, false]);
-    expect(recent[1]).toMatchObject({ ip: '9.9.9.9', method: 'password' });
+    expect(recent.map((e) => [e.method, e.success])).toEqual([['password', true], ['password', false], ['verify', true]]);
+    expect(recent[1]).toMatchObject({ ip: '9.9.9.9' });
   });
 
   it('works without an audit store', async () => {
@@ -735,7 +688,201 @@ describe('AuthService: Apple token revoke and events', () => {
     await s.svc.verifyEmailWithCode('a@b.c', code);
     expect(await reason(s.svc.login({ email: 'a@b.c', password: 'password1' }, { ip: '2.2.2.2' }))).toBe('ok');
     expect(await reason(s.svc.login({ email: 'a@b.c', password: 'nope-nope' }))).toBe('invalid_credentials');
-    expect(events.map((e) => e.type)).toEqual(['registered', 'email_verified', 'login_success', 'login_failed']);
+    expect(events.map((e) => e.type)).toEqual(['registered', 'email_verified', 'login_success', 'login_success', 'login_failed']);
     expect(JSON.stringify(events)).not.toMatch(/password1|nope-nope|\d{6}/);
+  });
+});
+
+describe('AuthService: grace-period deletion', () => {
+  const DAY = 24 * 60 * 60_000;
+  const graceSetup = (extra: Partial<AuthDeps> = {}, opts: Partial<AuthServiceOptions> = {}) => {
+    const s = setup({ deletionGraceMs: 30 * DAY, resendCooldownMs: 0, ...opts }, undefined, undefined, extra);
+    return s;
+  };
+  const verified = async (s: ReturnType<typeof setup>) => {
+    const code = await registered(s);
+    await s.svc.verifyEmailWithCode('a@b.c', code);
+    s.mails.length = 0;
+    s.revoked.length = 0;
+    return s;
+  };
+
+  it('schedules instead of erasing: account stays, sessions are revoked, owner is told the date', async () => {
+    const s = await verified(graceSetup());
+    const r = await s.svc.deleteAccount('u1', 'password1');
+    expect(r.scheduledFor!.toISOString()).toBe('2026-01-31T12:00:00.000Z'); // 30 днів від фіксованого годинника тестів
+    expect(s.users.users.has('u1')).toBe(true);
+    expect(s.users.users.get('u1')!.deletionDueAt).toEqual(r.scheduledFor);
+    expect(s.revoked).toContain('u1');
+    expect(s.deleted).toEqual([]);
+    expect(s.mails).toHaveLength(1);
+    expect(s.mails[0]).toMatchObject({ to: 'a@b.c', template: 'deletion-scheduled', params: { deleteOn: r.scheduledFor!.toISOString() } });
+  });
+
+  it('a repeated request keeps the original date', async () => {
+    const s = await verified(graceSetup());
+    const first = await s.svc.deleteAccount('u1', 'password1');
+    s.advance(5 * DAY);
+    expect((await s.svc.deleteAccount('u1', 'password1')).scheduledFor).toEqual(first.scheduledFor);
+    expect(s.mails.filter((m) => m.template === 'deletion-scheduled')).toHaveLength(1);
+  });
+
+  it('the password is still required to schedule', async () => {
+    const s = await verified(graceSetup());
+    expect(await reason(s.svc.deleteAccount('u1', 'wrong-wrong'))).toBe('wrong_password');
+    expect(s.users.users.get('u1')!.deletionDueAt).toBeNull();
+  });
+
+  it('signing in before the date cancels the deletion and says so', async () => {
+    const s = await verified(graceSetup());
+    await s.svc.deleteAccount('u1', 'password1');
+    s.advance(10 * DAY);
+    const session = await s.svc.login({ email: 'a@b.c', password: 'password1' });
+    expect(session.deletionCancelled).toBe(true);
+    expect(s.users.users.get('u1')!.deletionDueAt).toBeNull();
+    expect(s.mails.at(-1)).toMatchObject({ template: 'deletion-cancelled' });
+    expect((await s.svc.login({ email: 'a@b.c', password: 'password1' })).deletionCancelled).toBeUndefined();
+  });
+
+  it('after the date the account is gone for sign-in even before the purge job runs', async () => {
+    const s = await verified(graceSetup());
+    await s.svc.deleteAccount('u1', 'password1');
+    s.advance(31 * DAY);
+    expect(await reason(s.svc.login({ email: 'a@b.c', password: 'password1' }))).toBe('invalid_credentials');
+    expect(s.users.users.get('u1')!.deletionDueAt).not.toBeNull();
+  });
+
+  it('social sign-in cancels the deletion too, and is refused after the date', async () => {
+    const withSocial = setup({ deletionGraceMs: 30 * DAY }, { t1: { providerUserId: 'g', email: 'a@b.c', emailVerified: true } });
+    await withSocial.svc.socialLogin('google', 't1');
+    await withSocial.svc.deleteAccount('u1', { social: { provider: 'google', idToken: 't1' } });
+    expect(withSocial.users.users.get('u1')!.deletionDueAt).not.toBeNull();
+    withSocial.advance(5 * DAY);
+    expect((await withSocial.svc.socialLogin('google', 't1')).deletionCancelled).toBe(true);
+    await withSocial.svc.deleteAccount('u1', { social: { provider: 'google', idToken: 't1' } });
+    withSocial.advance(31 * DAY);
+    expect(await reason(withSocial.svc.socialLogin('google', 't1'))).toBe('not_found');
+  });
+
+  it('purge erases only the accounts whose date has passed and runs the cleanup hooks', async () => {
+    const revokedApple: string[] = [];
+    const store = new Map<string, string>([['u1:apple', 'rt-1']]);
+    const s = graceSetup({
+      apple: { exchangeCode: async () => ({ refreshToken: 'x' }), revoke: async (t) => void revokedApple.push(t) },
+      socialTokens: {
+        save: async () => undefined,
+        get: async (u, p) => store.get(`${u}:${p}`) ?? null,
+        delete: async (u, p) => void store.delete(`${u}:${p}`),
+      },
+    });
+    await verified(s);
+    await registered(s, 'b@b.c');
+    await s.svc.deleteAccount('u1', 'password1');
+    s.advance(10 * DAY);
+    await s.svc.deleteAccount('u2', 'password1');
+
+    expect(await s.svc.purgeDueDeletions()).toEqual({ erased: 0, failed: 0 });
+    s.advance(21 * DAY); // u1: 31 днів, u2: 21
+    expect(await s.svc.purgeDueDeletions()).toEqual({ erased: 1, failed: 0 });
+    expect(s.users.users.has('u1')).toBe(false);
+    expect(s.users.users.has('u2')).toBe(true);
+    expect(s.deleted).toEqual(['u1']);
+    expect(revokedApple).toEqual(['rt-1']);
+    s.advance(10 * DAY);
+    expect(await s.svc.purgeDueDeletions()).toEqual({ erased: 1, failed: 0 });
+    expect(s.users.users.size).toBe(0);
+  });
+
+  it('one failing account does not stop the others and is retried next run', async () => {
+    const errors: unknown[] = [];
+    let failFor: string | null = 'u1';
+    const s = graceSetup(
+      { deletionHooks: [{ beforeDelete: async (id) => { if (id === failFor) throw new Error('disk full'); } }] },
+      { onBackgroundError: (e) => errors.push(e) },
+    );
+    await verified(s);
+    await registered(s, 'b@b.c');
+    await s.svc.deleteAccount('u1', 'password1');
+    await s.svc.deleteAccount('u2', 'password1');
+    s.advance(31 * DAY);
+    expect(await s.svc.purgeDueDeletions()).toEqual({ erased: 1, failed: 1 });
+    expect(s.users.users.has('u1')).toBe(true);
+    expect(errors).toHaveLength(1);
+    failFor = null;
+    expect(await s.svc.purgeDueDeletions()).toEqual({ erased: 1, failed: 0 });
+  });
+
+  it('the batch limit is honoured', async () => {
+    const s = graceSetup();
+    await verified(s);
+    await registered(s, 'b@b.c');
+    await registered(s, 'c@b.c');
+    for (const id of ['u1', 'u2', 'u3']) await s.svc.deleteAccount(id, 'password1');
+    s.advance(31 * DAY);
+    expect(await s.svc.purgeDueDeletions(2)).toEqual({ erased: 2, failed: 0 });
+    expect(s.users.users.size).toBe(1);
+  });
+
+  it('without a grace period nothing changes: the account is erased at once', async () => {
+    const s = await verified(setup());
+    expect(await s.svc.deleteAccount('u1', 'password1')).toEqual({ scheduledFor: null });
+    expect(s.users.users.size).toBe(0);
+  });
+});
+
+describe('AuthService: data export', () => {
+  it('contains profile, providers, consents, sign-ins and project data, and no secrets', async () => {
+    const audit = new MemAudit();
+    const consents = [{ type: 'terms', version: 3, acceptedAt: new Date('2026-01-02T10:00:00Z'), ip: '1.1.1.1', userAgent: 'UA' }];
+    const legalStore = {
+      listPublished: async () => [] as never[],
+      findLatestPublished: async () => null,
+      getAcceptedVersions: async () => ({}),
+      saveAcceptance: async () => undefined,
+      listConsents: async () => consents,
+    };
+    const s = setup(
+      {},
+      { t1: { providerUserId: 'g-1', email: 'a@b.c', emailVerified: true } },
+      audit,
+      { legal: new LegalService(legalStore, { requiredTypes: [] }) },
+    );
+    await s.svc.socialLogin('google', 't1', { ip: '2.2.2.2', deviceId: 'd1' });
+    const data = await s.svc.exportData('u1', { social: { provider: 'google', idToken: 't1' } });
+    expect(data).toMatchObject({
+      format: 'auth-core.export/1',
+      user: { id: 'u1', email: 'a@b.c', hasPassword: false, deletionScheduledFor: null },
+      identities: [{ provider: 'google' }],
+      consents: [{ type: 'terms', version: 3, acceptedAt: '2026-01-02T10:00:00.000Z', ip: '1.1.1.1' }],
+      loginHistory: [{ method: 'google', success: true, ip: '2.2.2.2', deviceId: 'd1' }],
+      data: { things: ['of:u1'] },
+    });
+    const json = JSON.stringify(data);
+    expect(json).not.toMatch(/passwordHash|tokenHash|refresh|h\(/);
+  });
+
+  it('reports a scheduled deletion date', async () => {
+    const s = setup({ deletionGraceMs: 30 * 24 * 60 * 60_000 });
+    const code = await registered(s);
+    await s.svc.verifyEmailWithCode('a@b.c', code);
+    const { scheduledFor } = await s.svc.deleteAccount('u1', 'password1');
+    const data = (await s.svc.exportData('u1')) as { user: { deletionScheduledFor: string } };
+    expect(data.user.deletionScheduledFor).toBe(scheduledFor!.toISOString());
+  });
+
+  it('can require re-authentication', async () => {
+    const s = setup({ requireReauthForExport: true });
+    const code = await registered(s);
+    await s.svc.verifyEmailWithCode('a@b.c', code);
+    expect(await reason(s.svc.exportData('u1'))).toBe('wrong_password');
+    expect(await reason(s.svc.exportData('u1', 'password1'))).toBe('ok');
+  });
+
+  it('tolerates stores without optional history methods', async () => {
+    const s = setup();
+    await registered(s);
+    const data = (await s.svc.exportData('u1')) as { consents: unknown[]; loginHistory: unknown[]; identities: unknown[] };
+    expect([data.consents, data.loginHistory]).toEqual([[], []]);
+    expect(data.identities).toEqual([]);
   });
 });

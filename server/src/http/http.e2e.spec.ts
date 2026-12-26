@@ -26,7 +26,7 @@ const doc = (type: string, version: number): LegalDocumentRecord => ({
   effectiveDate: '2026-01-01', isPublished: true,
 });
 
-function build() {
+function build(authOptions: Partial<import('../auth/auth.service').AuthServiceOptions> = {}) {
   const users = new MemoryUserStore();
   const mail = new MemoryMail();
   const accepted: Record<string, Record<string, number>> = {};
@@ -48,7 +48,7 @@ function build() {
       tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p' }),
       audit: new MemoryAuditStore(),
     },
-    { verification: 'code', supportedLocales: ['en', 'uk'] },
+    { verification: 'code', supportedLocales: ['en', 'uk'], ...authOptions },
   );
 
   @Module({
@@ -70,8 +70,11 @@ describe('HTTP layer', () => {
   let users: MemoryUserStore;
   let auth: AuthService;
 
-  const start = async (rateLimits?: Record<string, { limit: number; windowMs: number }>) => {
-    const b = build();
+  const start = async (
+    rateLimits?: Record<string, { limit: number; windowMs: number }>,
+    authOptions: Partial<import('../auth/auth.service').AuthServiceOptions> = {},
+  ) => {
+    const b = build(authOptions);
     mail = b.mail;
     users = b.users;
     auth = b.auth;
@@ -195,9 +198,27 @@ describe('HTTP layer', () => {
     await start();
     const s = await signUp();
     await http().delete('/me').set(bearer(s.accessToken)).send({}).expect(401);
-    await http().delete('/me').set(bearer(s.accessToken)).send({ password: 'password1' }).expect(204);
+    const del = await http().delete('/me').set(bearer(s.accessToken)).send({ password: 'password1' }).expect(200);
+    expect(del.body).toEqual({ scheduledFor: null });
     expect(users.users.size).toBe(0);
     await http().get('/me').set(bearer(s.accessToken)).expect(401);
+  });
+
+  it('grace deletion over HTTP: scheduled, sessions dead, login restores, export is a POST', async () => {
+    await start(undefined, { deletionGraceMs: 30 * 24 * 60 * 60_000 });
+    const s = await signUp();
+    const del = await http().delete('/me').set(bearer(s.accessToken)).send({ password: 'password1' }).expect(200);
+    expect(new Date(del.body.scheduledFor).getTime()).toBeGreaterThan(Date.now() + 29 * 24 * 60 * 60_000);
+    expect(users.users.size).toBe(1);
+    await http().get('/me').set(bearer(s.accessToken)).expect(401);
+    await http().post('/auth/refresh').send({ refreshToken: s.refreshToken }).expect(401);
+
+    const back = await http().post('/auth/login').send({ email: 'a@example.com', password: 'password1' }).expect(200);
+    expect(back.body.deletionCancelled).toBe(true);
+    const exp = await http().post('/me/export').set(bearer(back.body.accessToken)).send({}).expect(200);
+    expect(exp.body).toMatchObject({ format: 'auth-core.export/1', user: { email: 'a@example.com', deletionScheduledFor: null } });
+    expect(JSON.stringify(exp.body)).not.toMatch(/h\(password1\)|passwordHash/);
+    await http().get('/me/export').set(bearer(back.body.accessToken)).expect(404);
   });
 
   it('legal: public list and document, status and accept for the signed-in user', async () => {

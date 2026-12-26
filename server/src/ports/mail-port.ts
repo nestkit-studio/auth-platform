@@ -4,7 +4,9 @@ export type MailTemplate =
   | 'confirm-new-email'
   | 'email-changed'
   | 'new-device'
-  | 'account-exists';
+  | 'account-exists'
+  | 'deletion-scheduled'
+  | 'deletion-cancelled';
 
 export interface MailMessage {
   to: string;
@@ -20,6 +22,8 @@ export interface MailMessage {
     device?: string;
     ip?: string;
     at?: string;
+    /** Для 'deletion-scheduled': ISO-дата остаточного видалення. */
+    deleteOn?: string;
   };
 }
 

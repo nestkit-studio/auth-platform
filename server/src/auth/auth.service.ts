@@ -70,6 +70,13 @@ export interface AuthServiceOptions {
    * власнику йде лист «акаунт уже є». Гірший UX, але закриває перебір адрес.
    */
   hideRegisteredEmails?: boolean;
+  /**
+   * Пільговий період видалення. 0: акаунт стирається одразу. Більше нуля: `deleteAccount` лише планує
+   * стирання, сесії скасовуються, а вхід до строку відновлює акаунт. Стирає `purgeDueDeletions`.
+   */
+  deletionGraceMs?: number;
+  /** Експорт даних теж вимагає пароль або свіжий id-токен. За замовчуванням ні. */
+  requireReauthForExport?: boolean;
   /** Дії над акаунтом без пароля (соціальний вхід) вимагають свіжого id-токена. За замовчуванням так. */
   requireReauthForPasswordless?: boolean;
   /** Помилка у фоновому завданні (лист про скидання тощо). За замовчуванням мовчки ігнорується. */
@@ -115,6 +122,11 @@ export interface SocialLoginOptions extends RequestContext {
   authorizationCode?: string;
 }
 
+export interface DeletionResult {
+  /** Коли акаунт буде стерто. null: стерто вже. */
+  scheduledFor: Date | null;
+}
+
 /** Підтвердження особи для дій над акаунтом. */
 export interface ReauthProof {
   password?: string;
@@ -152,6 +164,8 @@ export class AuthService {
       allowUnverifiedLogin: false,
       hideRegisteredEmails: false,
       requireReauthForPasswordless: true,
+      deletionGraceMs: 0,
+      requireReauthForExport: false,
       now: () => new Date(),
       ...options,
     };
@@ -226,9 +240,11 @@ export class AuthService {
       throw new AuthError('invalid_credentials');
     }
     await this.d.throttle.reset(email);
+    if (this.erased(user)) throw new AuthError('invalid_credentials'); // строк минув, стирання ще не пройшло
     if (!user.emailVerifiedAt && !this.o.allowUnverifiedLogin) throw new AuthError('email_not_verified');
+    const restored = await this.restoreIfScheduled(user);
     await this.afterLogin(user, 'password', ctx);
-    return this.d.sessions.issue(user, ctx);
+    return this.withRestore(await this.d.sessions.issue(user, ctx), restored);
   }
 
   /** Режим «код»: email + код. Повертає сесію, щоб клієнт увійшов одразу. */
@@ -327,14 +343,17 @@ export class AuthService {
 
     const linked = await this.d.users.findByIdentity(provider, profile.providerUserId);
     if (linked) {
+      if (this.erased(linked)) throw new AuthError('not_found');
+      const restored = await this.restoreIfScheduled(linked);
       await this.afterLogin(linked, provider, opts);
       await this.storeAppleToken(linked.id, provider, opts.authorizationCode);
-      return this.d.sessions.issue(linked, opts);
+      return this.withRestore(await this.d.sessions.issue(linked, opts), restored);
     }
 
     const email = normalize(profile.email);
     const existing = await this.d.users.findByEmail(email);
     if (existing) {
+      if (this.erased(existing)) throw new AuthError('not_found');
       // Об'єднуємо лише за підтвердженою провайдером поштою. Якщо в акаунта
       // пошта була непідтверджена, пароль міг поставити зловмисник: прибираємо його.
       if (!existing.emailVerifiedAt) {
@@ -344,9 +363,10 @@ export class AuthService {
       }
       await this.d.users.linkIdentity(existing.id, provider, profile.providerUserId);
       await this.emit({ type: 'social_linked', userId: existing.id, email, method: provider, ip: opts.ip });
+      const restored = await this.restoreIfScheduled(existing);
       await this.afterLogin(existing, provider, opts);
       await this.storeAppleToken(existing.id, provider, opts.authorizationCode);
-      return this.d.sessions.issue(existing, opts);
+      return this.withRestore(await this.d.sessions.issue(existing, opts), restored);
     }
 
     await this.assertConsent(opts.acceptedVersions);
@@ -377,26 +397,94 @@ export class AuthService {
     };
   }
 
-  async exportData(userId: string): Promise<Record<string, unknown>> {
-    const user = await this.me(userId);
-    const extra = (await this.d.exporter?.export(userId)) ?? {};
-    return { user, ...extra };
+  /**
+   * Дані користувача одним JSON (GDPR, право на перенесення): профіль, прив'язані провайдери,
+   * історія згод, останні входи й дані проєкту (`exporter`). Без хешу пароля й будь-яких токенів.
+   * Із `requireReauthForExport` потрібне підтвердження особи.
+   */
+  async exportData(userId: string, proof: ReauthProof | string = {}): Promise<Record<string, unknown>> {
+    const user = await this.mustFindById(userId);
+    if (this.o.requireReauthForExport) {
+      await this.assertReauth(user, typeof proof === 'string' ? { password: proof } : proof);
+    }
+    const [identities, consents, logins, data] = await Promise.all([
+      this.d.users.listIdentities?.(userId) ?? [],
+      this.d.legal?.consentHistory(userId) ?? [],
+      this.d.audit?.recent(userId, 500) ?? [],
+      this.d.exporter?.export(userId) ?? {},
+    ]);
+    return {
+      format: 'auth-core.export/1',
+      exportedAt: this.o.now().toISOString(),
+      user: { ...(await this.me(userId)), deletionScheduledFor: user.deletionDueAt?.toISOString() ?? null },
+      identities: identities.map((i) => ({ provider: i.provider, linkedAt: i.linkedAt?.toISOString() ?? null })),
+      consents: consents.map((c) => ({
+        type: c.type,
+        version: c.version,
+        acceptedAt: c.acceptedAt.toISOString(),
+        ip: c.ip,
+        userAgent: c.userAgent,
+      })),
+      loginHistory: logins.map((l) => ({
+        at: l.at.toISOString(),
+        method: l.method,
+        success: l.success,
+        ip: l.ip,
+        userAgent: l.userAgent,
+        deviceId: l.deviceId,
+      })),
+      data,
+    };
   }
 
   /**
-   * Видалення акаунта. Для акаунта з паролем потрібен пароль, для безпарольного
-   * (Google/Apple) свіжий id-токен свого ж провайдера (`proof.social`). Токен Apple
-   * відкликається; якщо Apple не відповів, акаунт усе одно видаляється, а подія
-   * `apple_revoke_failed` лишається для повтору.
+   * Видалення акаунта. Для акаунта з паролем потрібен пароль, для безпарольного (Google/Apple)
+   * свіжий id-токен свого ж провайдера (`proof.social`).
+   *
+   * Із `deletionGraceMs > 0` акаунт лише планується до стирання: сесії скасовуються, лист повідомляє
+   * дату, вхід до строку відновлює акаунт. Остаточно стирає `purgeDueDeletions`. Повторний виклик
+   * не продовжує строк. Токен Apple відкликається в момент остаточного стирання.
    */
-  async deleteAccount(userId: string, proof: ReauthProof | string = {}): Promise<void> {
+  async deleteAccount(userId: string, proof: ReauthProof | string = {}): Promise<DeletionResult> {
     const user = await this.mustFindById(userId);
     await this.assertReauth(user, typeof proof === 'string' ? { password: proof } : proof);
-    for (const hook of this.d.deletionHooks ?? []) await hook.beforeDelete(userId);
-    await this.revokeAppleToken(userId);
+
+    if (this.o.deletionGraceMs <= 0) {
+      await this.erase(user);
+      return { scheduledFor: null };
+    }
+    if (user.deletionDueAt) return { scheduledFor: user.deletionDueAt };
+    const due = new Date(this.o.now().getTime() + this.o.deletionGraceMs);
+    await this.d.users.scheduleDeletion(userId, due);
     await this.d.sessions.revokeAll(userId);
-    await this.d.users.delete(userId);
-    await this.emit({ type: 'account_deleted', userId, email: user.email });
+    await this.d.mail.send({
+      to: user.email,
+      template: 'deletion-scheduled',
+      locale: user.locale,
+      params: { deleteOn: due.toISOString() },
+    });
+    await this.emit({ type: 'account_deletion_scheduled', userId, email: user.email });
+    return { scheduledFor: due };
+  }
+
+  /**
+   * Стирає акаунти, у яких вийшов строк. Запускайте за розкладом (наприклад, раз на годину).
+   * Кожен акаунт ізольований: збій одного не зупиняє решту і буде повторений наступного разу.
+   */
+  async purgeDueDeletions(limit = 100): Promise<{ erased: number; failed: number }> {
+    const due = await this.d.users.findDueForDeletion(this.o.now(), limit);
+    let erased = 0;
+    let failed = 0;
+    for (const user of due) {
+      try {
+        await this.erase(user);
+        erased++;
+      } catch (e) {
+        failed++;
+        this.o.onBackgroundError?.(e);
+      }
+    }
+    return { erased, failed };
   }
 
   /**
@@ -480,6 +568,33 @@ export class AuthService {
 
   // --- внутрішнє ---
 
+  /** Остаточне стирання: хуки проєкту, токен Apple, сесії, користувач. */
+  private async erase(user: AuthUser): Promise<void> {
+    for (const hook of this.d.deletionHooks ?? []) await hook.beforeDelete(user.id);
+    await this.revokeAppleToken(user.id);
+    await this.d.sessions.revokeAll(user.id);
+    await this.d.users.delete(user.id);
+    await this.emit({ type: 'account_deleted', userId: user.id, email: user.email });
+  }
+
+  /** Строк минув, але стирання ще не відбулося: для входу акаунта вже нема. */
+  private erased(user: AuthUser): boolean {
+    return user.deletionDueAt != null && user.deletionDueAt <= this.o.now();
+  }
+
+  /** Вхід до строку скасовує заплановане видалення й повідомляє власника. */
+  private async restoreIfScheduled(user: AuthUser): Promise<boolean> {
+    if (!user.deletionDueAt) return false;
+    await this.d.users.cancelDeletion(user.id);
+    await this.d.mail.send({ to: user.email, template: 'deletion-cancelled', locale: user.locale, params: {} });
+    await this.emit({ type: 'account_deletion_cancelled', userId: user.id, email: user.email });
+    return true;
+  }
+
+  private withRestore(session: AuthSession, restored: boolean): AuthSession {
+    return restored ? { ...session, deletionCancelled: true } : session;
+  }
+
   private async assertReauth(user: AuthUser, proof: ReauthProof): Promise<void> {
     if (user.passwordHash) {
       if (!proof.password || !(await this.d.hasher.verify(proof.password, user.passwordHash))) {
@@ -562,7 +677,9 @@ export class AuthService {
   private async finishVerification(user: AuthUser, ctx: RequestContext): Promise<AuthSession> {
     await this.d.users.markEmailVerified(user.id);
     await this.emit({ type: 'email_verified', userId: user.id, email: user.email });
-    return this.d.sessions.issue({ ...user, emailVerifiedAt: this.o.now() }, ctx);
+    const verified = { ...user, emailVerifiedAt: this.o.now() };
+    await this.afterLogin(verified, 'verify', ctx); // verification opens a session, so it belongs in the history
+    return this.d.sessions.issue(verified, ctx);
   }
 
   private async sendVerification(user: AuthUser): Promise<void> {
