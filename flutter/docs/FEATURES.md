@@ -1,6 +1,6 @@
 # auth_kit: що вже є
 
-Стан на 2026-12-26, версія 0.4.2. Це довідник «що пакети вміють зараз». План і незроблене: `PLAN.md`.
+Стан на 2026-12-26, версія 0.5.0. Це довідник «що пакети вміють зараз». План і незроблене: `PLAN.md`.
 Бекенд-пара: `auth-core` (контракт у його `docs/CONTRACT.md`).
 
 Три Flutter-пакети в одному репо. Підпакети залежать від `auth_kit` за git-тегом, версії ведуться разом
@@ -27,7 +27,7 @@
 | `ResetPasswordController` | Email → код → новий пароль, або одразу з токеном із лінка |
 | `SocialSignInController` | Google/Apple, закрите вікно не помилка, повтор із `acceptedVersions` після `termsRequired` |
 | `BiometricLockController` | Блокування, вмикання лише після успішного скану, grace-період у фоні |
-| `AccountController` | Профіль, мова, зміна email, експорт, видалення (пароль або `SocialProof`) |
+| `AccountController` | Профіль, мова, зміна email, експорт, видалення (пароль або `SocialProof`); `scheduledDeletion` показує дату стирання, якщо є пільговий період |
 | `SessionsController` | Пристрої, історія входів, вихід з одного/інших/усіх, зміна пароля |
 | `LegalController` | Список і читання документа |
 | `TermsReacceptController` | Що прийняти знову, прийняти, відхилити |
@@ -74,10 +74,17 @@
 
 ## Тести
 
-- `auth_kit`: 67 (контролери, екрани, переклади, віджет-тести).
-- `auth_kit_dio`: 17 + 10 наскрізних проти живого сервера `auth-core` (без `AUTH_KIT_E2E_URL` пропускаються).
+- `auth_kit`: 71 (контролери, екрани, переклади, віджет-тести).
+- `auth_kit_dio`: 20 + 11 наскрізних проти живого сервера `auth-core` (9 + 2 для пільгового видалення й експорту; без `AUTH_KIT_E2E_URL` і `AUTH_KIT_E2E_GRACE_URL` пропускаються).
 - `auth_kit_platform`: 2.
 - `flutter analyze` без зауважень у всіх трьох.
+
+## Видалення й експорт
+
+`deleteAccount` повертає дату остаточного стирання (або `null`, якщо стерто одразу); `AccountScreen.onDeleted(date)`
+передає її додатку, який показує `strings.deletionScheduledMessage(date)`. `DioAuthBackend.onDeletionCancelled`
+спрацьовує, якщо вхід скасував заплановане видалення (`strings.deletionCancelledNotice`). Експорт іде POST-ом,
+бо бекенд може вимагати підтвердження особи; JSON віддається додатку через `onExport`.
 
 ## Відомі межі
 

@@ -28,6 +28,14 @@ void main() {
       }
     });
 
+    test('the deletion notice carries the date in every locale', () {
+      for (final code in authStringTables.keys) {
+        final msg = AuthStrings.forLocale(code).deletionScheduledMessage(DateTime.utc(2026, 2, 1, 12));
+        expect(msg, contains('2026-02-01'), reason: code);
+        expect(msg, isNot(contains('{date}')), reason: code);
+      }
+    });
+
     test('placeholders are filled and unknown locales fall back to English', () {
       expect(AuthStrings.forLocale('uk').resendIn(30), contains('30'));
       expect(AuthStrings.forLocale('uk').resendIn(30), isNot(contains('{n}')));
@@ -88,9 +96,14 @@ void main() {
   testWidgets('account screen: delete asks for confirmation and sends the password', (tester) async {
     final b = FakeAccountBackend();
     var deleted = false;
+    DateTime? when = DateTime(2000);
+    b.scheduledFor = DateTime.utc(2026, 2, 1);
     await tester.pumpWidget(wrap(AccountScreen(
       controller: AccountController(backend: b),
-      onDeleted: () => deleted = true,
+      onDeleted: (d) {
+        deleted = true;
+        when = d;
+      },
     )));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Current password'), 'pw');
@@ -108,6 +121,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(b.calls, contains('delete:pw:null'));
     expect(deleted, isTrue);
+    expect(when, DateTime.utc(2026, 2, 1));
   });
 
   testWidgets('account screen: a passwordless account deletes with a fresh social proof', (tester) async {

@@ -62,9 +62,11 @@ abstract interface class AccountBackend {
   Future<AccountProfile> getProfile();
 
   /// A password account sends [password], a social one a fresh [social] proof.
-  Future<void> deleteAccount({String? password, SocialProof? social});
+  /// Returns the date the account will be erased, or null when it is gone already.
+  Future<DateTime?> deleteAccount({String? password, SocialProof? social});
 
-  Future<Map<String, dynamic>> exportData();
+  /// [password] or [social] only when the backend requires re-authentication for exports.
+  Future<Map<String, dynamic>> exportData({String? password, SocialProof? social});
 
   /// Only the language today; it decides the language of emails.
   Future<AccountProfile> updateLocale(String locale);

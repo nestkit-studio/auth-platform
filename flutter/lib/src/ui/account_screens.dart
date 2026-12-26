@@ -217,7 +217,9 @@ class AccountScreen extends StatefulWidget {
 
   /// Receives the exported data; the app saves or shares it.
   final void Function(Map<String, dynamic> data)? onExport;
-  final VoidCallback? onDeleted;
+  /// Gets the date the account will be erased (null: already erased). Show
+  /// `strings.deletionScheduledMessage(date)`, sign out and leave.
+  final void Function(DateTime? scheduledFor)? onDeleted;
 
   @override
   State<AccountScreen> createState() => _AccountScreenState();
@@ -281,7 +283,7 @@ class _AccountScreenState extends State<AccountScreen> {
     final proof = hasPassword ? null : await _proof();
     if (!hasPassword && proof == null) return;
     if (await widget.controller.delete(password: hasPassword ? _password.text : null, social: proof)) {
-      widget.onDeleted?.call();
+      widget.onDeleted?.call(widget.controller.scheduledDeletion);
     }
   }
 
@@ -341,7 +343,10 @@ class _AccountScreenState extends State<AccountScreen> {
               ?_err(c, ctl, s, slots),
               SizedBox(height: slots.spacing),
               slots.secondaryButton(c, label: s.exportButton, onPressed: () async {
-                if (await ctl.export() && ctl.exported != null) widget.onExport?.call(ctl.exported!);
+                final needsPassword = hasPassword && _password.text.isNotEmpty;
+                if (await ctl.export(password: needsPassword ? _password.text : null) && ctl.exported != null) {
+                  widget.onExport?.call(ctl.exported!);
+                }
               }),
               slots.secondaryButton(c, label: s.deleteButton, onPressed: _delete),
             ],

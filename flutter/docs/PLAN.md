@@ -3,7 +3,7 @@
 Оновлено 2026-12-26. Загальний план, контракт і розбіжності між проєктами:
 `../../auth-core/docs/PLAN.md`. Тут лише Flutter-частина.
 
-## Зроблено (0.4.0)
+## Зроблено (0.5.0)
 
 - Порти: `VerificationBackend`, `PasswordResetBackend`, `LegalBackend`.
 - `FlowController` (статус, код помилки, безпечний `notify` після dispose).
@@ -24,7 +24,8 @@
   коди `termsRequired`/`reauthRequired`/`passwordBreached`, `SocialButtons`, `SecurityScreen`,
   `AccountScreen`, `AuthStrings.forLocale` (en/uk/pl/de/cs), поля пароля з перемикачем і autofill,
   помилки без даних запиту.
-- 67 тестів у ядрі, 16 у dio, 2 у platform; `flutter analyze` чистий.
+- 0.5.0: пільгове видалення (`scheduledDeletion`, `onDeletionCancelled`), експорт POST-ом із підтвердженням особи.
+- 71 тест у ядрі, 20 у dio (+11 наскрізних), 2 у platform; `flutter analyze` чистий.
 
 ## Далі, за порядком
 

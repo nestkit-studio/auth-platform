@@ -5,6 +5,7 @@ class FakeAccountBackend
     implements CredentialsBackend, SocialBackend, AccountBackend {
   AuthErrorCode? failWith;
   bool passwordless = false;
+  DateTime? scheduledFor;
   final calls = <String>[];
 
   void _maybeFail() {
@@ -54,13 +55,15 @@ class FakeAccountBackend
   }
 
   @override
-  Future<void> deleteAccount({String? password, SocialProof? social}) async {
+  Future<DateTime?> deleteAccount({String? password, SocialProof? social}) async {
     calls.add('delete:$password:${social?.idToken}');
     _maybeFail();
+    return scheduledFor;
   }
 
   @override
-  Future<Map<String, dynamic>> exportData() async {
+  Future<Map<String, dynamic>> exportData({String? password, SocialProof? social}) async {
+    calls.add('export:$password');
     _maybeFail();
     return {'user': 'u1'};
   }
@@ -389,6 +392,27 @@ void main() {
       expect(b.calls, ['delete:pw:null']);
       expect(c.deleted, isTrue);
       expect(c.profile, isNull);
+    });
+
+    test('a scheduled deletion exposes its date and still marks the account as leaving', () async {
+      final b = FakeAccountBackend()..scheduledFor = DateTime.utc(2026, 2, 1);
+      final c = AccountController(backend: b);
+      expect(await c.delete(password: 'pw'), isTrue);
+      expect(c.deleted, isTrue);
+      expect(c.scheduledDeletion, DateTime.utc(2026, 2, 1));
+    });
+
+    test('an immediate deletion has no date', () async {
+      final c = AccountController(backend: FakeAccountBackend());
+      await c.delete(password: 'pw');
+      expect(c.scheduledDeletion, isNull);
+    });
+
+    test('export forwards the password when the backend asks for one', () async {
+      final b = FakeAccountBackend();
+      final c = AccountController(backend: b);
+      await c.export(password: 'pw');
+      expect(b.calls, ['export:pw']);
     });
 
     test('a social account sends a fresh proof instead of a password', () async {

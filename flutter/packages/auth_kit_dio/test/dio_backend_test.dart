@@ -248,9 +248,32 @@ void main() {
     await storage.save(const TokenPair(accessToken: 'a', refreshToken: 'r'));
     adapter.routes['DELETE /me'] = (o) {
       expect(o.data, {'password': 'pw'});
-      return ok();
+      return ok({'scheduledFor': null});
     };
-    await backend.deleteAccount(password: 'pw');
+    expect(await backend.deleteAccount(password: 'pw'), isNull);
     expect(await storage.read(), isNull);
+  });
+
+  test('a scheduled deletion returns its date and still clears the tokens', () async {
+    await storage.save(const TokenPair(accessToken: 'a', refreshToken: 'r'));
+    adapter.routes['DELETE /me'] = (_) => ok({'scheduledFor': '2026-02-01T00:00:00.000Z'});
+    expect(await backend.deleteAccount(password: 'pw'), DateTime.utc(2026, 2, 1));
+    expect(await storage.read(), isNull);
+  });
+
+  test('signing in during the grace period reports the cancelled deletion', () async {
+    var told = 0;
+    final b = DioAuthBackend(dio: Dio(BaseOptions(baseUrl: 'https://api.test'))..httpClientAdapter = adapter, storage: storage, onDeletionCancelled: () => told++);
+    adapter.routes['POST /auth/login'] = (_) => ok({'accessToken': 'a', 'refreshToken': 'r', 'deletionCancelled': true});
+    await b.login('a@b.c', 'pw');
+    expect(told, 1);
+  });
+
+  test('export is a POST and can carry a password', () async {
+    adapter.routes['POST /me/export'] = (o) {
+      expect(o.data, {'password': 'pw'});
+      return ok({'format': 'auth-core.export/1'});
+    };
+    expect((await backend.exportData(password: 'pw'))['format'], 'auth-core.export/1');
   });
 }

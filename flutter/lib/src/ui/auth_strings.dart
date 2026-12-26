@@ -63,6 +63,10 @@ abstract class AuthStrings {
   String get deleteAccountWarning;
   String get loginSucceeded;
   String get loginFailed;
+  String get deletionCancelledNotice;
+
+  /// "Your account will be deleted on {date}. Sign in before then to cancel."
+  String deletionScheduledMessage(DateTime date);
 
   String errorFor(AuthErrorCode code);
   String fieldError(FieldError error);
@@ -178,6 +182,11 @@ class MapAuthStrings extends AuthStrings {
   String get loginSucceeded => _('loginSucceeded');
   @override
   String get loginFailed => _('loginFailed');
+  @override
+  String get deletionCancelledNotice => _('deletionCancelledNotice');
+  @override
+  String deletionScheduledMessage(DateTime date) =>
+      _('deletionScheduled').replaceAll('{date}', date.toLocal().toIso8601String().split('T').first);
 
   @override
   String errorFor(AuthErrorCode code) => _('error.${code.name}');
@@ -259,7 +268,8 @@ const _en = <String, String>{
   'field.emailInvalid': 'Enter a valid email.',
   'field.passwordTooShort': 'The password is too short.',
   'field.passwordsMismatch': 'The passwords do not match.',
-  'field.termsNotAccepted': 'Accept the terms to continue.',
+  'field.termsNotAccepted': 'Accept the terms to continue.',  'deletionCancelledNotice': 'Your account was restored: the deletion you requested has been cancelled.',
+  'deletionScheduled': 'Your account will be deleted on {date}. Sign in before then to cancel.',
 };
 
 const _uk = <String, String>{
@@ -330,7 +340,8 @@ const _uk = <String, String>{
   'field.emailInvalid': 'Введіть коректну пошту.',
   'field.passwordTooShort': 'Пароль занадто короткий.',
   'field.passwordsMismatch': 'Паролі не збігаються.',
-  'field.termsNotAccepted': 'Прийміть умови, щоб продовжити.',
+  'field.termsNotAccepted': 'Прийміть умови, щоб продовжити.',  'deletionCancelledNotice': 'Акаунт відновлено: запит на видалення скасовано.',
+  'deletionScheduled': 'Акаунт буде видалено {date}. Увійдіть до цієї дати, щоб скасувати.',
 };
 
 const _pl = <String, String>{
@@ -401,7 +412,8 @@ const _pl = <String, String>{
   'field.emailInvalid': 'Podaj poprawny adres e-mail.',
   'field.passwordTooShort': 'Hasło jest za krótkie.',
   'field.passwordsMismatch': 'Hasła nie są takie same.',
-  'field.termsNotAccepted': 'Zaakceptuj warunki, aby kontynuować.',
+  'field.termsNotAccepted': 'Zaakceptuj warunki, aby kontynuować.',  'deletionCancelledNotice': 'Konto zostało przywrócone: usunięcie zostało anulowane.',
+  'deletionScheduled': 'Konto zostanie usunięte {date}. Zaloguj się przed tą datą, aby anulować.',
 };
 
 const _de = <String, String>{
@@ -472,7 +484,8 @@ const _de = <String, String>{
   'field.emailInvalid': 'Gültige E-Mail eingeben.',
   'field.passwordTooShort': 'Das Passwort ist zu kurz.',
   'field.passwordsMismatch': 'Die Passwörter stimmen nicht überein.',
-  'field.termsNotAccepted': 'Bitte die Bedingungen akzeptieren, um fortzufahren.',
+  'field.termsNotAccepted': 'Bitte die Bedingungen akzeptieren, um fortzufahren.',  'deletionCancelledNotice': 'Dein Konto wurde wiederhergestellt: Die Löschung wurde abgebrochen.',
+  'deletionScheduled': 'Dein Konto wird am {date} gelöscht. Melde dich vorher an, um abzubrechen.',
 };
 
 const _cs = <String, String>{
@@ -543,7 +556,8 @@ const _cs = <String, String>{
   'field.emailInvalid': 'Zadejte platný e-mail.',
   'field.passwordTooShort': 'Heslo je příliš krátké.',
   'field.passwordsMismatch': 'Hesla se neshodují.',
-  'field.termsNotAccepted': 'Pro pokračování přijměte podmínky.',
+  'field.termsNotAccepted': 'Pro pokračování přijměte podmínky.',  'deletionCancelledNotice': 'Účet byl obnoven: smazání bylo zrušeno.',
+  'deletionScheduled': 'Účet bude smazán {date}. Přihlaste se před tímto datem a smazání zrušíte.',
 };
 
 /// Bundled translations by language code.

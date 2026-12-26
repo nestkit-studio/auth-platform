@@ -29,6 +29,7 @@ class DioAuthBackend
     required this.storage,
     this.device,
     void Function()? onSessionExpired,
+    this.onDeletionCancelled,
   }) {
     final bare = Dio(BaseOptions(baseUrl: dio.options.baseUrl, headers: dio.options.headers));
     bare.httpClientAdapter = dio.httpClientAdapter;
@@ -48,6 +49,9 @@ class DioAuthBackend
   final SessionStorage storage;
   final DeviceInfo? device;
 
+  /// Called when signing in cancelled a scheduled account deletion: tell the user.
+  final void Function()? onDeletionCancelled;
+
   Future<T> _call<T>(Future<T> Function() fn) async {
     try {
       return await fn();
@@ -58,6 +62,7 @@ class DioAuthBackend
 
   Future<void> _saveSession(Response<dynamic> res) async {
     final data = res.data as Map;
+    if (data['deletionCancelled'] == true) onDeletionCancelled?.call();
     await storage.save(TokenPair(
       accessToken: data['accessToken'] as String,
       refreshToken: data['refreshToken'] as String?,
@@ -208,14 +213,18 @@ class DioAuthBackend
       _call(() => dio.post<dynamic>('/me/email/confirm', data: {'email': email, 'code': code}));
 
   @override
-  Future<void> deleteAccount({String? password, SocialProof? social}) => _call(() async {
-        await dio.delete<dynamic>('/me', data: {'password': ?password, 'social': ?_proof(social)});
-        await storage.clear();
+  Future<DateTime?> deleteAccount({String? password, SocialProof? social}) => _call(() async {
+        final res = await dio.delete<dynamic>('/me', data: {'password': ?password, 'social': ?_proof(social)});
+        await storage.clear(); // the server revoked every session either way
+        final at = res.data is Map ? (res.data as Map)['scheduledFor'] : null;
+        return at is String ? DateTime.parse(at) : null;
       });
 
   @override
-  Future<Map<String, dynamic>> exportData() =>
-      _call(() async => Map<String, dynamic>.from((await dio.get<dynamic>('/me/export')).data as Map));
+  Future<Map<String, dynamic>> exportData({String? password, SocialProof? social}) => _call(() async {
+        final res = await dio.post<dynamic>('/me/export', data: {'password': ?password, 'social': ?_proof(social)});
+        return Map<String, dynamic>.from(res.data as Map);
+      });
 
   // SessionsBackend
   @override

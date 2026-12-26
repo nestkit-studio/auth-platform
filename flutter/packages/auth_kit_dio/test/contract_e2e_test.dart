@@ -130,11 +130,12 @@ void main() {
     expect((await api.getProfile()).email, newEmail);
     final data = await api.exportData();
     expect((data['user'] as Map)['email'], newEmail);
+    expect(data['format'], 'auth-core.export/1');
   });
 
   test('8. delete needs the password and then everything stops working', () async {
     expect((await failure(() => api.deleteAccount(password: 'wrong-wrong-wrong'))).code, AuthErrorCode.unauthorized);
-    await api.deleteAccount(password: 'after-reset-password');
+    expect(await api.deleteAccount(password: 'after-reset-password'), isNull);
     expect(await storage.read(), isNull);
     expect((await failure(() => api.login('new$email', 'after-reset-password'))).code, AuthErrorCode.unauthorized);
   });
