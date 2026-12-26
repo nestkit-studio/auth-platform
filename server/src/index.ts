@@ -15,3 +15,4 @@ export * from './legal/legal-html';
 export * from './legal/legal-admin.service';
 export * from './consent/consent.service';
 export * from './ports/consent-store';
+export { DEFAULT_ERROR_MESSAGES, errorMessage, type ErrorReason } from './http/error-messages';

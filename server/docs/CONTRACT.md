@@ -50,7 +50,7 @@ OpenAPI. Розбіжності між проєктами, які ще треб�
 
 ## Формат помилки
 
-Тіло відповіді з помилкою: `{ "reason": "<AuthError.reason | SessionError.reason>", "message"?: string }`.
+Тіло відповіді з помилкою: `{ "reason": "<ключ>", "retryAfter"?: number, "message"?: string }`. **`reason` це ключ**, за ним клієнт перекладає; `message` з'являється лише коли проєкт увімкнув `errorMessages` (англійський текст за тим самим ключем, який можна перевизначити).
 Flutter-адаптер `auth_kit_dio` мапить `reason` на `AuthErrorCode`, а статус HTTP
 лишається запасним варіантом. Успішні відповіді входу, верифікації й соціального
 входу повертають `{ accessToken, refreshToken }`.

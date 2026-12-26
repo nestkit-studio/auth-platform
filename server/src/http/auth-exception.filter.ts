@@ -1,7 +1,10 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Inject, Logger, Optional } from '@nestjs/common';
 import { AuthError, AuthErrorReason } from '../auth/auth.service';
 import { SessionError } from '../sessions/session.service';
 import { OneTimeTokenError } from '../tokens/one-time-token.service';
+import { errorMessage } from './error-messages';
+
+export const AUTH_ERROR_MESSAGES = Symbol('AUTH_CORE_ERROR_MESSAGES');
 
 export const AUTH_ERROR_STATUS: Record<AuthErrorReason, number> = {
   email_taken: 409,
@@ -33,32 +36,34 @@ interface HttpResponseLike {
 }
 
 /**
- * Єдиний формат `{ reason }`. Невідомі помилки віддаються як 500 без тексту:
- * стек, SQL чи шляхи не покидають сервер.
+ * Єдиний формат `{ reason, retryAfter?, message? }`. Невідомі помилки віддаються як 500 без тексту:
+ * стек, SQL чи шляхи не покидають сервер. `message` додається лише коли проєкт увімкнув `errorMessages`.
  */
 @Catch()
 export class AuthExceptionFilter implements ExceptionFilter {
   private readonly log = new Logger('AuthExceptionFilter');
 
+  constructor(@Optional() @Inject(AUTH_ERROR_MESSAGES) private readonly messages?: Partial<Record<string, string>> | null) {}
+
   catch(error: unknown, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<HttpResponseLike>();
+    const send = (status: number, reason: string | undefined, extra: Record<string, unknown> = {}) => {
+      const body: Record<string, unknown> = { ...(reason ? { reason } : {}), ...extra };
+      if (reason && this.messages) body.message = errorMessage(reason, this.messages);
+      res.status(status).json(body);
+    };
+
     if (error instanceof AuthError) {
       if (error.retryAfterSeconds !== undefined) res.setHeader?.('Retry-After', error.retryAfterSeconds);
-      return void res
-        .status(AUTH_ERROR_STATUS[error.reason])
-        .json(error.retryAfterSeconds !== undefined ? { reason: error.reason, retryAfter: error.retryAfterSeconds } : { reason: error.reason });
+      return send(AUTH_ERROR_STATUS[error.reason], error.reason, error.retryAfterSeconds !== undefined ? { retryAfter: error.retryAfterSeconds } : {});
     }
-    if (error instanceof SessionError) {
-      return void res.status(401).json({ reason: error.reason });
-    }
+    if (error instanceof SessionError) return send(401, error.reason);
     if (error instanceof OneTimeTokenError) {
-      const [status, reason] =
-        error.reason === 'expired'
-          ? [410, 'expired_code']
-          : error.reason === 'too_many_attempts'
-            ? [429, 'too_many_attempts']
-            : [400, 'invalid_code'];
-      return void res.status(status).json({ reason });
+      return error.reason === 'expired'
+        ? send(410, 'expired_code')
+        : error.reason === 'too_many_attempts'
+          ? send(429, 'too_many_attempts')
+          : send(400, 'invalid_code');
     }
     if (error instanceof HttpException) {
       const body = error.getResponse();
@@ -73,9 +78,9 @@ export class AuthExceptionFilter implements ExceptionFilter {
           ? (body as { retryAfter: number }).retryAfter
           : undefined;
       if (retryAfter !== undefined) res.setHeader?.('Retry-After', retryAfter);
-      return void res.status(error.getStatus()).json({ ...(reason ? { reason } : {}), ...(retryAfter !== undefined ? { retryAfter } : {}) });
+      return send(error.getStatus(), reason, retryAfter !== undefined ? { retryAfter } : {});
     }
     this.log.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
-    res.status(500).json({ reason: 'internal_error' });
+    send(500, 'internal_error');
   }
 }

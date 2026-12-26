@@ -125,6 +125,13 @@ Peer-залежності: `@nestjs/common`, `@nestjs/core`, `class-validator`, 
 `setPassword` для акаунтів Google/Apple, `loginMethods`, `unlinkProvider` (не дозволяє лишити акаунт без входу,
 відкликає токен Apple), лист «пароль змінено» на п'яти мовах, `Retry-After` для блокування входу, cooldown і rate limit.
 
+## Тексти помилок за ключем
+
+Відповідь про помилку несе ключ `reason`. `DEFAULT_ERROR_MESSAGES` (тип `Record<ErrorReason, string>`: нова причина без тексту
+не збереться) містить англійські тексти за цими ключами. `AuthHttpModule.forRoot({ errorMessages: true })` додає `message`;
+`errorMessages: { invalid_credentials: 'Невірна пошта або пароль.' }` перевизначає окремі ключі, решта лишається англійською.
+Без опції `message` не додається: клієнт, як Flutter-кіт, перекладає сам. `errorMessage(reason, overrides)` доступна й окремо.
+
 ## Пільгове видалення й експорт
 
 - `deletionGraceMs` (0 = стирати одразу). Планування не продовжується повторним запитом. Вхід паролем або через Google/Apple

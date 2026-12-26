@@ -12,7 +12,7 @@
 ## 1. Встановлення
 
 ```bash
-pnpm add github:nestkit-studio/auth-core#v0.7.0 jose bcryptjs
+pnpm add github:nestkit-studio/auth-core#v0.7.2 jose bcryptjs
 ```
 
 Пакет збирається під час встановлення (`prepare`). У Docker/CI дайте доступ до приватного репо:
@@ -189,6 +189,18 @@ AuthHttpModule.forRoot({
 - Публічні сторінки політик: `GET /legal/terms/page?lang=uk`; цей URL вказуйте в Google Play і App Store.
 - Документи в Markdown: `legalSectionsFromMarkdown(md)` дає розділи для `createDraft`.
 - Для способів входу в `UserStore` додайте `listIdentities` і `unlinkIdentity`.
+
+### Тексти помилок
+
+```ts
+AuthHttpModule.forRoot({
+  imports: [AuthWiringModule],
+  errorMessages: { invalid_credentials: 'Невірна пошта або пароль.' },   // true: лише англійські; не задавати: лише ключі
+})
+```
+
+Ключі й англійські тексти: `DEFAULT_ERROR_MESSAGES`. Для веб-клієнта чи Laravel, який не має власних перекладів, цього
+достатньо; Flutter-кіт перекладає сам за ключем.
 
 ## 5. Змінні середовища
 

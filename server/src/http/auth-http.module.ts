@@ -1,5 +1,5 @@
 import { DynamicModule, Module, ModuleMetadata } from '@nestjs/common';
-import { AuthExceptionFilter } from './auth-exception.filter';
+import { AUTH_ERROR_MESSAGES, AuthExceptionFilter } from './auth-exception.filter';
 import { AuthController, ConsentController, LegalController, MeController } from './controllers';
 import { LEGAL_ADMIN_AUTHORIZE, LegalAdminAuthorize, LegalAdminController, LegalAdminGuard } from './legal-admin.controller';
 import { AccessTokenGuard } from './guards';
@@ -28,6 +28,12 @@ export interface AuthHttpModuleOptions {
    * експортувати `LegalAdminService`; `authorize` вирішує, хто адміністратор.
    */
   legalAdmin?: { authorize: LegalAdminAuthorize };
+  /**
+   * Додає `message` до відповідей про помилку. `true`: англійські тексти за ключем `reason`
+   * (`DEFAULT_ERROR_MESSAGES`). Об'єкт: ваші тексти за ключем поверх англійських, наприклад
+   * `{ invalid_credentials: 'Невірна пошта або пароль.' }`. За замовчуванням вимкнено: клієнт перекладає за `reason`.
+   */
+  errorMessages?: boolean | Partial<Record<string, string>>;
 }
 
 /**
@@ -48,6 +54,7 @@ export class AuthHttpModule {
         RateLimitGuard,
         AccessTokenGuard,
         AuthExceptionFilter,
+        { provide: AUTH_ERROR_MESSAGES, useValue: o.errorMessages === true ? {} : o.errorMessages || null },
         ...(o.legalAdmin ? [LegalAdminGuard, { provide: LEGAL_ADMIN_AUTHORIZE, useValue: o.legalAdmin.authorize }] : []),
       ],
     };
