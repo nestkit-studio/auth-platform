@@ -3,7 +3,7 @@
 Оновлено 2026-12-26. Загальний план, контракт і розбіжності між проєктами:
 `../../auth-core/docs/PLAN.md`. Тут лише Flutter-частина.
 
-## Зроблено (0.2.0)
+## Зроблено (0.3.0)
 
 - Порти: `VerificationBackend`, `PasswordResetBackend`, `LegalBackend`.
 - `FlowController` (статус, код помилки, безпечний `notify` після dispose).
@@ -14,29 +14,21 @@
   `BiometricLockController`, `AccountController` і порти `CredentialsBackend`,
   `SocialBackend`, `AccountBackend`, `SocialCredentialSource`,
   `BiometricAuthenticator`, `BiometricPreferenceStore`.
-- 34 тести, `flutter analyze` чистий.
+- `SessionsController` (пристрої, історія входів, зміна пароля, вихід),
+  зміна мови й email в `AccountController`.
+- `AuthStrings` + `AuthSlots` + екрани: Login, Register, VerifyEmail,
+  ResetPassword, Legal, TermsReaccept, BiometricGate.
+- `packages/auth_kit_dio`: `DioAuthBackend`, refresh-інтерцептор, мапер помилок.
+- `packages/auth_kit_platform`: local_auth, Google/Apple, secure storage.
+- 54 тести в ядрі, 12 у dio, 2 у platform; `flutter analyze` чистий.
 
 ## Далі, за порядком
 
-1. **Слот-екрани за замовчуванням** (простий Material): verify, reset,
-   legal, terms re-accept. Builder-и для полів, кнопок, помилок, scaffold,
-   посилань на політики. Додаток може замінити будь-який.
-2. **`AuthStrings`**: інтерфейс текстів. Додаток передає свої рядки зі
-   свого `.arb`. Пакет не тягне власні переклади.
-3. **Рендер політик**: віджет `LegalDocumentView` над `LegalSection`,
-   замінюваний.
-4. **Екрани входу, реєстрації, соціального входу, біометричного замка й
-   акаунта** (контролери вже є, потрібен лише UI за замовчуванням).
-5. **Пакет `auth_kit_dio`**: готовий `AuthBackend` на Dio для контракту з
-   `auth-core`, мапер `DioException` → `AuthKitException`. Окремий пакет,
-   щоб `auth_kit` лишався без Dio.
-6. **Refresh-інтерцептор** з completer-ом проти гонки 401 (взяти з проєкт A
-   `ApiService` як еталон) у `auth_kit_dio`.
-7. **Сесії**: список пристроїв, вихід з усіх.
-8. **Опційні модулі**: `request_signing` (HMAC), готові
-   `SocialCredentialSource` на `google_sign_in`/`sign_in_with_apple` і
-   `BiometricAuthenticator` на `local_auth` в окремому пакеті
-   `auth_kit_platform`.
+1. **Екрани для решти контролерів:** соціальні кнопки, безпека (сесії), акаунт
+   (видалення, експорт, зміна email), біометричні налаштування.
+2. **Готовий `AuthStrings` на `intl`** з uk/en/pl/de/cs як окремий пакет.
+3. **Інтеграція в проєкт C і проєкт B** (Riverpod-адаптери, роутинг).
+4. **Опційно:** `request_signing` (HMAC) як інтерцептор для Dio.
 
 ## Підключення до проєктів
 
@@ -48,6 +40,6 @@
 
 1. Як розповсюджувати: git-залежність, приватний pub чи path у моно-репо?
 2. Чи потрібен `LinkVerify` на мобільних, якщо в додатку нема deep link?
-3. Чи робити `auth_kit_dio` у цьому ж репо (`packages/`) чи окремо?
+3. ~~`auth_kit_dio` у цьому ж репо~~: вирішено, лежить у `packages/`.
 4. Які типи документів обов'язкові для reaccept у кожного проєкту?
 5. Чи блокує reaccept застосунок повністю, чи достатньо банера?

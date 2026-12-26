@@ -17,7 +17,7 @@ Flutter-пакет зі спільними auth- та legal-потоками д�
   `LegalBackend`). Додаток реалізує лише потрібні.
 - Навігація через колбеки, не через роутер.
 
-## Що вже є (0.2.0)
+## Що вже є (0.3.0)
 
 | Контролер | Призначення |
 |---|---|
@@ -26,9 +26,43 @@ Flutter-пакет зі спільними auth- та legal-потоками д�
 | `LoginController`, `RegisterController` | Валідація полів до запиту (`FieldError`), виклик `CredentialsBackend` |
 | `SocialSignInController` | Google/Apple через `SocialCredentialSource`; закритий вікном вхід не помилка |
 | `BiometricLockController` | Біометричне блокування, grace-період у фоні, вмикання лише після успішного скану |
-| `AccountController` | Профіль, експорт даних, видалення акаунта |
+| `AccountController` | Профіль, мова, зміна email, експорт даних, видалення акаунта |
+| `SessionsController` | Пристрої, історія входів, вихід з одного/інших/усіх, зміна пароля |
 | `LegalController` | Список документів і читання одного |
 | `TermsReacceptController` | Що треба прийняти знову, accept / decline |
+
+## Екрани («скелет»)
+
+Готові екрани на Material: `LoginScreen`, `RegisterScreen`, `VerifyEmailScreen`,
+`ResetPasswordScreen`, `LegalScreen`, `LegalDocumentView`, `TermsReacceptScreen`,
+`BiometricGate`. Вони беруть контролер і не знають про роутер.
+
+- **Тексти:** реалізуйте `AuthStrings` поверх свого `.arb` (запасний
+  `EnglishAuthStrings`).
+- **Вигляд:** `AuthSlots` замінює scaffold, поле, кнопки й показ помилки, логіка не
+  змінюється. Можна взяти лише контролери й намалювати екрани самому.
+
+```dart
+LoginScreen(
+  controller: loginController,
+  strings: MyStrings(),
+  slots: AuthSlots(primaryButton: (c, {required label, required onPressed, loading = false}) =>
+      MyBrandButton(label: label, onTap: onPressed, busy: loading)),
+  onSuccess: () => context.go('/home'),
+)
+```
+
+## Пакети поруч
+
+| Пакет | Для чого |
+|---|---|
+| `packages/auth_kit_dio` | `DioAuthBackend`: усі порти поверх Dio за контрактом `auth-core`, refresh з однією спробою на пачку 401, мапер помилок (`reason` з тіла, статус як запасний) |
+| `packages/auth_kit_platform` | `LocalAuthAuthenticator`, `PlatformSocialSource` (Google/Apple), `SecureSessionStorage`, `SecureBiometricPreferenceStore` |
+
+```yaml
+auth_kit_dio:
+  git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.3.0, path: packages/auth_kit_dio }
+```
 
 ## Підключення (приклад для Riverpod)
 
@@ -51,7 +85,7 @@ dependencies:
   auth_kit:
     git:
       url: https://github.com/nestkit-studio/auth-kit.git
-      ref: v0.2.0
+      ref: v0.3.0
 ```
 
 Репо приватне: у CI потрібен доступ (PAT або deploy key).

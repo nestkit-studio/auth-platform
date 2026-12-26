@@ -63,6 +63,83 @@ class FakeAccountBackend
     _maybeFail();
     return {'user': 'u1'};
   }
+
+  @override
+  Future<AccountProfile> updateLocale(String locale) async {
+    calls.add('locale:$locale');
+    _maybeFail();
+    return AccountProfile(
+      id: 'u1',
+      email: 'a@b.c',
+      emailVerified: true,
+      locale: locale,
+      hasPassword: true,
+    );
+  }
+
+  @override
+  Future<void> requestEmailChange({required String email, String? password}) async {
+    calls.add('emailReq:$email:$password');
+    _maybeFail();
+  }
+
+  @override
+  Future<void> confirmEmailChange({required String email, required String code}) async {
+    calls.add('emailConfirm:$email:$code');
+    _maybeFail();
+  }
+}
+
+class FakeSessions implements SessionsBackend {
+  AuthErrorCode? failWith;
+  final calls = <String>[];
+  final now = DateTime(2026, 1, 1);
+
+  void _maybeFail() {
+    final code = failWith;
+    if (code != null) throw AuthKitException(code);
+  }
+
+  @override
+  Future<List<SessionInfo>> listSessions() async => [
+        SessionInfo(familyId: 'me', createdAt: now, lastUsedAt: now, current: true),
+        SessionInfo(familyId: 'tablet', createdAt: now, lastUsedAt: now, current: false),
+        SessionInfo(familyId: 'old', createdAt: now, lastUsedAt: now, current: false),
+      ];
+
+  @override
+  Future<List<LoginRecord>> recentLogins() async =>
+      [LoginRecord(at: now, success: true, method: 'password')];
+
+  @override
+  Future<void> revokeSession(String familyId) async {
+    calls.add('revoke:$familyId');
+    _maybeFail();
+  }
+
+  @override
+  Future<void> revokeOtherSessions() async {
+    calls.add('revokeOthers');
+    _maybeFail();
+  }
+
+  @override
+  Future<void> logout() async {
+    calls.add('logout');
+    _maybeFail();
+  }
+
+  @override
+  Future<void> logoutAll() async {
+    calls.add('logoutAll');
+    _maybeFail();
+  }
+
+  @override
+  Future<void> changePassword({required String current, required String next}) async {
+    calls.add('changePassword:$current:$next');
+    _maybeFail();
+  }
 }
 
 class FakeSource implements SocialCredentialSource {
@@ -303,6 +380,92 @@ void main() {
       expect(await c.delete(password: 'bad'), isFalse);
       expect(c.deleted, isFalse);
       expect(c.error, AuthErrorCode.unauthorized);
+    });
+  });
+
+  group('AccountController: locale and email change', () {
+    test('updates the locale in the profile', () async {
+      final b = FakeAccountBackend();
+      final c = AccountController(backend: b);
+      expect(await c.setLocale('uk'), isTrue);
+      expect(c.profile?.locale, 'uk');
+    });
+
+    test('rejects a malformed email before asking the backend', () async {
+      final b = FakeAccountBackend();
+      final c = AccountController(backend: b);
+      expect(await c.requestEmailChange('nope'), isFalse);
+      expect(c.error, AuthErrorCode.validation);
+      expect(b.calls, isEmpty);
+    });
+
+    test('request then confirm refreshes the profile', () async {
+      final b = FakeAccountBackend();
+      final c = AccountController(backend: b);
+      expect(await c.requestEmailChange(' n@b.c ', password: 'pw'), isTrue);
+      expect(await c.confirmEmailChange('n@b.c', '123456'), isTrue);
+      expect(b.calls, ['emailReq:n@b.c:pw', 'emailConfirm:n@b.c:123456']);
+      expect(c.profile, isNotNull);
+    });
+  });
+
+  group('SessionsController', () {
+    test('loads devices and sign-in history', () async {
+      final c = SessionsController(backend: FakeSessions());
+      expect(await c.load(), isTrue);
+      expect(c.sessions, hasLength(3));
+      expect(c.logins.single.success, isTrue);
+    });
+
+    test('revokes another device and drops it from the list', () async {
+      final b = FakeSessions();
+      final c = SessionsController(backend: b);
+      await c.load();
+      expect(await c.revoke('tablet'), isTrue);
+      expect(c.sessions.map((s) => s.familyId), ['me', 'old']);
+      expect(b.calls, ['revoke:tablet']);
+    });
+
+    test('refuses to revoke the current device from the list', () async {
+      final b = FakeSessions();
+      final c = SessionsController(backend: b);
+      await c.load();
+      expect(await c.revoke('me'), isFalse);
+      expect(b.calls, isEmpty);
+    });
+
+    test('revoke others keeps only the current device', () async {
+      final c = SessionsController(backend: FakeSessions());
+      await c.load();
+      await c.revokeOthers();
+      expect(c.sessions.map((s) => s.familyId), ['me']);
+    });
+
+    test('logout marks the controller signed out', () async {
+      final b = FakeSessions();
+      final c = SessionsController(backend: b);
+      await c.load();
+      expect(await c.logout(), isTrue);
+      expect(c.signedOut, isTrue);
+      expect(c.sessions, isEmpty);
+    });
+
+    test('a failed logout does not mark signed out', () async {
+      final b = FakeSessions()..failWith = AuthErrorCode.network;
+      final c = SessionsController(backend: b);
+      expect(await c.logoutAll(), isFalse);
+      expect(c.signedOut, isFalse);
+      expect(c.error, AuthErrorCode.network);
+    });
+
+    test('change password validates the new one first', () async {
+      final b = FakeSessions();
+      final c = SessionsController(backend: b);
+      expect(await c.changePassword(current: 'old', next: 'short'), isFalse);
+      expect(c.fieldErrors, {FieldError.passwordTooShort});
+      expect(b.calls, isEmpty);
+      expect(await c.changePassword(current: 'old', next: 'long-enough'), isTrue);
+      expect(b.calls, ['changePassword:old:long-enough']);
     });
   });
 }

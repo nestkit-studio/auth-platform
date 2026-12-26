@@ -1,0 +1,187 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:auth_kit/auth_kit.dart';
+import 'package:auth_kit_dio/auth_kit_dio.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+typedef Handler = ({int status, Object? body}) Function(RequestOptions);
+
+/// Routes by "METHOD /path" and records every request.
+class FakeAdapter implements HttpClientAdapter {
+  final routes = <String, Handler>{};
+  final requests = <RequestOptions>[];
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    requests.add(options);
+    final handler = routes['${options.method} ${options.path}'];
+    if (handler == null) throw StateError('no route for ${options.method} ${options.path}');
+    final r = handler(options);
+    return ResponseBody.fromString(jsonEncode(r.body), r.status, headers: {
+      Headers.contentTypeHeader: ['application/json'],
+    });
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+({int status, Object? body}) ok([Object? body]) => (status: 200, body: body);
+({int status, Object? body}) errResp(int status, [String? reason]) =>
+    (status: status, body: reason == null ? {} : {'reason': reason});
+
+void main() {
+  late FakeAdapter adapter;
+  late MemorySessionStorage storage;
+  late DioAuthBackend backend;
+  late Dio dio;
+  var expired = 0;
+
+  setUp(() {
+    adapter = FakeAdapter();
+    storage = MemorySessionStorage();
+    expired = 0;
+    dio = Dio(BaseOptions(baseUrl: 'https://api.test', validateStatus: (s) => s != null && s < 400))
+      ..httpClientAdapter = adapter;
+    backend = DioAuthBackend(
+      dio: dio,
+      storage: storage,
+      device: const DeviceInfo(id: 'dev-1', name: 'Pixel'),
+      onSessionExpired: () => expired++,
+    );
+  });
+
+  test('login stores the tokens and sends device headers', () async {
+    adapter.routes['POST /auth/login'] = (_) => ok({'accessToken': 'a1', 'refreshToken': 'r1'});
+    await backend.login('a@b.c', 'pw');
+    final t = await storage.read();
+    expect([t?.accessToken, t?.refreshToken], ['a1', 'r1']);
+    expect(adapter.requests.single.headers['X-Device-Id'], 'dev-1');
+    expect(adapter.requests.single.data, {'email': 'a@b.c', 'password': 'pw'});
+  });
+
+  test('error bodies map to codes, statuses are the fallback', () async {
+    Future<AuthErrorCode> codeOf(Handler h) async {
+      adapter.routes['POST /auth/login'] = h;
+      try {
+        await backend.login('a@b.c', 'pw');
+      } on AuthKitException catch (e) {
+        return e.code;
+      }
+      throw StateError('no error');
+    }
+
+    expect(await codeOf((_) => errResp(401, 'invalid_credentials')), AuthErrorCode.unauthorized);
+    expect(await codeOf((_) => errResp(403, 'email_not_verified')), AuthErrorCode.emailNotVerified);
+    expect(await codeOf((_) => errResp(429, 'account_locked')), AuthErrorCode.rateLimited);
+    expect(await codeOf((_) => errResp(409)), AuthErrorCode.conflict);
+    expect(await codeOf((_) => errResp(410)), AuthErrorCode.expiredCode);
+    expect(await codeOf((_) => errResp(500)), AuthErrorCode.unknown);
+  });
+
+  test('register sends optional fields only when given', () async {
+    adapter.routes['POST /auth/register'] = (_) => ok();
+    await backend.register(email: 'a@b.c', password: 'pw', locale: 'uk', acceptedVersions: {'terms': 3});
+    expect(adapter.requests.last.data, {
+      'email': 'a@b.c', 'password': 'pw', 'locale': 'uk', 'acceptedVersions': {'terms': 3},
+    });
+    await backend.register(email: 'a@b.c', password: 'pw');
+    expect(adapter.requests.last.data, {'email': 'a@b.c', 'password': 'pw'});
+  });
+
+  test('verify by code stores the session the server returns', () async {
+    adapter.routes['POST /auth/verify-email'] = (_) => ok({'accessToken': 'a', 'refreshToken': 'r'});
+    await backend.verifyEmailWithCode('a@b.c', '123456');
+    expect((await storage.read())?.accessToken, 'a');
+  });
+
+  test('reset flow returns the reset token', () async {
+    adapter.routes['POST /auth/verify-reset-code'] = (_) => ok({'resetToken': 'rt'});
+    expect(await backend.verifyResetCode('a@b.c', '123456'), 'rt');
+  });
+
+  test('legal documents are parsed', () async {
+    adapter.routes['GET /legal/terms'] = (o) {
+      expect(o.queryParameters, {'lang': 'uk'});
+      return ok({
+        'type': 'terms', 'version': 2, 'title': 'T', 'effectiveDate': '2026-01-01',
+        'sections': [{'heading': 'h', 'paragraphs': ['p']}, {'paragraphs': []}],
+      });
+    };
+    final d = await backend.getLegalDocument('terms', 'uk');
+    expect(d.version, 2);
+    expect(d.sections.first.paragraphs, ['p']);
+    expect(d.sections.last.heading, isNull);
+  });
+
+  test('sessions and logins are parsed', () async {
+    adapter.routes['GET /me/sessions'] = (_) => ok([
+          {'familyId': 'f1', 'deviceName': 'Pixel', 'ip': null, 'createdAt': '2026-01-01T00:00:00Z',
+           'lastUsedAt': '2026-01-02T00:00:00Z', 'current': true},
+        ]);
+    final s = await backend.listSessions();
+    expect(s.single.current, isTrue);
+    expect(s.single.deviceName, 'Pixel');
+  });
+
+  test('401 refreshes once, stores the new pair and retries', () async {
+    await storage.save(const TokenPair(accessToken: 'old', refreshToken: 'r1'));
+    var calls = 0;
+    adapter.routes['GET /me'] = (o) {
+      calls++;
+      return o.headers['Authorization'] == 'Bearer new'
+          ? ok({'id': 'u1', 'email': 'a@b.c', 'emailVerified': true, 'locale': 'en', 'hasPassword': true})
+          : errResp(401);
+    };
+    adapter.routes['POST /auth/refresh'] = (o) {
+      expect(o.data, {'refreshToken': 'r1'});
+      return ok({'accessToken': 'new', 'refreshToken': 'r2'});
+    };
+    final p = await backend.getProfile();
+    expect(p.email, 'a@b.c');
+    expect(calls, 2);
+    expect((await storage.read())?.refreshToken, 'r2');
+  });
+
+  test('parallel 401s trigger a single refresh', () async {
+    await storage.save(const TokenPair(accessToken: 'old', refreshToken: 'r1'));
+    adapter.routes['GET /me/sessions'] = (o) =>
+        o.headers['Authorization'] == 'Bearer new' ? ok([]) : errResp(401);
+    var refreshes = 0;
+    adapter.routes['POST /auth/refresh'] = (_) {
+      refreshes++;
+      return ok({'accessToken': 'new', 'refreshToken': 'r2'});
+    };
+    await Future.wait([backend.listSessions(), backend.listSessions(), backend.listSessions()]);
+    expect(refreshes, 1);
+  });
+
+  test('a rejected refresh clears the session and reports expiry', () async {
+    await storage.save(const TokenPair(accessToken: 'old', refreshToken: 'r1'));
+    adapter.routes['GET /me'] = (_) => errResp(401);
+    adapter.routes['POST /auth/refresh'] = (_) => errResp(401, 'reuse_detected');
+    await expectLater(backend.getProfile(), throwsA(isA<AuthKitException>()));
+    expect(await storage.read(), isNull);
+    expect(expired, 1);
+  });
+
+  test('logout clears local tokens even when the server fails', () async {
+    await storage.save(const TokenPair(accessToken: 'a', refreshToken: 'r'));
+    adapter.routes['POST /auth/logout'] = (_) => errResp(500);
+    await expectLater(backend.logout(), throwsA(isA<AuthKitException>()));
+    expect(await storage.read(), isNull);
+  });
+
+  test('delete account clears tokens', () async {
+    await storage.save(const TokenPair(accessToken: 'a', refreshToken: 'r'));
+    adapter.routes['DELETE /me'] = (o) {
+      expect(o.data, {'password': 'pw'});
+      return ok();
+    };
+    await backend.deleteAccount(password: 'pw');
+    expect(await storage.read(), isNull);
+  });
+}

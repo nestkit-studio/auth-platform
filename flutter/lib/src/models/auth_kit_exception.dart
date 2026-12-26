@@ -8,6 +8,8 @@ enum AuthErrorCode {
   unauthorized,
   validation,
   notFound,
+  conflict,
+  emailNotVerified,
   unknown,
 }
 

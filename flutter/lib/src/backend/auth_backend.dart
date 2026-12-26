@@ -1,5 +1,6 @@
 import '../models/account.dart';
 import '../models/legal.dart';
+import '../models/session_info.dart';
 
 /// Backend ports. An app implements only the ones it uses; adapters throw
 /// `AuthKitException` for every failure.
@@ -63,6 +64,31 @@ abstract interface class AccountBackend {
   Future<void> deleteAccount({String? password});
 
   Future<Map<String, dynamic>> exportData();
+
+  /// Only the language today; it decides the language of emails.
+  Future<AccountProfile> updateLocale(String locale);
+
+  /// Asks the backend to email a code to the new address.
+  Future<void> requestEmailChange({required String email, String? password});
+
+  Future<void> confirmEmailChange({required String email, required String code});
+}
+
+/// Devices and sign-in history. `logout` ends the current device only.
+abstract interface class SessionsBackend {
+  Future<List<SessionInfo>> listSessions();
+
+  Future<void> revokeSession(String familyId);
+
+  Future<void> revokeOtherSessions();
+
+  Future<void> logout();
+
+  Future<void> logoutAll();
+
+  Future<List<LoginRecord>> recentLogins();
+
+  Future<void> changePassword({required String current, required String next});
 }
 
 /// Platform side of social sign-in (google_sign_in, sign_in_with_apple).
