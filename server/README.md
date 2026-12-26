@@ -7,7 +7,7 @@ NestJS-блоки для auth і legal, які не залежать від ORM.
 Пакет не знає про таблиці. Зберігання йде через порти, які реалізує кожен
 проєкт під свій ORM.
 
-> Повний довідник «що вже є»: [`docs/FEATURES.md`](docs/FEATURES.md). Плани: `docs/PLAN.md`.
+> Підключення покроково: [`docs/INTEGRATION.md`](docs/INTEGRATION.md). Повний довідник «що вже є»: [`docs/FEATURES.md`](docs/FEATURES.md). Плани: `docs/PLAN.md`.
 
 ## Що є (0.1.0)
 
