@@ -15,14 +15,41 @@ NestJS-блоки для auth і legal, які не залежать від ORM.
 | `OneTimeTokenService` | Одноразові коди (режим «код») і токени (режим «лінк»): HMAC-хеш із pepper, TTL, ліміт спроб, видалення після перевірки |
 | DTO | `ForgotPasswordDto`, `VerifyResetCodeDto`, `ResetPasswordDto`, `VerifyEmailDto` (код або токен), `ResendVerificationDto`, `AcceptTermsDto` |
 | Порти | `LegalStore`, `TokenStore`, `MailPort` |
+| `AuthCoreModule` | `forRoot` / `forRootAsync`: збирає обидва сервіси над сторами проєкту |
+
+## Встановлення
+
+Репо приватне, пакет ставиться з git за тегом:
+
+```json
+"auth-core": "github:nestkit-studio/auth-core#v0.1.0"
+```
+
+`prepare` збирає `dist` під час встановлення. У Docker і CI потрібен доступ
+до приватного репо: PAT або deploy key у secrets (`git config --global
+url."https://x-access-token:$TOKEN@github.com/".insteadOf "https://github.com/"`).
 
 ## Підключення
 
 ```ts
-const legal = new LegalService(new TypeOrmLegalStore(dataSource), {
-  requiredTypes: ['terms', 'privacy'],
-});
+@Module({
+  imports: [
+    AuthCoreModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      legalStore: TypeOrmLegalStore, // реалізація LegalStore під ваш ORM
+      tokenStore: TypeOrmTokenStore, // реалізація TokenStore
+      useFactory: (config: ConfigService) => ({
+        legal: { requiredTypes: ['terms', 'privacy'] },
+        tokens: { pepper: config.getOrThrow('AUTH_TOKEN_PEPPER') },
+      }),
+    }),
+  ],
+})
+export class AuthModule {}
 ```
+
+Далі `LegalService` і `OneTimeTokenService` інжектяться в контролери проєкту.
 
 Контролери, ентіті й міграції лишаються в проєкті: пакет дає логіку, а не
 таблиці.
