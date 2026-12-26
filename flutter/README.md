@@ -6,6 +6,8 @@ Flutter-пакет зі спільними auth- та legal-потоками д�
 
 Бекенд-пара: `../auth-core` (NestJS).
 
+> Повний довідник «що вже є»: [`docs/FEATURES.md`](docs/FEATURES.md). Плани: `docs/PLAN.md`.
+
 ## Принципи
 
 - Жодної залежності від `provider`, `flutter_riverpod`, `go_router`, `dio`.

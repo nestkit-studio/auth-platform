@@ -1,0 +1,88 @@
+# auth_kit: що вже є
+
+Стан на 2026-12-26, версія 0.4.2. Це довідник «що пакети вміють зараз». План і незроблене: `PLAN.md`.
+Бекенд-пара: `auth-core` (контракт у його `docs/CONTRACT.md`).
+
+Три Flutter-пакети в одному репо. Підпакети залежать від `auth_kit` за git-тегом, версії ведуться разом
+(`scripts/release.sh`).
+
+| Пакет | Залежності | Для чого |
+|---|---|---|
+| `auth_kit` | лише `flutter` | Контролери, порти, екрани, переклади |
+| `packages/auth_kit_dio` | `auth_kit`, `dio` | Готовий бекенд на Dio, refresh, мапер помилок |
+| `packages/auth_kit_platform` | `auth_kit`, `auth_kit_dio`, `local_auth`, `google_sign_in`, `sign_in_with_apple`, `flutter_secure_storage`, `crypto` | Обгортки над плагінами платформи |
+
+`auth_kit` не залежить від `provider`, `riverpod`, `go_router`, `dio`: його можна підключити в проєкт з
+будь-яким state management через тонкий адаптер.
+
+## Контролери (`auth_kit`)
+
+Усі на `ChangeNotifier`, стан `FlowStatus` + `AuthErrorCode`, безпечні після `dispose`.
+
+| Контролер | Що робить |
+|---|---|
+| `LoginController` | Перевірка полів до запиту, `FieldError`, вхід |
+| `RegisterController` | Поле за полем: email, довжина пароля, збіг, згода; передає мову й прийняті версії |
+| `VerifyEmailController` | Режими `CodeVerify` і `LinkVerify`, cooldown повторної відправки |
+| `ResetPasswordController` | Email → код → новий пароль, або одразу з токеном із лінка |
+| `SocialSignInController` | Google/Apple, закрите вікно не помилка, повтор із `acceptedVersions` після `termsRequired` |
+| `BiometricLockController` | Блокування, вмикання лише після успішного скану, grace-період у фоні |
+| `AccountController` | Профіль, мова, зміна email, експорт, видалення (пароль або `SocialProof`) |
+| `SessionsController` | Пристрої, історія входів, вихід з одного/інших/усіх, зміна пароля |
+| `LegalController` | Список і читання документа |
+| `TermsReacceptController` | Що прийняти знову, прийняти, відхилити |
+
+Допоміжне: `AuthNonce.generate()`, `AuthValidators`, `SocialIdToken`, `AppleCredential`, `SocialProof`,
+`AccountProfile`, `SessionInfo`, `LoginRecord`.
+
+## Порти
+
+`VerificationBackend`, `PasswordResetBackend`, `LegalBackend`, `CredentialsBackend`, `SocialBackend`,
+`AccountBackend`, `SessionsBackend` (бекенд); `SocialCredentialSource`, `BiometricAuthenticator`,
+`BiometricPreferenceStore` (платформа). Додаток реалізує лише потрібні. Помилки передаються як
+`AuthKitException(AuthErrorCode)`: `network`, `invalidCode`, `expiredCode`, `rateLimited`, `unauthorized`,
+`validation`, `notFound`, `conflict`, `emailNotVerified`, `termsRequired`, `reauthRequired`,
+`passwordBreached`, `unknown`.
+
+## Екрани й вигляд
+
+Готові на Material: `LoginScreen`, `RegisterScreen`, `VerifyEmailScreen`, `ResetPasswordScreen`,
+`LegalScreen` + `LegalDocumentView`, `TermsReacceptScreen`, `SocialButtons`, `SecurityScreen`,
+`AccountScreen`, `BiometricGate`.
+
+- **`AuthSlots`** замінює scaffold, поле, кнопки й показ помилки. Логіка не змінюється.
+- **`AuthStrings`**: `AuthStrings.forLocale('uk')` для en/uk/pl/de/cs, запасна English; або власна реалізація
+  поверх свого `.arb`. Тест стежить, щоб у кожній мові були всі ключі.
+- Поля пароля: перемикач показу, без підказок і автовиправлення, `autofillHints`, `AutofillGroup`.
+
+## `auth_kit_dio`
+
+- **`DioAuthBackend`** реалізує всі сім бекенд-портів за контрактом `auth-core`; заголовки `X-Device-Id`
+  і `X-Device-Name`; токени з відповідей кладе в `SessionStorage`.
+- **`AuthRefreshInterceptor`**: bearer-токен, на 401 один refresh на пачку паралельних запитів, повтор
+  запиту один раз, не оновлює при 401 з іншою причиною (наприклад, невірний пароль), очищає сесію й
+  викликає `onSessionExpired`, якщо refresh відхилено.
+- **`mapDioError`**: `reason` з тіла відповіді, статус як запасний варіант; у помилці лишається лише
+  `TransportCause(status, type)`, без тіла, заголовків і URL.
+- `SessionStorage`, `MemorySessionStorage`, `TokenPair`.
+
+## `auth_kit_platform`
+
+`LocalAuthAuthenticator` і `SecureBiometricPreferenceStore` (біометрія), `SecureSessionStorage`
+(keystore), `PlatformSocialSource` (Google/Apple; Apple отримує SHA-256 від nonce, бекенд сире значення,
+`authorizationCode` передається для відкликання).
+
+## Тести
+
+- `auth_kit`: 67 (контролери, екрани, переклади, віджет-тести).
+- `auth_kit_dio`: 17 + 10 наскрізних проти живого сервера `auth-core` (без `AUTH_KIT_E2E_URL` пропускаються).
+- `auth_kit_platform`: 2.
+- `flutter analyze` без зауважень у всіх трьох.
+
+## Відомі межі
+
+- Google, Apple й біометрія не перевірені на справжніх пристроях: лише компіляція й фейки.
+- Немає example-застосунку, голден-тестів, перевірки доступності (Semantics), хелпера для deep link
+  у режимі «лінк».
+- Google 7 приймає nonce лише при `initialize`, тому для Google він необов'язковий.
+- `UserStore`-подібної частини немає: це бекенд-справа.
