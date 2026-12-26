@@ -3,6 +3,7 @@ import { Body, Controller, Get, HttpCode, INestApplication, Module, Post } from 
 import { NestFactory } from '@nestjs/core';
 import { AuthService } from '../auth/auth.service';
 import { AuthHttpModule } from '../http/auth-http.module';
+import { DEFAULT_RATE_LIMITS } from '../http/rate-limit';
 import { JwtSessionIssuer } from '../http/jwt-session-issuer';
 import { ConsentService } from '../consent/consent.service';
 import { LegalService } from '../legal/legal.service';
@@ -132,7 +133,7 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
   })
   class Wiring {}
 
-  @Module({ imports: [AuthHttpModule.forRoot({ imports: [Wiring], rateLimits: { login: { limit: 1000, windowMs: 60_000 } } })], controllers: [TestController] })
+  @Module({ imports: [AuthHttpModule.forRoot({ imports: [Wiring], rateLimits: Object.fromEntries(Object.keys(DEFAULT_RATE_LIMITS).map((k) => [k, { limit: 100_000, windowMs: 60_000 }])) })], controllers: [TestController] })
   class AppModule {}
 
   const app = await NestFactory.create(AppModule, { logger: false });
