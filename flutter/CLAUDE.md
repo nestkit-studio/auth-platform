@@ -32,3 +32,10 @@ flutter pub get
 flutter analyze
 flutter test
 ```
+
+## Релізи
+
+Підпакети (`packages/*`) залежать від `auth_kit` за git-тегом, а не за `path`:
+інакше споживач із `ref: vX.Y.Z` отримує конфлікт версій `pub`. Локально це
+перекриває `pubspec_overrides.yaml`. Реліз: `scripts/release.sh X.Y.Z`, коміт,
+тег `vX.Y.Z`, push. Усі три пакети версіонуються разом.

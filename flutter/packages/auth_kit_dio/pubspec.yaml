@@ -1,6 +1,6 @@
 name: auth_kit_dio
 description: Dio adapter for auth_kit. Implements every backend port against the auth-core contract, with single-flight token refresh.
-version: 0.1.0
+version: 0.3.1
 publish_to: none
 
 environment:
@@ -10,7 +10,9 @@ dependencies:
   flutter:
     sdk: flutter
   auth_kit:
-    path: ../..
+    git:
+      url: https://github.com/nestkit-studio/auth-kit.git
+      ref: v0.3.1
   dio: ^5.7.0
 
 dev_dependencies:
