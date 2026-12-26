@@ -22,7 +22,7 @@ import { JwtSessionIssuer } from './jwt-session-issuer';
 const SECRET = 'x'.repeat(40);
 
 const doc = (type: string, version: number): LegalDocumentRecord => ({
-  type, language: 'en', version, title: type, sections: [{ heading: 'h', paragraphs: ['p'] }],
+  type, language: 'en', version, title: type, sections: [{ heading: 'h', blocks: [{ type: 'text', text: 'p' }] }],
   effectiveDate: '2026-01-01', isPublished: true,
 });
 

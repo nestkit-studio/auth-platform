@@ -1,6 +1,7 @@
 import { DynamicModule, Module, ModuleMetadata } from '@nestjs/common';
 import { AuthExceptionFilter } from './auth-exception.filter';
 import { AuthController, LegalController, MeController } from './controllers';
+import { LEGAL_ADMIN_AUTHORIZE, LegalAdminAuthorize, LegalAdminController, LegalAdminGuard } from './legal-admin.controller';
 import { AccessTokenGuard } from './guards';
 import {
   DEFAULT_RATE_LIMITS,
@@ -22,6 +23,11 @@ export interface AuthHttpModuleOptions {
   rateLimits?: Partial<Record<string, RateLimitRule>>;
   /** За замовчуванням у пам'яті процесу. Для кількох інстансів дайте спільне сховище (Redis). */
   rateLimitStore?: RateLimitStore;
+  /**
+   * Адмінка документів (`/admin/legal`). Без цього параметра маршрути не існують. Імпортований модуль має
+   * експортувати `LegalAdminService`; `authorize` вирішує, хто адміністратор.
+   */
+  legalAdmin?: { authorize: LegalAdminAuthorize };
 }
 
 /**
@@ -35,13 +41,14 @@ export class AuthHttpModule {
     return {
       module: AuthHttpModule,
       imports: o.imports,
-      controllers: [AuthController, MeController, LegalController],
+      controllers: [AuthController, MeController, LegalController, ...(o.legalAdmin ? [LegalAdminController] : [])],
       providers: [
         { provide: RATE_LIMIT_STORE, useValue: o.rateLimitStore ?? new MemoryRateLimitStore() },
         { provide: RATE_LIMIT_RULES, useValue: { ...DEFAULT_RATE_LIMITS, ...o.rateLimits } },
         RateLimitGuard,
         AccessTokenGuard,
         AuthExceptionFilter,
+        ...(o.legalAdmin ? [LegalAdminGuard, { provide: LEGAL_ADMIN_AUTHORIZE, useValue: o.legalAdmin.authorize }] : []),
       ],
     };
   }

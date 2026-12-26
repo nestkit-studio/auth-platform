@@ -5,6 +5,7 @@ import { AuthService } from '../auth/auth.service';
 import { AuthHttpModule } from '../http/auth-http.module';
 import { JwtSessionIssuer } from '../http/jwt-session-issuer';
 import { LegalService } from '../legal/legal.service';
+import { LegalDocumentRecord } from '../ports/legal-store';
 import { SessionService } from '../sessions/session.service';
 import { OneTimeTokenService } from '../tokens/one-time-token.service';
 import {
@@ -33,12 +34,12 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
   let clockOffsetMs = 0;
   const accepted: Record<string, Record<string, number>> = {};
   const consentLog: { userId: string; type: string; version: number; acceptedAt: Date; ip: string | null; userAgent: string | null }[] = [];
-  const doc = (version: number) => ({
+  const doc = (version: number): LegalDocumentRecord => ({
     type: 'terms',
     language: 'en',
     version,
     title: 'Terms',
-    sections: [{ heading: 'Intro', paragraphs: ['Hello'] }],
+    sections: [{ heading: 'Intro', blocks: [{ type: 'text', text: 'Hello' }] }],
     effectiveDate: '2026-01-01',
     isPublished: true,
   });

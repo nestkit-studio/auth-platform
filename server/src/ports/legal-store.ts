@@ -1,6 +1,16 @@
+export const LEGAL_TONES = ['info', 'warning', 'danger', 'success', 'neutral'] as const;
+
+/** Блоки тексту. Клієнт без підтримки якогось типу бачить його спрощеним (див. `toPlainParagraphs`). */
+export type LegalBlock =
+  | { type: 'text'; text: string }
+  | { type: 'bullets'; items: string[] }
+  | { type: 'subheading'; text: string }
+  | { type: 'table'; headers: string[]; rows: string[][] }
+  | { type: 'highlight'; title: string; text: string; tone: (typeof LEGAL_TONES)[number] };
+
 export interface LegalSection {
   heading?: string;
-  paragraphs: string[];
+  blocks: LegalBlock[];
 }
 
 export interface LegalDocumentRecord {
@@ -9,9 +19,32 @@ export interface LegalDocumentRecord {
   version: number;
   title: string;
   sections: LegalSection[];
-  /** Дата редакції YYYY-MM-DD, що показується користувачам. */
+  /** Дата набуття чинності YYYY-MM-DD: до неї версію користувачі не бачать і не мусять приймати. */
   effectiveDate: string;
   isPublished: boolean;
+  /** Суттєва зміна вимагає нового прийняття, несуттєва лише публікується. За замовчуванням суттєва. */
+  material?: boolean;
+  /** Скільки днів після набуття чинності користувач може відкласти прийняття. 0: одразу. */
+  graceDays?: number;
+  /** Що змінилось, для екрана повторного прийняття. */
+  changeSummary?: string | null;
+  publishedAt?: Date | null;
+  createdAt?: Date | null;
+  updatedAt?: Date | null;
+}
+
+/** Керування документами для адмінки. Версії незмінні після публікації. */
+export interface LegalAdminStore {
+  listAll(): Promise<LegalDocumentRecord[]>;
+  find(type: string, language: string, version: number): Promise<LegalDocumentRecord | null>;
+  insert(doc: LegalDocumentRecord): Promise<void>;
+  update(
+    type: string,
+    language: string,
+    version: number,
+    patch: Partial<Omit<LegalDocumentRecord, 'type' | 'language' | 'version'>>,
+  ): Promise<void>;
+  delete(type: string, language: string, version: number): Promise<void>;
 }
 
 export interface AcceptanceMeta {

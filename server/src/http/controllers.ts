@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   NotFoundException,
   Optional,
@@ -19,7 +20,10 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { AuthService, ReauthProof } from '../auth/auth.service';
+import { renderLegalPage } from '../legal/legal-html';
+import { toPlainParagraphs } from '../legal/legal-content';
 import { LegalService } from '../legal/legal.service';
+import { LegalDocumentRecord } from '../ports/legal-store';
 import { RequestContext } from '../ports/login-audit-store';
 import { AuthExceptionFilter } from './auth-exception.filter';
 import { AccessTokenGuard, AuthenticatedRequest, CurrentAuth } from './guards';
@@ -293,6 +297,23 @@ export class MeController {
   }
 }
 
+/** Версії цього набору полів не змінюються без нового значення `format`. */
+function publicDoc(d: LegalDocumentRecord & { isFallback: boolean }, rich: boolean) {
+  return {
+    type: d.type,
+    language: d.language,
+    version: d.version,
+    title: d.title,
+    effectiveDate: d.effectiveDate,
+    changeSummary: d.changeSummary ?? null,
+    isFallback: d.isFallback,
+    sections: rich ? d.sections : toPlainParagraphs(d.sections),
+  };
+}
+
+const LEGAL_PARAMS = (type: string, lang?: string) =>
+  /^[a-zA-Z0-9_-]{1,32}$/.test(type) && (lang === undefined || /^[a-zA-Z-]{2,10}$/.test(lang));
+
 @Controller('legal')
 @UseFilters(AuthExceptionFilter)
 export class LegalController {
@@ -303,13 +324,23 @@ export class LegalController {
     return this.must().listPublished();
   }
 
+  /** `format=rich` віддає блоки (таблиці, підзаголовки, виділення), без нього плоскі абзаци для старих клієнтів. */
   @Get(':type')
-  async get(@Param('type') type: string, @Query('lang') lang?: string) {
-    if (!/^[a-z_-]{1,32}$/.test(type) || (lang !== undefined && !/^[a-zA-Z-]{2,10}$/.test(lang))) {
-      throw new BadRequestException({ reason: 'validation' });
-    }
-    const d = await this.must().getPublished(type, lang ?? 'en');
-    return { type: d.type, version: d.version, title: d.title, effectiveDate: d.effectiveDate, sections: d.sections };
+  async get(@Param('type') type: string, @Query('lang') lang?: string, @Query('format') format?: string) {
+    if (!LEGAL_PARAMS(type, lang)) throw new BadRequestException({ reason: 'validation' });
+    return publicDoc(await this.must().getPublished(type, lang ?? 'en'), format === 'rich');
+  }
+
+  /** Готова сторінка для URL політики в магазинах і листах. Суворий CSP: ні скриптів, ні зовнішніх ресурсів. */
+  @Get(':type/page')
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  @Header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Cache-Control', 'public, max-age=300')
+  async page(@Param('type') type: string, @Query('lang') lang?: string) {
+    if (!LEGAL_PARAMS(type, lang)) throw new BadRequestException({ reason: 'validation' });
+    const doc = await this.must().getPublished(type, lang ?? 'en');
+    return renderLegalPage(doc, { lang: doc.language });
   }
 
   private must(): LegalService {

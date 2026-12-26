@@ -65,7 +65,9 @@ describe('AuthCoreModule', () => {
     }).compile();
 
     const status = await mod.get(LegalService).getStatus('u1');
-    expect(status.pending).toEqual([{ type: 'terms', version: 2, effectiveDate: '2026-01-01' }]);
+    expect(status.pending).toEqual([
+      { type: 'terms', version: 2, effectiveDate: '2026-01-01', changeSummary: null, requiredBy: null, blocking: true },
+    ]);
 
     const tokens = mod.get(OneTimeTokenService);
     const code = await tokens.issueCode('u1', 'verify', { ttlMs: 60_000 });

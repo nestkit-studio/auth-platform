@@ -49,6 +49,12 @@ export interface LegalDocumentRowShape {
   sections: string;
   effectiveDate: string;
   isPublished: boolean;
+  material: boolean;
+  graceDays: number;
+  changeSummary: string | null;
+  publishedAt: Date | null;
+  createdAt: Date | null;
+  updatedAt: Date | null;
 }
 export interface LegalConsentRowShape {
   id: number;
@@ -164,6 +170,12 @@ export function createAuthCoreEntities(options: AuthCoreEntityOptions = {}): Ent
         sections: { type: 'text' },
         effectiveDate: { type: String, length: 10 },
         isPublished: { type: Boolean, default: false },
+        material: { type: Boolean, default: true },
+        graceDays: { type: Number, default: 0 },
+        changeSummary: { type: 'text', nullable: true },
+        publishedAt: date(true),
+        createdAt: date(true),
+        updatedAt: date(true),
       },
     }),
     new EntitySchema<LegalConsentRowShape>({

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, IsNull, MoreThan } from 'typeorm';
-import { AcceptanceMeta, ConsentRecord, LegalDocumentRecord, LegalStore } from '../ports/legal-store';
+import { AcceptanceMeta, ConsentRecord, LegalAdminStore, LegalDocumentRecord, LegalStore } from '../ports/legal-store';
 import { LockState, LoginThrottleStore, SocialProvider, SocialTokenStore } from '../ports/auth-ports';
 import { LoginAuditStore, LoginEvent } from '../ports/login-audit-store';
 import { SessionRecord, SessionStore } from '../ports/session-store';
@@ -161,7 +161,7 @@ export class TypeOrmLoginAuditStore implements LoginAuditStore {
 }
 
 @Injectable()
-export class TypeOrmLegalStore implements LegalStore {
+export class TypeOrmLegalStore implements LegalStore, LegalAdminStore {
   constructor(private readonly ds: DataSource) {}
 
   async listPublished(): Promise<LegalDocumentRecord[]> {
@@ -181,6 +181,34 @@ export class TypeOrmLegalStore implements LegalStore {
     const out: Record<string, number> = {};
     for (const r of rows) out[r.type] = Math.max(out[r.type] ?? 0, r.version);
     return out;
+  }
+
+  // --- LegalAdminStore ---
+
+  async listAll(): Promise<LegalDocumentRecord[]> {
+    return (await this.ds.getRepository<LegalDocumentRowShape>(LegalDocumentRow).find()).map(toRecord);
+  }
+
+  async find(type: string, language: string, version: number): Promise<LegalDocumentRecord | null> {
+    const row = await this.ds.getRepository<LegalDocumentRowShape>(LegalDocumentRow).findOneBy({ type, language, version });
+    return row ? toRecord(row) : null;
+  }
+
+  async insert(doc: LegalDocumentRecord): Promise<void> {
+    await this.ds.getRepository<LegalDocumentRowShape>(LegalDocumentRow).insert(toRow(doc) as never);
+  }
+
+  async update(
+    type: string,
+    language: string,
+    version: number,
+    patch: Partial<Omit<LegalDocumentRecord, 'type' | 'language' | 'version'>>,
+  ): Promise<void> {
+    await this.ds.getRepository<LegalDocumentRowShape>(LegalDocumentRow).update({ type, language, version }, toRow(patch) as never);
+  }
+
+  async delete(type: string, language: string, version: number): Promise<void> {
+    await this.ds.getRepository<LegalDocumentRowShape>(LegalDocumentRow).delete({ type, language, version });
   }
 
   async listConsents(userId: string): Promise<ConsentRecord[]> {
@@ -209,16 +237,13 @@ export class TypeOrmLegalStore implements LegalStore {
   }
 }
 
-function toRecord(r: {
-  type: string;
-  language: string;
-  version: number;
-  title: string;
-  sections: string;
-  effectiveDate: string;
-  isPublished: boolean;
-}): LegalDocumentRecord {
+function toRecord(r: LegalDocumentRowShape): LegalDocumentRecord {
   return { ...r, sections: JSON.parse(r.sections) };
+}
+
+function toRow(d: Partial<LegalDocumentRecord>): Partial<LegalDocumentRowShape> {
+  const { sections, ...rest } = d;
+  return { ...rest, ...(sections ? { sections: JSON.stringify(sections) } : {}) } as Partial<LegalDocumentRowShape>;
 }
 
 /** Сховище refresh-токенів провайдерів. Загортайте в `EncryptingSocialTokenStore`: сюди має потрапляти лише шифротекст. */

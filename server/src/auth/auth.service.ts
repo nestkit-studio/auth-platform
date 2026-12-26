@@ -1,3 +1,4 @@
+import { ConsentService, consentSubject } from '../consent/consent.service';
 import { LegalService } from '../legal/legal.service';
 import {
   AccountDeletionHook,
@@ -96,6 +97,8 @@ export interface AuthDeps {
   deletionHooks?: AccountDeletionHook[];
   /** Журнал входів і сповіщення про новий пристрій. */
   audit?: LoginAuditStore;
+  /** Згоди за категоріями: потрапляють в експорт і стираються разом з акаунтом. */
+  consents?: ConsentService;
   /** Якщо є, реєстрація вимагає прийняти поточні версії обов'язкових документів і пише згоду. */
   legal?: LegalService;
   breach?: PasswordBreachChecker;
@@ -407,11 +410,14 @@ export class AuthService {
     if (this.o.requireReauthForExport) {
       await this.assertReauth(user, typeof proof === 'string' ? { password: proof } : proof);
     }
-    const [identities, consents, logins, data] = await Promise.all([
+    const subject = consentSubject.user(userId);
+    const [identities, consents, logins, data, choices, choiceLog] = await Promise.all([
       this.d.users.listIdentities?.(userId) ?? [],
       this.d.legal?.consentHistory(userId) ?? [],
       this.d.audit?.recent(userId, 500) ?? [],
       this.d.exporter?.export(userId) ?? {},
+      this.d.consents?.get(subject) ?? [],
+      this.d.consents?.history(subject, 1000) ?? [],
     ]);
     return {
       format: 'auth-core.export/1',
@@ -424,6 +430,19 @@ export class AuthService {
         acceptedAt: c.acceptedAt.toISOString(),
         ip: c.ip,
         userAgent: c.userAgent,
+      })),
+      consentChoices: choices.map((c) => ({
+        category: c.category,
+        granted: c.granted,
+        decided: c.decided,
+        updatedAt: c.updatedAt?.toISOString() ?? null,
+      })),
+      consentChoiceLog: choiceLog.map((l) => ({
+        category: l.category,
+        granted: l.granted,
+        at: l.at.toISOString(),
+        ip: l.ip,
+        userAgent: l.userAgent,
       })),
       loginHistory: logins.map((l) => ({
         at: l.at.toISOString(),
@@ -572,6 +591,7 @@ export class AuthService {
   private async erase(user: AuthUser): Promise<void> {
     for (const hook of this.d.deletionHooks ?? []) await hook.beforeDelete(user.id);
     await this.revokeAppleToken(user.id);
+    await this.d.consents?.erase(consentSubject.user(user.id));
     await this.d.sessions.revokeAll(user.id);
     await this.d.users.delete(user.id);
     await this.emit({ type: 'account_deleted', userId: user.id, email: user.email });

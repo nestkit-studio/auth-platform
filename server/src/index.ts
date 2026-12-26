@@ -10,3 +10,8 @@ export * from './ports/auth-ports';
 export * from './ports/session-store';
 export * from './ports/login-audit-store';
 export * from './sessions/session.service';
+export * from './legal/legal-content';
+export * from './legal/legal-html';
+export * from './legal/legal-admin.service';
+export * from './consent/consent.service';
+export * from './ports/consent-store';

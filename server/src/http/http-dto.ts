@@ -1,6 +1,13 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
   IsEmail,
+  IsInt,
+  Matches,
+  Max,
+  Min,
   IsIn,
   IsNotEmpty,
   IsObject,
@@ -100,4 +107,18 @@ export function isValidVersions(v: unknown): v is Record<string, number> {
     entries.length <= 10 &&
     entries.every(([k, n]) => k.length > 0 && k.length <= 32 && Number.isInteger(n) && (n as number) > 0 && (n as number) < 1_000_000)
   );
+}
+
+export class LegalDraftBody {
+  @IsString() @Length(1, 200) title!: string;
+  @IsArray() @ArrayMaxSize(100) sections!: unknown[];
+  @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) effectiveDate!: string;
+  @IsOptional() @IsBoolean() material?: boolean;
+  @IsOptional() @IsInt() @Min(0) @Max(365) graceDays?: number;
+  @IsOptional() @IsString() @MaxLength(2000) changeSummary?: string | null;
+}
+
+export class LegalCreateBody extends LegalDraftBody {
+  @IsString() @MaxLength(32) type!: string;
+  @IsString() @MaxLength(10) language!: string;
 }

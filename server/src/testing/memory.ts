@@ -7,6 +7,7 @@ import {
   SocialProvider,
   UserStore,
 } from '../ports/auth-ports';
+import { ConsentChoice, ConsentLogEntry, ConsentStore } from '../ports/consent-store';
 import { LoginAuditStore, LoginEvent } from '../ports/login-audit-store';
 import { MailMessage, MailPort } from '../ports/mail-port';
 import { SessionRecord, SessionStore } from '../ports/session-store';
@@ -185,3 +186,28 @@ export const fakeHasher: PasswordHasher = {
   hash: async (p) => `h(${p})`,
   verify: async (p, h) => h === `h(${p})`,
 };
+
+export class MemoryConsentStore implements ConsentStore {
+  choices = new Map<string, Map<string, ConsentChoice>>();
+  log = new Map<string, ConsentLogEntry[]>();
+  async get(subject: string) {
+    return [...(this.choices.get(subject)?.values() ?? [])];
+  }
+  async save(subject: string, changes: { category: string; granted: boolean }[], at: Date, meta: { ip?: string; userAgent?: string }) {
+    const m = this.choices.get(subject) ?? new Map<string, ConsentChoice>();
+    this.choices.set(subject, m);
+    const log = this.log.get(subject) ?? [];
+    this.log.set(subject, log);
+    for (const c of changes) {
+      m.set(c.category, { category: c.category, granted: c.granted, updatedAt: at });
+      log.push({ category: c.category, granted: c.granted, at, ip: meta.ip ?? null, userAgent: meta.userAgent ?? null });
+    }
+  }
+  async history(subject: string, limit: number) {
+    return (this.log.get(subject) ?? []).slice(-limit).reverse();
+  }
+  async erase(subject: string) {
+    this.choices.delete(subject);
+    this.log.delete(subject);
+  }
+}
