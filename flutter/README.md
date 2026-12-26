@@ -6,7 +6,7 @@ Flutter-пакет зі спільними auth- та legal-потоками д�
 
 Бекенд-пара: `../auth-core` (NestJS).
 
-> Повний довідник «що вже є»: [`docs/FEATURES.md`](docs/FEATURES.md). Плани: `docs/PLAN.md`.
+> Підключення покроково: [`docs/INTEGRATION.md`](docs/INTEGRATION.md). Повний довідник «що вже є»: [`docs/FEATURES.md`](docs/FEATURES.md). Плани: `docs/PLAN.md`.
 
 ## Принципи
 
