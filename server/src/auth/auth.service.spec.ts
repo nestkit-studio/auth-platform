@@ -12,6 +12,7 @@ import {
   UserStore,
 } from '../ports/auth-ports';
 import { MailMessage, MailPort } from '../ports/mail-port';
+import { LoginAuditStore, LoginEvent } from '../ports/login-audit-store';
 import { TokenRecord, TokenStore } from '../ports/token-store';
 import { OneTimeTokenService } from '../tokens/one-time-token.service';
 
@@ -42,6 +43,11 @@ class MemUsers implements UserStore {
   }
   async markEmailVerified(id: string) {
     const u = this.users.get(id)!;
+    u.emailVerifiedAt ??= new Date();
+  }
+  async updateEmail(id: string, email: string) {
+    const u = this.users.get(id)!;
+    u.email = email;
     u.emailVerifiedAt ??= new Date();
   }
   async setPasswordHash(id: string, h: string | null) {
@@ -101,7 +107,27 @@ const hasher: PasswordHasher = {
   verify: async (p, h) => h === `h(${p})`,
 };
 
-function setup(opts: Partial<AuthServiceOptions> = {}, social?: Record<string, SocialProfile>) {
+class MemAudit implements LoginAuditStore {
+  events: LoginEvent[] = [];
+  async record(e: LoginEvent) {
+    this.events.push(e);
+  }
+  async hasAnySuccess(u: string) {
+    return this.events.some((e) => e.userId === u && e.success);
+  }
+  async hasSeenDevice(u: string, d: string) {
+    return this.events.some((e) => e.userId === u && e.success && e.deviceId === d);
+  }
+  async recent(u: string, limit: number) {
+    return this.events.filter((e) => e.userId === u).slice(-limit).reverse();
+  }
+}
+
+function setup(
+  opts: Partial<AuthServiceOptions> = {},
+  social?: Record<string, SocialProfile>,
+  audit?: MemAudit,
+) {
   let now = new Date('2026-01-01T12:00:00Z');
   const users = new MemUsers();
   const mails: MailMessage[] = [];
@@ -133,6 +159,7 @@ function setup(opts: Partial<AuthServiceOptions> = {}, social?: Record<string, S
         : undefined,
       exporter: { export: async (id) => ({ things: [`of:${id}`] }) },
       deletionHooks: [{ beforeDelete: async (id) => void deleted.push(id) }],
+      audit,
     },
     { verification: 'code', now: () => now, ...opts },
   );
@@ -363,5 +390,106 @@ describe('AuthService: account data', () => {
     await s.svc.socialLogin('google', 't1');
     await s.svc.deleteAccount('u1');
     expect(s.users.users.size).toBe(0);
+  });
+});
+
+describe('AuthService: login audit and new device', () => {
+  const verifiedUser = async (audit: MemAudit) => {
+    const s = setup({}, undefined, audit);
+    const code = await registered(s);
+    await s.svc.verifyEmailWithCode('a@b.c', code);
+    s.mails.length = 0;
+    return s;
+  };
+
+  it('does not email on the very first login, then emails on an unseen device', async () => {
+    const audit = new MemAudit();
+    const s = await verifiedUser(audit);
+    await s.svc.login({ email: 'a@b.c', password: 'password1' }, { deviceId: 'd1', deviceName: 'Pixel' });
+    expect(s.mails).toHaveLength(0);
+
+    await s.svc.login({ email: 'a@b.c', password: 'password1' }, { deviceId: 'd1' });
+    expect(s.mails).toHaveLength(0);
+
+    await s.svc.login(
+      { email: 'a@b.c', password: 'password1' },
+      { deviceId: 'd2', deviceName: 'iPad', ip: '1.2.3.4' },
+    );
+    expect(s.mails).toHaveLength(1);
+    expect(s.mails[0]).toMatchObject({
+      to: 'a@b.c',
+      template: 'new-device',
+      params: { device: 'iPad', ip: '1.2.3.4' },
+    });
+  });
+
+  it('records failures and exposes recent logins', async () => {
+    const audit = new MemAudit();
+    const s = await verifiedUser(audit);
+    await reason(s.svc.login({ email: 'a@b.c', password: 'wrong-wrong' }, { ip: '9.9.9.9' }));
+    await s.svc.login({ email: 'a@b.c', password: 'password1' });
+    const recent = await s.svc.recentLogins('u1');
+    expect(recent.map((e) => e.success)).toEqual([true, false]);
+    expect(recent[1]).toMatchObject({ ip: '9.9.9.9', method: 'password' });
+  });
+
+  it('works without an audit store', async () => {
+    const s = setup();
+    const code = await registered(s);
+    await s.svc.verifyEmailWithCode('a@b.c', code);
+    expect(await s.svc.recentLogins('u1')).toEqual([]);
+  });
+});
+
+describe('AuthService: change email', () => {
+  const verifiedUser = async () => {
+    const s = setup();
+    const code = await registered(s);
+    await s.svc.verifyEmailWithCode('a@b.c', code);
+    s.mails.length = 0;
+    s.advance(61_000);
+    return s;
+  };
+
+  it('sends a code to the new address and switches after confirmation', async () => {
+    const s = await verifiedUser();
+    await s.svc.requestEmailChange('u1', 'New@B.c', 'password1');
+    expect(s.mails[0]).toMatchObject({ to: 'new@b.c', template: 'confirm-new-email' });
+    await s.svc.confirmEmailChange('u1', 'new@b.c', s.mails[0].params.code!);
+    expect(s.users.users.get('u1')!.email).toBe('new@b.c');
+    expect(s.mails[1]).toMatchObject({ to: 'a@b.c', template: 'email-changed', params: { newEmail: 'new@b.c' } });
+  });
+
+  it('needs the password, a different address and a free address', async () => {
+    const s = await verifiedUser();
+    await registered(s, 'taken@b.c');
+    s.advance(61_000);
+    expect(await reason(s.svc.requestEmailChange('u1', 'x@b.c'))).toBe('wrong_password');
+    expect(await reason(s.svc.requestEmailChange('u1', 'a@b.c', 'password1'))).toBe('email_unchanged');
+    expect(await reason(s.svc.requestEmailChange('u1', 'taken@b.c', 'password1'))).toBe('email_taken');
+  });
+
+  it('a code for one address cannot confirm another', async () => {
+    const s = await verifiedUser();
+    await s.svc.requestEmailChange('u1', 'one@b.c', 'password1');
+    const code = s.mails[0].params.code!;
+    expect(await reason(s.svc.confirmEmailChange('u1', 'two@b.c', code))).toBe('invalid_code');
+    expect(s.users.users.get('u1')!.email).toBe('a@b.c');
+  });
+
+  it('link mode confirms by token and refuses another user', async () => {
+    const s = setup({
+      verification: 'link',
+      linkBase: { verifyEmail: 'https://app/verify', resetPassword: 'https://app/reset' },
+    });
+    await s.svc.register({ email: 'a@b.c', password: 'password1' });
+    await s.svc.verifyEmailWithToken(new URL(s.mails[0].params.link!).searchParams.get('token')!);
+    s.advance(61_000);
+    await s.svc.requestEmailChange('u1', 'new@b.c', 'password1');
+    const url = new URL(s.mails.at(-1)!.params.link!);
+    expect(url.searchParams.get('email')).toBe('new@b.c');
+    const token = url.searchParams.get('token')!;
+    await s.svc.register({ email: 'other@b.c', password: 'password1' });
+    expect(await reason(s.svc.confirmEmailChange('u2', 'new@b.c', token))).toBe('invalid_code');
   });
 });

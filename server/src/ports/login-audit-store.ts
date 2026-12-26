@@ -1,0 +1,28 @@
+export interface RequestContext {
+  ip?: string;
+  userAgent?: string;
+  /** Стабільний ідентифікатор пристрою з клієнта (не серійний номер). */
+  deviceId?: string;
+  deviceName?: string;
+}
+
+export type LoginMethod = 'password' | 'google' | 'apple' | 'verify';
+
+export interface LoginEvent {
+  userId: string | null;
+  email: string;
+  method: LoginMethod;
+  success: boolean;
+  at: Date;
+  ip: string | null;
+  userAgent: string | null;
+  deviceId: string | null;
+}
+
+/** Журнал входів: для сповіщень про новий пристрій і розслідування. */
+export interface LoginAuditStore {
+  record(event: LoginEvent): Promise<void>;
+  hasAnySuccess(userId: string): Promise<boolean>;
+  hasSeenDevice(userId: string, deviceId: string): Promise<boolean>;
+  recent(userId: string, limit: number): Promise<LoginEvent[]>;
+}

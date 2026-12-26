@@ -23,6 +23,8 @@ export interface UserStore {
   findByIdentity(provider: SocialProvider, providerUserId: string): Promise<AuthUser | null>;
   create(data: CreateUserData): Promise<AuthUser>;
   markEmailVerified(userId: string): Promise<void>;
+  /** Змінює email (вже lowercase) і лишає його підтвердженим. */
+  updateEmail(userId: string, email: string): Promise<void>;
   setPasswordHash(userId: string, passwordHash: string | null): Promise<void>;
   linkIdentity(userId: string, provider: SocialProvider, providerUserId: string): Promise<void>;
   /** М'яке чи жорстке видалення вирішує проєкт; пов'язані дані чистить `AccountDeletionHook`. */

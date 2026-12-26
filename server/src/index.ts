@@ -7,3 +7,6 @@ export * from './tokens/one-time-token.service';
 export * from './auth-core.module';
 export * from './auth/auth.service';
 export * from './ports/auth-ports';
+export * from './ports/session-store';
+export * from './ports/login-audit-store';
+export * from './sessions/session.service';

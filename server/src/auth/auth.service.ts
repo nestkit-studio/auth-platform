@@ -1,4 +1,5 @@
 import { MailPort } from '../ports/mail-port';
+import { LoginAuditStore, LoginMethod, RequestContext } from '../ports/login-audit-store';
 import {
   AccountDeletionHook,
   AuthSession,
@@ -26,6 +27,7 @@ export type AuthErrorReason =
   | 'invalid_code'
   | 'expired_code'
   | 'too_many_attempts'
+  | 'email_unchanged'
   | 'not_found';
 
 /** Без HTTP: адаптер проєкту мапить причину на статус (див. docs/CONTRACT.md). */
@@ -61,6 +63,8 @@ export interface AuthDeps {
   social?: Partial<Record<SocialProvider, SocialVerifier>>;
   exporter?: UserDataExporter;
   deletionHooks?: AccountDeletionHook[];
+  /** Журнал входів і сповіщення про новий пристрій. */
+  audit?: LoginAuditStore;
 }
 
 export interface PublicUser {
@@ -74,6 +78,7 @@ export interface PublicUser {
 const VERIFY = 'verify-email';
 const RESET = 'reset-password';
 const RESET_EXCHANGED = 'reset-password-exchanged';
+const CHANGE_EMAIL = 'change-email';
 const DEFAULT_LOCALE = 'en';
 
 /**
@@ -121,7 +126,10 @@ export class AuthService {
     await this.sendVerification(user);
   }
 
-  async login(input: { email: string; password: string }): Promise<AuthSession> {
+  async login(
+    input: { email: string; password: string },
+    ctx: RequestContext = {},
+  ): Promise<AuthSession> {
     const email = normalize(input.email);
     const now = this.o.now();
     const lock = await this.d.throttle.get(email);
@@ -133,12 +141,14 @@ export class AuthService {
       ? await this.d.hasher.verify(input.password, user.passwordHash)
       : (await this.d.hasher.hash(input.password), false);
     if (!user || !ok) {
+      await this.audit(user ?? null, email, 'password', false, ctx);
       const next = await this.d.throttle.recordFailure(email, this.o.maxLoginFailures, this.o.lockMs, now);
       if (next.lockedUntil && next.lockedUntil > now) throw new AuthError('account_locked');
       throw new AuthError('invalid_credentials');
     }
     await this.d.throttle.reset(email);
     if (!user.emailVerifiedAt && !this.o.allowUnverifiedLogin) throw new AuthError('email_not_verified');
+    await this.afterLogin(user, 'password', ctx);
     return this.d.sessions.issue(user);
   }
 
@@ -218,14 +228,21 @@ export class AuthService {
     return this.d.sessions.issue(user); // поточний пристрій лишається в системі
   }
 
-  async socialLogin(provider: SocialProvider, idToken: string): Promise<AuthSession> {
+  async socialLogin(
+    provider: SocialProvider,
+    idToken: string,
+    ctx: RequestContext = {},
+  ): Promise<AuthSession> {
     const verifier = this.d.social?.[provider];
     if (!verifier) throw new AuthError('social_unavailable');
     const profile = await verifier.verify(idToken);
     if (!profile.emailVerified) throw new AuthError('social_email_unverified');
 
     const linked = await this.d.users.findByIdentity(provider, profile.providerUserId);
-    if (linked) return this.d.sessions.issue(linked);
+    if (linked) {
+      await this.afterLogin(linked, provider, ctx);
+      return this.d.sessions.issue(linked);
+    }
 
     const email = normalize(profile.email);
     const existing = await this.d.users.findByEmail(email);
@@ -238,6 +255,7 @@ export class AuthService {
         await this.d.sessions.revokeAll(existing.id);
       }
       await this.d.users.linkIdentity(existing.id, provider, profile.providerUserId);
+      await this.afterLogin(existing, provider, ctx);
       return this.d.sessions.issue(existing);
     }
     const created = await this.d.users.create({
@@ -247,6 +265,7 @@ export class AuthService {
       emailVerified: true,
     });
     await this.d.users.linkIdentity(created.id, provider, profile.providerUserId);
+    await this.afterLogin(created, provider, ctx);
     return this.d.sessions.issue(created);
   }
 
@@ -283,8 +302,112 @@ export class AuthService {
     await this.d.users.delete(userId);
   }
 
+  /**
+   * Крок 1 зміни email: код (або лінк) іде на НОВУ адресу. Для акаунта з паролем
+   * потрібен пароль, інакше вкрадена сесія захопила б акаунт.
+   */
+  async requestEmailChange(userId: string, newEmailRaw: string, password?: string): Promise<void> {
+    const user = await this.mustFindById(userId);
+    const newEmail = normalize(newEmailRaw);
+    if (user.passwordHash) {
+      if (!password || !(await this.d.hasher.verify(password, user.passwordHash))) {
+        throw new AuthError('wrong_password');
+      }
+    }
+    if (newEmail === user.email) throw new AuthError('email_unchanged');
+    if (await this.d.users.findByEmail(newEmail)) throw new AuthError('email_taken');
+    this.assertCooldown(`email:${userId}`);
+
+    const purpose = `${CHANGE_EMAIL}:${newEmail}`;
+    const opts = { ttlMs: this.o.verifyTtlMs };
+    const secret =
+      this.o.verification === 'code'
+        ? await this.d.tokens.issueCode(userId, purpose, opts)
+        : await this.d.tokens.issueToken(userId, purpose, opts);
+    await this.d.mail.send({
+      to: newEmail,
+      template: 'confirm-new-email',
+      locale: user.locale,
+      params: {
+        newEmail,
+        ...(this.o.verification === 'code'
+          ? { code: secret }
+          : { link: `${this.link('verifyEmail', secret)}&email=${encodeURIComponent(newEmail)}` }),
+      },
+    });
+  }
+
+  /** Крок 2: підтвердження новою поштою. Стару адресу сповіщаємо про зміну. */
+  async confirmEmailChange(userId: string, newEmailRaw: string, secret: string): Promise<void> {
+    const user = await this.mustFindById(userId);
+    const newEmail = normalize(newEmailRaw);
+    const purpose = `${CHANGE_EMAIL}:${newEmail}`;
+    if (this.o.verification === 'code') {
+      await this.consume(() => this.d.tokens.verifyCode(userId, purpose, secret));
+    } else {
+      const owner = await this.consume(() => this.d.tokens.verifyToken(purpose, secret));
+      if (owner !== userId) throw new AuthError('invalid_code');
+    }
+    if (await this.d.users.findByEmail(newEmail)) throw new AuthError('email_taken');
+    const oldEmail = user.email;
+    await this.d.users.updateEmail(userId, newEmail);
+    await this.d.mail.send({
+      to: oldEmail,
+      template: 'email-changed',
+      locale: user.locale,
+      params: { newEmail },
+    });
+  }
+
+  /** Останні входи для екрана безпеки. Порожньо, якщо журнал не підключено. */
+  async recentLogins(userId: string, limit = 20) {
+    return (await this.d.audit?.recent(userId, limit)) ?? [];
+  }
+
   async logoutAll(userId: string): Promise<void> {
     await this.d.sessions.revokeAll(userId);
+  }
+
+  private async audit(
+    user: AuthUser | null,
+    email: string,
+    method: LoginMethod,
+    success: boolean,
+    ctx: RequestContext,
+  ): Promise<void> {
+    await this.d.audit?.record({
+      userId: user?.id ?? null,
+      email,
+      method,
+      success,
+      at: this.o.now(),
+      ip: ctx.ip ?? null,
+      userAgent: ctx.userAgent ?? null,
+      deviceId: ctx.deviceId ?? null,
+    });
+  }
+
+  /** Журнал + лист «вхід з нового пристрою» (не для першого входу взагалі). */
+  private async afterLogin(user: AuthUser, method: LoginMethod, ctx: RequestContext): Promise<void> {
+    const audit = this.d.audit;
+    if (!audit) return;
+    const notify =
+      ctx.deviceId !== undefined &&
+      (await audit.hasAnySuccess(user.id)) &&
+      !(await audit.hasSeenDevice(user.id, ctx.deviceId));
+    await this.audit(user, user.email, method, true, ctx);
+    if (notify) {
+      await this.d.mail.send({
+        to: user.email,
+        template: 'new-device',
+        locale: user.locale,
+        params: {
+          device: ctx.deviceName ?? ctx.userAgent ?? 'unknown device',
+          ip: ctx.ip,
+          at: this.o.now().toISOString(),
+        },
+      });
+    }
   }
 
   private async finishVerification(user: AuthUser): Promise<AuthSession> {
