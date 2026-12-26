@@ -1,0 +1,62 @@
+import 'package:flutter/foundation.dart';
+
+import '../models/auth_kit_exception.dart';
+
+enum FlowStatus { idle, loading, success, failure }
+
+/// Shared state for one async flow: status plus the last error code.
+abstract class FlowController extends ChangeNotifier {
+  FlowStatus _status = FlowStatus.idle;
+  AuthErrorCode? _error;
+  bool _disposed = false;
+
+  FlowStatus get status => _status;
+  AuthErrorCode? get error => _error;
+  bool get isLoading => _status == FlowStatus.loading;
+
+  /// Runs [action], mapping any failure to [AuthErrorCode]. Returns whether it
+  /// succeeded. Ignored while another run is in flight.
+  @protected
+  Future<bool> run(Future<void> Function() action) async {
+    if (isLoading) return false;
+    _status = FlowStatus.loading;
+    _error = null;
+    notify();
+    try {
+      await action();
+      _status = FlowStatus.success;
+      notify();
+      return true;
+    } on AuthKitException catch (e) {
+      _fail(e.code);
+    } catch (_) {
+      _fail(AuthErrorCode.unknown);
+    }
+    return false;
+  }
+
+  void _fail(AuthErrorCode code) {
+    _status = FlowStatus.failure;
+    _error = code;
+    notify();
+  }
+
+  void clearError() {
+    if (_error == null) return;
+    _error = null;
+    _status = FlowStatus.idle;
+    notify();
+  }
+
+  /// Safe after dispose: an in-flight request may finish once the screen is gone.
+  @protected
+  void notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
