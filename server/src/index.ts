@@ -21,3 +21,4 @@ export * from './ports/invitation-store';
 export * from './nudges/nudge.service';
 export * from './nudges/verify-email-rule';
 export * from './ports/nudge-store';
+export * from './ports/bot-check';

@@ -7,6 +7,7 @@ import 'dio_backend_test.dart' show FakeAdapter, errResp, ok;
 
 void main() {
   invitationTests();
+  captchaTests();
 
   test('prefix, per-route overrides, headers and the configureDio hook all reach the request', () async {
     final adapter = FakeAdapter()
@@ -100,6 +101,51 @@ void invitationTests() {
       final c = kit.invitations();
       expect(await c.invite(scopeType: 'home', scopeId: 'h1', email: 'a@example.com', role: 'member'), isFalse, reason: reason);
       expect(c.error, code, reason: reason);
+    }
+  });
+}
+
+void captchaTests() {
+  test('captcha: the token goes in X-Captcha-Token for protected actions, and a refusal maps to a code', () async {
+    final adapter = FakeAdapter();
+    final asked = <String>[];
+    final kit = AuthKitConfig(
+      baseUrl: 'https://x',
+      storage: MemorySessionStorage(),
+      configureDio: (d) => d.httpClientAdapter = adapter,
+      captchaToken: (action) async {
+        asked.add(action);
+        return action == 'forgot' ? null : 'tok-$action';
+      },
+    ).build();
+    adapter.routes['POST /auth/register'] = (o) => o.headers['X-Captcha-Token'] == 'tok-register' ? ok() : errResp(400, 'captcha_required');
+    adapter.routes['POST /auth/login'] = (o) => o.headers['X-Captcha-Token'] == 'tok-login' ? errResp(400, 'captcha_failed') : ok();
+    adapter.routes['POST /auth/forgot-password'] = (o) {
+      expect(o.headers.containsKey('X-Captcha-Token'), isFalse);
+      return errResp(400, 'captcha_required');
+    };
+    adapter.routes['POST /auth/resend-verification'] = (o) => o.headers['X-Captcha-Token'] == 'tok-resend' ? ok() : errResp(400, 'captcha_required');
+
+    final register = kit.register();
+    expect(await register.submit(email: 'a@example.com', password: 'password-1', confirmPassword: 'password-1', termsAccepted: true), isTrue);
+
+    final login = kit.login();
+    expect(await login.submit(email: 'a@example.com', password: 'password-1'), isFalse);
+    expect(login.error, AuthErrorCode.captchaFailed);
+
+    final reset = kit.resetPassword();
+    expect(await reset.requestReset('a@example.com'), isFalse);
+    expect(reset.error, AuthErrorCode.captchaRequired);
+
+    expect(await kit.resendVerification('a@example.com').resend(), isTrue);
+    expect(asked, ['register', 'login', 'forgot', 'resend']);
+  });
+
+  test('every language has text for the captcha errors', () {
+    for (final lang in ['en', 'uk', 'pl', 'de', 'cs']) {
+      final s = AuthStrings.forLocale(lang);
+      expect(s.errorFor(AuthErrorCode.captchaRequired), isNot(startsWith('error.')), reason: lang);
+      expect(s.errorFor(AuthErrorCode.captchaFailed), isNot(startsWith('error.')), reason: lang);
     }
   });
 }

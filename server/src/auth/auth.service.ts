@@ -18,6 +18,7 @@ import {
   UserStore,
 } from '../ports/auth-ports';
 import { LoginAuditStore, LoginMethod, RequestContext } from '../ports/login-audit-store';
+import { BotAction, BotCheck } from '../ports/bot-check';
 import { MailPort } from '../ports/mail-port';
 import { OneTimeTokenError, OneTimeTokenService } from '../tokens/one-time-token.service';
 
@@ -42,6 +43,8 @@ export type AuthErrorReason =
   | 'unsupported_locale'
   | 'password_already_set'
   | 'last_login_method'
+  | 'captcha_required'
+  | 'captcha_failed'
   | 'not_found';
 
 /** Без HTTP: адаптер проєкту мапить причину на статус (див. docs/CONTRACT.md). */
@@ -88,6 +91,11 @@ export interface AuthServiceOptions {
   requireReauthForPasswordless?: boolean;
   /** Помилка у фоновому завданні (лист про скидання тощо). За замовчуванням мовчки ігнорується. */
   onBackgroundError?: (error: unknown) => void;
+  /**
+   * Дії, які потребують пройденої captcha (потрібен `bots` у залежностях). За замовчуванням порожньо.
+   * Звичайний вибір: `['register', 'forgot', 'resend', 'passwordless']`; `login` додавайте, якщо бачите перебір паролів.
+   */
+  botProtection?: BotAction[];
   now?: () => Date;
 }
 
@@ -112,6 +120,8 @@ export interface AuthDeps {
   /** Разом дають змогу відкликати токен Apple при видаленні акаунта (вимога App Store 5.1.1(v)). */
   apple?: AppleAuthClient;
   socialTokens?: SocialTokenStore;
+  /** Перевірка captcha для дій з `botProtection`. */
+  bots?: BotCheck;
 }
 
 export interface PublicUser {
@@ -175,11 +185,15 @@ export class AuthService {
       requireReauthForPasswordless: true,
       deletionGraceMs: 0,
       requireReauthForExport: false,
+      botProtection: [],
       now: () => new Date(),
       ...options,
     };
     if (this.o.verification === 'link' && !this.o.linkBase) {
       throw new Error('AuthService: linkBase is required in link mode');
+    }
+    if (this.o.botProtection.length && !d.bots) {
+      throw new Error('AuthService: botProtection is set but no `bots` check was given');
     }
   }
 
@@ -197,6 +211,7 @@ export class AuthService {
     },
     ctx: RequestContext = {},
   ): Promise<void> {
+    await this.assertHuman('register', ctx);
     const email = normalize(input.email);
     await this.assertPassword(input.password, email);
     await this.assertConsent(input.acceptedVersions);
@@ -228,6 +243,7 @@ export class AuthService {
     input: { email: string; password: string },
     ctx: RequestContext = {},
   ): Promise<AuthSession> {
+    await this.assertHuman('login', ctx);
     const email = normalize(input.email);
     const now = this.o.now();
     const lock = await this.d.throttle.get(email);
@@ -275,7 +291,8 @@ export class AuthService {
    * Відповідь завжди однакова й миттєва: пошук, cooldown і лист ідуть у фоні,
    * тож за часом чи помилкою не видно, чи існує акаунт.
    */
-  async resendVerification(emailRaw: string): Promise<void> {
+  async resendVerification(emailRaw: string, ctx: RequestContext = {}): Promise<void> {
+    await this.assertHuman('resend', ctx);
     this.defer(async () => {
       const user = await this.d.users.findByEmail(normalize(emailRaw));
       if (!user || user.emailVerifiedAt || (await this.coolingDown(user.id, VERIFY))) return;
@@ -284,7 +301,8 @@ export class AuthService {
   }
 
   /** Те саме правило, що й у `resendVerification`. */
-  async forgotPassword(emailRaw: string): Promise<void> {
+  async forgotPassword(emailRaw: string, ctx: RequestContext = {}): Promise<void> {
+    await this.assertHuman('forgot', ctx);
     this.defer(async () => {
       const user = await this.d.users.findByEmail(normalize(emailRaw));
       if (!user || (await this.coolingDown(user.id, RESET))) return;
@@ -706,6 +724,20 @@ export class AuthService {
     if (!at) return 0;
     const left = this.o.resendCooldownMs - (this.o.now().getTime() - at.getTime());
     return left > 0 ? Math.ceil(left / 1000) : 0;
+  }
+
+  /**
+   * Перевіряє captcha до будь-якої роботи з даними. Відповідь не залежить від того, чи існує email, тож нічого не видає.
+   * Дію в `botProtection` без `bots` у залежностях конструктор відхиляє одразу.
+   */
+  private async assertHuman(action: BotAction, ctx: RequestContext): Promise<void> {
+    if (!this.o.botProtection.includes(action)) return;
+    if (!ctx.captchaToken) throw new AuthError('captcha_required');
+    const ok = await this.d.bots!.verify({ token: ctx.captchaToken, action, ip: ctx.ip });
+    if (!ok) {
+      await this.emit({ type: 'captcha_failed', action, ip: ctx.ip });
+      throw new AuthError('captcha_failed');
+    }
   }
 
   private defer(task: () => Promise<unknown>): void {

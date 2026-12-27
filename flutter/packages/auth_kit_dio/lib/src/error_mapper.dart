@@ -45,6 +45,8 @@ AuthKitException mapDioError(Object error) {
     'invitation_expired' => AuthErrorCode.invitationExpired,
     'already_member' => AuthErrorCode.alreadyMember,
     'invitation_forbidden' || 'forbidden' => AuthErrorCode.forbidden,
+    'captcha_required' => AuthErrorCode.captchaRequired,
+    'captcha_failed' => AuthErrorCode.captchaFailed,
     'invitation_limit' => AuthErrorCode.rateLimited,
     'unknown_scope' => AuthErrorCode.validation,
     _ => null,

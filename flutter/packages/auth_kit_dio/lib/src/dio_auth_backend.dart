@@ -34,6 +34,7 @@ class DioAuthBackend
     this.endpoints = const AuthEndpoints(),
     void Function()? onSessionExpired,
     this.onDeletionCancelled,
+    this.captchaToken,
   }) {
     final bare = Dio(BaseOptions(baseUrl: dio.options.baseUrl, headers: dio.options.headers));
     bare.httpClientAdapter = dio.httpClientAdapter;
@@ -60,6 +61,15 @@ class DioAuthBackend
 
   /// Called when signing in cancelled a scheduled account deletion: tell the user.
   final void Function()? onDeletionCancelled;
+
+  /// Gives the captcha token for an action (`register`, `login`, `forgot`, `resend`, `passwordless`), or null if
+  /// there is none yet. Called before each request the backend may protect; the app shows its captcha widget here.
+  final Future<String?> Function(String action)? captchaToken;
+
+  Future<Options?> _human(String action) async {
+    final token = await captchaToken?.call(action);
+    return token == null ? null : Options(headers: {'X-Captcha-Token': token});
+  }
 
   Future<T> _call<T>(Future<T> Function() fn) async {
     try {
@@ -88,13 +98,13 @@ class DioAuthBackend
       _call(() async => _saveSession(await dio.post<dynamic>(_e.path('verifyEmail'), data: {'token': token})));
 
   @override
-  Future<void> resendVerification(String email) =>
-      _call(() => dio.post<dynamic>(_e.path('resendVerification'), data: {'email': email}));
+  Future<void> resendVerification(String email) => _call(
+      () async => dio.post<dynamic>(_e.path('resendVerification'), data: {'email': email}, options: await _human('resend')));
 
   // PasswordResetBackend
   @override
-  Future<void> forgotPassword(String email) =>
-      _call(() => dio.post<dynamic>(_e.path('forgotPassword'), data: {'email': email}));
+  Future<void> forgotPassword(String email) => _call(
+      () async => dio.post<dynamic>(_e.path('forgotPassword'), data: {'email': email}, options: await _human('forgot')));
 
   @override
   Future<String> verifyResetCode(String email, String code) => _call(() async {
@@ -108,8 +118,10 @@ class DioAuthBackend
 
   // CredentialsBackend
   @override
-  Future<void> login(String email, String password) => _call(
-      () async => _saveSession(await dio.post<dynamic>(_e.path('login'), data: {'email': email, 'password': password})));
+  Future<void> login(String email, String password) => _call(() async => _saveSession(await dio.post<dynamic>(
+      _e.path('login'),
+      data: {'email': email, 'password': password},
+      options: await _human('login'))));
 
   @override
   Future<void> register({
@@ -118,12 +130,16 @@ class DioAuthBackend
     String? locale,
     Map<String, int>? acceptedVersions,
   }) =>
-      _call(() => dio.post<dynamic>(_e.path('register'), data: {
-            'email': email,
-            'password': password,
-            'locale': ?locale,
-            'acceptedVersions': ?acceptedVersions,
-          }));
+      _call(() async => dio.post<dynamic>(
+            _e.path('register'),
+            data: {
+              'email': email,
+              'password': password,
+              'locale': ?locale,
+              'acceptedVersions': ?acceptedVersions,
+            },
+            options: await _human('register'),
+          ));
 
   // SocialBackend
   @override

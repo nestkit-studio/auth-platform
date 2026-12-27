@@ -351,6 +351,8 @@ const _en = <String, String>{
   'error.invitationExpired': 'This invitation has expired.',
   'error.alreadyMember': 'This person is already a member.',
   'error.forbidden': 'You do not have access to this.',
+  'error.captchaRequired': 'Complete the human check first.',
+  'error.captchaFailed': 'The human check failed. Try again.',
 };
 
 const _uk = <String, String>{
@@ -443,6 +445,8 @@ const _uk = <String, String>{
   'error.invitationExpired': 'Строк запрошення минув.',
   'error.alreadyMember': 'Ця людина вже є учасником.',
   'error.forbidden': 'У вас немає доступу до цього.',
+  'error.captchaRequired': 'Спершу пройдіть перевірку, що ви не робот.',
+  'error.captchaFailed': 'Перевірка не пройдена. Спробуйте ще раз.',
 };
 
 const _pl = <String, String>{
@@ -535,6 +539,8 @@ const _pl = <String, String>{
   'error.invitationExpired': 'To zaproszenie wygasło.',
   'error.alreadyMember': 'Ta osoba jest już członkiem.',
   'error.forbidden': 'Nie masz do tego dostępu.',
+  'error.captchaRequired': 'Najpierw przejdź weryfikację, że nie jesteś robotem.',
+  'error.captchaFailed': 'Weryfikacja nie powiodła się. Spróbuj ponownie.',
 };
 
 const _de = <String, String>{
@@ -627,6 +633,8 @@ const _de = <String, String>{
   'error.invitationExpired': 'Diese Einladung ist abgelaufen.',
   'error.alreadyMember': 'Diese Person ist bereits Mitglied.',
   'error.forbidden': 'Du hast darauf keinen Zugriff.',
+  'error.captchaRequired': 'Bitte bestätige zuerst, dass du kein Roboter bist.',
+  'error.captchaFailed': 'Die Prüfung ist fehlgeschlagen. Versuche es erneut.',
 };
 
 const _cs = <String, String>{
@@ -719,6 +727,8 @@ const _cs = <String, String>{
   'error.invitationExpired': 'Platnost pozvánky vypršela.',
   'error.alreadyMember': 'Tato osoba už je členem.',
   'error.forbidden': 'K tomu nemáte přístup.',
+  'error.captchaRequired': 'Nejprve prosím potvrďte, že nejste robot.',
+  'error.captchaFailed': 'Ověření se nezdařilo. Zkuste to znovu.',
 };
 
 /// Every string key the screens use (the English table is complete by definition, a test keeps the others in step).

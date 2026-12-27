@@ -16,6 +16,7 @@ through the ready adapters in the subpaths below).
 | `auth-core/hashers` | `BcryptHasher`, `Argon2Hasher`, `LegacyAwareHasher`, `HibpBreachChecker` |
 | `auth-core/social` | `GoogleVerifier`, `AppleVerifier`, `AppleOAuthClient`, `EncryptingSocialTokenStore` |
 | `auth-core/mail` | Email templates, `TemplatedMailPort`, `ResendTransport`, `NodemailerTransport` |
+| `auth-core/bots` | Captcha checks: `TurnstileBotCheck`, `HcaptchaBotCheck`, `RecaptchaBotCheck` (v2 and v3) |
 | `auth-core/testing` | In-memory ports and `startContractServer` for tests |
 
 Peer dependencies: `@nestjs/common`, `@nestjs/core`, `class-validator`, `class-transformer`. Optional: `typeorm`, `jose`, `bcrypt`/`bcryptjs`, `argon2`.
@@ -62,6 +63,10 @@ sign-in without a confirmed email, `requireReauthForPasswordless`, `deletionGrac
 - **`NudgeService`** (0.8.0): reminders for unfinished steps. Rules (`NudgeRule`) pick candidates and send; the service keeps the repeat limit, the pause,
   one reminder per person per run, rollback on failure, and filters out those who did not agree (`allow`). A ready rule, `verifyEmailRule`: a fresh code
   or link in a separate `verify-reminder` email. Run from the project's cron: `await nudges.run()`.
+- **Bot protection** (0.10.0): the `BotCheck` port and `botProtection` option make `register`, `login`, `forgot`, `resend` (and later `passwordless`) demand a captcha
+  token from the `X-Captcha-Token` header. The check runs before anything else, so responses stay identical for known and unknown emails. Adapters for
+  Turnstile, hCaptcha and reCAPTCHA fail closed by default (`failOpen: true` to let people through while the service is down), have a timeout, and can check
+  the `action` and the v3 score. A `captcha_failed` event goes to `AuthEventSink`.
 - **`AuthCoreModule`**: `forRoot` / `forRootAsync` builds `LegalService` and `OneTimeTokenService` over the project's stores.
 
 ## HTTP layer (`auth-core/http`)
@@ -85,7 +90,7 @@ length limits), `X-Device-Id`/`X-Device-Name` passed into the request context.
 ## Ports
 
 `UserStore`, `PasswordHasher`, `SessionIssuer`, `SocialVerifier`, `LoginThrottleStore`, `UserDataExporter`, `AccountDeletionHook`, `PasswordBreachChecker`,
-`SocialTokenStore`, `AppleAuthClient`, `AuthEventSink`, `LegalStore`, `LegalAdminStore`, `ConsentStore`, `InvitationStore`, `InvitationHandler`, `NudgeStore`,
+`SocialTokenStore`, `AppleAuthClient`, `AuthEventSink`, `LegalStore`, `LegalAdminStore`, `ConsentStore`, `BotCheck`, `InvitationStore`, `InvitationHandler`, `NudgeStore`,
 `UnverifiedUserSource`, `TokenStore`, `SessionStore`, `LoginAuditStore`, `MailPort`, `RateLimitStore`.
 
 ## Ready adapters

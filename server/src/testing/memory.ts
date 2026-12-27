@@ -8,6 +8,7 @@ import {
   UserStore,
 } from '../ports/auth-ports';
 import { ConsentChoice, ConsentLogEntry, ConsentStore } from '../ports/consent-store';
+import { BotCheck } from '../ports/bot-check';
 import { InvitationRecord, InvitationScope, InvitationStore, UpsertInvitation } from '../ports/invitation-store';
 import { NudgeClaim, NudgeStore } from '../ports/nudge-store';
 import { LoginAuditStore, LoginEvent } from '../ports/login-audit-store';
@@ -310,5 +311,14 @@ export class MemoryNudgeStore implements NudgeStore {
   }
   async eraseUser(userId: string) {
     for (const k of [...this.rows.keys()]) if (k.startsWith(`${userId}|`)) this.rows.delete(k);
+  }
+}
+
+/** Пропускає токен `human` і відхиляє решту. Для тестів. */
+export class MemoryBotCheck implements BotCheck {
+  calls: { action: string; token: string | undefined }[] = [];
+  async verify(i: { token: string | undefined; action: string }) {
+    this.calls.push({ action: i.action, token: i.token });
+    return i.token === 'human';
   }
 }

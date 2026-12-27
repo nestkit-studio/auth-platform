@@ -66,6 +66,7 @@ export function contextOf(req: AuthenticatedRequest): RequestContext {
     userAgent: header(req, 'user-agent', 512),
     deviceId: header(req, 'x-device-id', 191),
     deviceName: header(req, 'x-device-name', 191),
+    captchaToken: header(req, 'x-captcha-token', 4096),
   };
 }
 
@@ -118,15 +119,15 @@ export class AuthController {
   @Post('resend-verification')
   @RateLimit('resend')
   @HttpCode(204)
-  async resend(@Body() b: EmailBody): Promise<void> {
-    await this.auth.resendVerification(b.email);
+  async resend(@Body() b: EmailBody, @Req() req: AuthenticatedRequest): Promise<void> {
+    await this.auth.resendVerification(b.email, contextOf(req));
   }
 
   @Post('forgot-password')
   @RateLimit('forgot')
   @HttpCode(204)
-  async forgot(@Body() b: EmailBody): Promise<void> {
-    await this.auth.forgotPassword(b.email);
+  async forgot(@Body() b: EmailBody, @Req() req: AuthenticatedRequest): Promise<void> {
+    await this.auth.forgotPassword(b.email, contextOf(req));
   }
 
   @Post('verify-reset-code')

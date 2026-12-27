@@ -112,6 +112,17 @@ Dates are ISO strings. Errors:
 
 The `invitation` email (5 languages) goes at most once a day per address per scope, however many times the invitation is created or cancelled.
 
+## Human check (captcha)
+
+Off by default. When the project lists actions in `botProtection` (`register`, `login`, `forgot`, `resend`, `passwordless`), the client sends the token its
+captcha widget produced in the `X-Captcha-Token` header (up to 4096 characters). The check runs before any other work, so the answer does not depend on
+whether an email exists.
+
+| `reason` | HTTP | When |
+|---|---|---|
+| `captcha_required` | 400 | A protected action came without a token |
+| `captcha_failed` | 400 | The captcha service refused the token (or was unreachable, unless `failOpen`) |
+
 ## `Retry-After`
 
 429 responses (`account_locked`, `resend_too_soon`, `rate_limited`) carry a `Retry-After` header (seconds) and a `retryAfter` field in the body.
@@ -160,6 +171,7 @@ sign-in is impossible (as for a non-existent account), and the final erasure is 
 | `password_too_long`, `password_breached`, `terms_not_accepted` | 400 |
 | `reauth_required` | 401 |
 | `password_already_set`, `last_login_method` | 409 |
+| `captcha_required`, `captcha_failed` | 400 |
 | `not_found` | 404 |
 
 `SessionError.reason`: all → 401. `reuse_detected` should be logged as a security event; the client handles `rotated_recently` by retrying with the new token.

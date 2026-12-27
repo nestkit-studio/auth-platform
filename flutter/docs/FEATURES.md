@@ -42,7 +42,7 @@ Backend: `VerificationBackend`, `PasswordResetBackend`, `LegalBackend`, `Credent
 `ConsentBackend`, `InvitationsBackend`. Platform: `SocialCredentialSource`, `BiometricAuthenticator`, `BiometricPreferenceStore`. The app implements only
 what it needs. Errors travel as `AuthKitException(AuthErrorCode)`: `network`, `invalidCode`, `expiredCode`, `rateLimited`, `unauthorized`, `validation`,
 `notFound`, `conflict`, `emailNotVerified`, `termsRequired`, `reauthRequired`, `passwordBreached`, `lastLoginMethod`, `invitationClosed`,
-`invitationExpired`, `alreadyMember`, `forbidden`, `unknown`.
+`invitationExpired`, `alreadyMember`, `forbidden`, `captchaRequired`, `captchaFailed`, `unknown`.
 
 ## Screens and looks
 
@@ -65,6 +65,7 @@ Ready Material screens: `LoginScreen`, `RegisterScreen`, `VerifyEmailScreen`, `R
 - **`mapDioError`**: `reason` from the response body, the status as a fallback; the error keeps only `TransportCause(status, type)`, with no body, headers or URL.
 - **`AuthKitConfig` → `AuthKit`**: one config for the address, paths (`AuthEndpoints`: a prefix and per-route overrides), headers, a `Dio` hook, texts,
   password length, the OAuth scheme and the footer's document types. `build()` gives a factory for every controller, plus `strings`, `links` and `pendingRedirect`.
+- **`captchaToken` callback** (0.10.0): your captcha widget's token goes in `X-Captcha-Token` for register, login, forgot-password and resend.
 - `SessionStorage`, `MemorySessionStorage`, `TokenPair`, `AnonymousConsentBackend`.
 
 ## `auth_kit_platform`

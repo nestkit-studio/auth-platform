@@ -28,6 +28,7 @@ class AuthKitConfig {
     this.legalTypes = const ['terms', 'privacy'],
     this.onSessionExpired,
     this.onDeletionCancelled,
+    this.captchaToken,
   });
 
   /// Backend root, including the API prefix if routes live under one.
@@ -71,6 +72,9 @@ class AuthKitConfig {
   final void Function()? onSessionExpired;
   final void Function()? onDeletionCancelled;
 
+  /// Shows the app's captcha widget and returns its token for an action, or null. See `DioAuthBackend.captchaToken`.
+  final Future<String?> Function(String action)? captchaToken;
+
   AuthKit build() {
     final client = dio ??
         Dio(BaseOptions(
@@ -87,6 +91,7 @@ class AuthKitConfig {
       endpoints: endpoints,
       onSessionExpired: onSessionExpired,
       onDeletionCancelled: onDeletionCancelled,
+      captchaToken: captchaToken,
     );
     return AuthKit._(this, client, backend);
   }

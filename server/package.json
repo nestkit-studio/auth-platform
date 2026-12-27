@@ -95,6 +95,10 @@
     "./mail": {
       "types": "./dist/mail/index.d.ts",
       "default": "./dist/mail/index.js"
+    },
+    "./bots": {
+      "types": "./dist/bots/index.d.ts",
+      "default": "./dist/bots/index.js"
     }
   },
   "typesVersions": {
@@ -116,6 +120,9 @@
       ],
       "mail": [
         "dist/mail/index.d.ts"
+      ],
+      "bots": [
+        "dist/bots/index.d.ts"
       ]
     }
   },

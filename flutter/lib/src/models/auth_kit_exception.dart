@@ -28,6 +28,10 @@ enum AuthErrorCode {
 
   /// The signed-in user may not do this (invite here, manage this).
   forbidden,
+
+  /// The backend wants a human check (captcha) and got no token, or the token was refused.
+  captchaRequired,
+  captchaFailed,
   unknown,
 }
 

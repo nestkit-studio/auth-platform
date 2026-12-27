@@ -283,6 +283,21 @@ There is no screen in the package: every app's invitation list is its own. The e
 and `rateLimited` (the daily limit) have texts in five languages. `Invitation.emailSent == false` is not an error: the invitation is valid and the addressee
 sees it in the app.
 
+## 9c. Human check (captcha) (0.10.0)
+
+If the backend turns on `botProtection`, give the config a function that shows your captcha widget and returns its token (or `null`):
+
+```dart
+AuthKitConfig(
+  ...,
+  captchaToken: (action) => showCaptchaSheet(context, action),   // 'register', 'login', 'forgot', 'resend', 'passwordless'
+)
+```
+
+The token goes in `X-Captcha-Token` on the protected requests only. If it is missing the controller ends with `AuthErrorCode.captchaRequired`, if it is
+refused with `captchaFailed`; both have texts in five languages. The package ships no captcha widget: use the one of your service (Turnstile, hCaptcha,
+reCAPTCHA).
+
 ## 10. Tests
 
 Controllers are tested without a network through port fakes (`test/fakes.dart` in the repo is an example). For an integration check against a real backend:

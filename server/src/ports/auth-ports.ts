@@ -120,7 +120,8 @@ export type AuthEventType =
   | 'account_deletion_cancelled'
   | 'account_deleted'
   | 'apple_exchange_failed'
-  | 'apple_revoke_failed';
+  | 'apple_revoke_failed'
+  | 'captcha_failed';
 
 /** Без паролів, токенів і кодів: події йдуть у Sentry, аналітику, аудит. */
 export interface AuthEvent {
@@ -128,6 +129,8 @@ export interface AuthEvent {
   userId?: string;
   email?: string;
   method?: string;
+  /** Для `captcha_failed`: яку дію намагалися пройти. */
+  action?: string;
   ip?: string;
 }
 

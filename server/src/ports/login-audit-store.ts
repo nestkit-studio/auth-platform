@@ -4,6 +4,8 @@ export interface RequestContext {
   /** Стабільний ідентифікатор пристрою з клієнта (не серійний номер). */
   deviceId?: string;
   deviceName?: string;
+  /** Токен captcha із заголовка `X-Captcha-Token`: лише для дій, які ви захистили `botProtection`. */
+  captchaToken?: string;
 }
 
 export type LoginMethod = 'password' | 'google' | 'apple' | 'verify';

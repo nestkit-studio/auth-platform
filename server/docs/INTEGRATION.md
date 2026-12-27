@@ -238,6 +238,23 @@ runNudges() { return nudges.run(); }
 - Pass `nudges.eraseUser` to your `AccountDeletionHook` and `nudges.history` to `exporter`.
 - A rule's `deliver` may return `false` to say nothing needed sending; the slot is given back.
 
+### Bot protection (0.10.0)
+
+```ts
+import { TurnstileBotCheck } from 'auth-core/bots';
+
+new AuthService(
+  { ...deps, bots: new TurnstileBotCheck({ secret: cfg.getOrThrow('TURNSTILE_SECRET'), checkAction: true }) },
+  { verification: 'code', botProtection: ['register', 'forgot', 'resend'] },   // add 'login' if you see password guessing
+);
+```
+
+- Without `bots`, a non-empty `botProtection` makes the constructor throw: a protection you think is on but is not is worse than none.
+- `HcaptchaBotCheck` and `RecaptchaBotCheck` (`minScore` for v3) have the same shape. Write your own `BotCheck` for another service or for risk-based rules.
+- The client sends the widget's token in `X-Captcha-Token`. Behind a CDN, make sure the header is not stripped.
+- Per-IP rate limits and the login lockout stay on: a captcha complements them and does not replace them.
+- `failOpen: true` lets requests through while the captcha service is unreachable; the default refuses them.
+
 ### Error texts
 
 ```ts
