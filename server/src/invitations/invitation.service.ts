@@ -166,6 +166,8 @@ export class InvitationService {
   async listMine(userId: string): Promise<InvitationView[]> {
     const user = await this.users.findById(userId);
     if (!user) return [];
+    // Someone who registered with another person's address but never confirmed it must not see what was sent to that address.
+    if ((this.o.requireVerifiedInvitee ?? true) && !user.emailVerifiedAt) return [];
     const result: InvitationView[] = [];
     for (const i of await this.store.listPendingForEmail(user.email, this.now())) {
       if (!i.invitedById) continue;

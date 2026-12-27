@@ -12,7 +12,7 @@ The examples are for TypeORM and Postgres; for Prisma the logic is the same, onl
 ## 1. Install
 
 ```bash
-pnpm add "github:nestkit-studio/auth-platform#v0.14.0" jose bcryptjs
+pnpm add "github:nestkit-studio/auth-platform#v0.15.0" jose bcryptjs
 ```
 
 The package builds on install (`prepare`). In Docker/CI give access to the private repo:
@@ -302,6 +302,8 @@ Keys and English texts: `DEFAULT_ERROR_MESSAGES`. For a web client or Laravel wi
 by key itself.
 
 ## 5. Environment variables
+
+Every secret below must be random and at least 16 characters (the JWT secret at least 32): shorter ones are refused at start-up. Why: the peppers are all that keep leaked code and token hashes from being brute-forced.
 
 | Variable | Purpose | Requirement |
 |---|---|---|

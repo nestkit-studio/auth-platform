@@ -40,7 +40,7 @@ describe('OneTimeTokenService', () => {
   beforeEach(() => {
     now = new Date('2026-01-01T12:00:00Z');
     store = new MemoryTokenStore();
-    svc = new OneTimeTokenService(store, { pepper: 'pepper', maxAttempts: 3, now: () => now });
+    svc = new OneTimeTokenService(store, { pepper: 'test-pepper-0123456789', maxAttempts: 3, now: () => now });
   });
 
   it('requires a pepper', () => {
@@ -105,7 +105,7 @@ describe('OneTimeTokenService', () => {
         return this.rows.delete(`${p}:${s}`);
       }
     }
-    const atomic = new OneTimeTokenService(new AtomicStore(), { pepper: 'pepper', now: () => now });
+    const atomic = new OneTimeTokenService(new AtomicStore(), { pepper: 'test-pepper-0123456789', now: () => now });
     const code = await atomic.issueCode('u1', 'verify', ttl);
     const byCode = await Promise.all([fail(atomic.verifyCode('u1', 'verify', code)), fail(atomic.verifyCode('u1', 'verify', code))]);
     expect(byCode.sort()).toEqual(['invalid', 'ok']);

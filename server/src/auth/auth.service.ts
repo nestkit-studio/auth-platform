@@ -581,7 +581,7 @@ export class AuthService {
 
   /** Режим «код»: email + код. Повертає сесію, щоб клієнт увійшов одразу. */
   async verifyEmailWithCode(emailRaw: string, code: string, ctx: RequestContext = {}): Promise<AuthSession> {
-    const user = await this.mustFindByEmail(normalize(emailRaw));
+    const user = await this.userOrDecoy(normalize(emailRaw), VERIFY, code);
     await this.guardedCode(user.id, VERIFY, () => this.d.tokens.verifyCode(user.id, VERIFY, code));
     return this.finishVerification(user, ctx);
   }
@@ -630,7 +630,7 @@ export class AuthService {
 
   /** Режим «код»: обмінює код на короткоживучий resetToken. */
   async verifyResetCode(emailRaw: string, code: string): Promise<string> {
-    const user = await this.mustFindByEmail(normalize(emailRaw));
+    const user = await this.userOrDecoy(normalize(emailRaw), RESET, code);
     await this.guardedCode(user.id, RESET, () => this.d.tokens.verifyCode(user.id, RESET, code));
     return this.d.tokens.issueToken(user.id, RESET_EXCHANGED, { ttlMs: this.o.resetTtlMs });
   }
@@ -1246,6 +1246,18 @@ export class AuthService {
     const user = await this.d.users.findByEmail(email);
     if (!user) throw new AuthError('invalid_code'); // не розкриваємо існування email
     return user;
+  }
+
+  /**
+   * The user for a code check, or the same work done for nobody. An unknown address fails with the same `invalid_code`, but it must also
+   * cost the same lookups (lock check, code lookup, failure count) as a known one, otherwise the response time says who is registered.
+   */
+  private async userOrDecoy(email: string, purpose: string, code: string): Promise<AuthUser> {
+    const user = await this.d.users.findByEmail(email);
+    if (user) return user;
+    const decoy = `~${email}`; // not a possible user id, and not an email
+    await this.guardedCode(decoy, purpose, () => this.d.tokens.verifyCode(decoy, purpose, code));
+    throw new AuthError('invalid_code');
   }
 
   private async mustFindById(id: string): Promise<AuthUser> {

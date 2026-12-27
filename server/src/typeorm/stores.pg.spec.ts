@@ -30,7 +30,7 @@ d('TypeORM stores on Postgres', () => {
   afterAll(() => ds?.destroy());
 
   it('only one of many parallel refreshes with the same token succeeds', async () => {
-    const svc = new SessionService(new TypeOrmSessionStore(ds), { pepper: 'p' });
+    const svc = new SessionService(new TypeOrmSessionStore(ds), { pepper: 'test-pepper-0123456789' });
     const { refreshToken } = await svc.start('u1');
     const results = await Promise.allSettled(Array.from({ length: 20 }, () => svc.rotate(refreshToken)));
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
@@ -48,7 +48,7 @@ d('TypeORM stores on Postgres', () => {
   });
 
   it('parallel code issuing for one subject never violates the primary key', async () => {
-    const svc = new OneTimeTokenService(new TypeOrmTokenStore(ds), { pepper: 'p' });
+    const svc = new OneTimeTokenService(new TypeOrmTokenStore(ds), { pepper: 'test-pepper-0123456789' });
     const results = await Promise.allSettled(Array.from({ length: 15 }, () => svc.issueCode('u9', 'verify', { ttlMs: 60_000 })));
     expect(results.every((r) => r.status === 'fulfilled')).toBe(true);
     const codes = results.map((r) => (r as PromiseFulfilledResult<string>).value);
@@ -105,7 +105,7 @@ d('TypeORM stores on Postgres', () => {
   });
 
   it('twenty parallel verifications of one code or link token let exactly one through', async () => {
-    const svc = new OneTimeTokenService(new TypeOrmTokenStore(ds), { pepper: 'p' });
+    const svc = new OneTimeTokenService(new TypeOrmTokenStore(ds), { pepper: 'test-pepper-0123456789' });
     const code = await svc.issueCode('race-1', 'verify', { ttlMs: 60_000 });
     const byCode = await Promise.allSettled(Array.from({ length: 20 }, () => svc.verifyCode('race-1', 'verify', code)));
     expect(byCode.filter((r) => r.status === 'fulfilled')).toHaveLength(1);

@@ -59,7 +59,7 @@ describe('AuthPlatformModule', () => {
           legalStore: FakeLegalStore,
           tokenStore: FakeTokenStore,
           legal: { requiredTypes: ['terms'] },
-          tokens: { pepper: 'p' },
+          tokens: { pepper: 'test-pepper-0123456789' },
         }),
       ],
     }).compile();
@@ -75,7 +75,7 @@ describe('AuthPlatformModule', () => {
   });
 
   it('forRootAsync reads settings from injected providers', async () => {
-    @Module({ providers: [{ provide: PEPPER, useValue: 'from-config' }], exports: [PEPPER] })
+    @Module({ providers: [{ provide: PEPPER, useValue: 'from-config-0123456789' }], exports: [PEPPER] })
     class ConfigLikeModule {}
 
     const mod = await Test.createTestingModule({

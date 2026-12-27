@@ -20,9 +20,18 @@ export interface RateLimitStore {
 export class MemoryRateLimitStore implements RateLimitStore {
   private readonly windows = new Map<string, { start: number; count: number }>();
 
+  /** `maxKeys` bounds memory: a flood of distinct addresses cannot grow the map without limit. */
+  constructor(private readonly maxKeys = 50_000) {}
+
   async hit(key: string, windowMs: number, now: number): Promise<{ count: number; resetInMs: number }> {
-    if (this.windows.size > 10_000) {
+    if (this.windows.size > this.maxKeys / 2) {
       for (const [k, w] of this.windows) if (now - w.start >= windowMs) this.windows.delete(k);
+    }
+    // Still full of live windows: drop the oldest ones (a Map keeps insertion order) rather than refuse service or grow.
+    while (this.windows.size >= this.maxKeys) {
+      const oldest = this.windows.keys().next().value;
+      if (oldest === undefined) break;
+      this.windows.delete(oldest);
     }
     const w = this.windows.get(key);
     if (!w || now - w.start >= windowMs) {
@@ -31,6 +40,24 @@ export class MemoryRateLimitStore implements RateLimitStore {
     }
     return { count: ++w.count, resetInMs: windowMs - (now - w.start) };
   }
+}
+
+/**
+ * The bucket an address is counted in. An IPv6 user owns a whole /64 (billions of addresses), so counting each /128 would let one
+ * machine dodge every limit by rotating addresses: IPv6 is bucketed by its /64. IPv4-mapped IPv6 counts as the IPv4 address.
+ */
+export function clientKey(ip: string | undefined): string {
+  if (!ip) return 'unknown';
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return mapped[1]!;
+  if (!ip.includes(':')) return ip;
+  const [head = '', tail = ''] = ip.split('%')[0]!.split('::', 2);
+  const hasGap = ip.includes('::');
+  const left = head ? head.split(':') : [];
+  const right = hasGap && tail ? tail.split(':') : [];
+  const groups = hasGap ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : left;
+  if (groups.length !== 8) return ip;
+  return groups.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, '')).join(':') + '::/64';
 }
 
 export interface RateLimitRule {
@@ -74,7 +101,7 @@ export class RateLimitGuard implements CanActivate {
     const rule = name ? this.rules[name] : undefined;
     if (!rule) return true;
     const req = ctx.switchToHttp().getRequest<{ ip?: string }>();
-    const hit = await this.store.hit(`${name}:${req.ip ?? 'unknown'}`, rule.windowMs, Date.now());
+    const hit = await this.store.hit(`${name}:${clientKey(req.ip)}`, rule.windowMs, Date.now());
     const { count, resetInMs } = typeof hit === 'number' ? { count: hit, resetInMs: rule.windowMs } : hit;
     if (count > rule.limit) {
       throw new HttpException({ reason: 'rate_limited', retryAfter: Math.max(1, Math.ceil(resetInMs / 1000)) }, 429, { cause: 'rate limit' });

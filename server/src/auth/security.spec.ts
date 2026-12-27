@@ -18,10 +18,10 @@ function setup(options: Partial<AuthServiceOptions> = {}, withTwoFactor = false)
   const mail = new MemoryMail();
   const sessions = { issue: async (u: { id: string }) => ({ accessToken: `access-${u.id}` }), revoke: async () => undefined, revokeAll: async () => undefined } as never;
   const twoFactor = withTwoFactor
-    ? new TwoFactorService(new MemoryTwoFactorStore(), { issuer: 'App', encryptionKey: randomBytes(32).toString('base64'), recoveryPepper: 'rp', now: clock })
+    ? new TwoFactorService(new MemoryTwoFactorStore(), { issuer: 'App', encryptionKey: randomBytes(32).toString('base64'), recoveryPepper: 'test-pepper-0123456789', now: clock })
     : undefined;
   const auth = new AuthService(
-    { users, hasher: fakeHasher, mail, sessions, throttle: new MemoryThrottleStore(), tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p', now: clock }), twoFactor },
+    { users, hasher: fakeHasher, mail, sessions, throttle: new MemoryThrottleStore(), tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789', now: clock }), twoFactor },
     { verification: 'code', passwordless: {}, now: clock, resendCooldownMs: 0, ...options },
   );
   const advance = (ms: number) => (now = new Date(now.getTime() + ms));
@@ -146,9 +146,9 @@ describe('the two-factor challenge survives unusual user ids', () => {
     const users = new MemoryUserStore();
     const issued: string[] = [];
     const sessions = { issue: async (u: { id: string }) => (issued.push(u.id), { accessToken: 'a' }), revoke: async () => undefined, revokeAll: async () => undefined } as never;
-    const twoFactor = new TwoFactorService(new MemoryTwoFactorStore(), { issuer: 'App', encryptionKey: randomBytes(32).toString('base64'), recoveryPepper: 'rp', now: clock });
+    const twoFactor = new TwoFactorService(new MemoryTwoFactorStore(), { issuer: 'App', encryptionKey: randomBytes(32).toString('base64'), recoveryPepper: 'test-pepper-0123456789', now: clock });
     const auth = new AuthService(
-      { users, hasher: fakeHasher, mail: new MemoryMail(), sessions, throttle: new MemoryThrottleStore(), twoFactor, tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p', now: clock }) },
+      { users, hasher: fakeHasher, mail: new MemoryMail(), sessions, throttle: new MemoryThrottleStore(), twoFactor, tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789', now: clock }) },
       { verification: 'code', now: clock },
     );
     const make = async (id: string, email: string) => {
@@ -169,5 +169,45 @@ describe('the two-factor challenge survives unusual user ids', () => {
     const session = await auth.completeTwoFactor(challenge, totpAt(base32Decode(s.secret), stepOf(now)));
     expect(session).toBeDefined();
     expect(issued).toEqual(['password|x|victim']);
+  });
+});
+
+describe('an unknown address costs the same work as a known one', () => {
+  /** Counts what a code check asks of the stores: if it matches for known and unknown addresses, timing cannot tell them apart. */
+  function counting() {
+    const calls: string[] = [];
+    const wrap = <T extends object>(name: string, target: T): T =>
+      new Proxy(target, {
+        get(t, prop, r) {
+          const v = Reflect.get(t, prop, r);
+          return typeof v === 'function' ? (...a: unknown[]) => (calls.push(`${name}.${String(prop)}`), v.apply(t, a)) : v;
+        },
+      });
+    return { calls, wrap };
+  }
+
+  it('verify-email and the reset code ask the stores the same questions for a registered and an unknown address', async () => {
+    for (const run of [
+      (a: AuthService, email: string) => a.verifyEmailWithCode(email, '123456'),
+      (a: AuthService, email: string) => a.verifyResetCode(email, '123456'),
+    ]) {
+      const { calls, wrap } = counting();
+      const users = new MemoryUserStore();
+      await users.create({ email: 'known@example.com', passwordHash: 'x', emailVerified: false, locale: 'en' });
+      const auth = new AuthService(
+        {
+          users, hasher: fakeHasher, mail: new MemoryMail(), sessions: { issue: async () => ({ accessToken: 'a' }), revoke: async () => undefined, revokeAll: async () => undefined } as never,
+          throttle: wrap('throttle', new MemoryThrottleStore()), tokens: new OneTimeTokenService(wrap('tokens', new MemoryTokenStore()), { pepper: 'test-pepper-0123456789' }),
+        },
+        { verification: 'code' },
+      );
+      const shape = async (email: string) => {
+        calls.length = 0;
+        expect(await reason(run(auth, email))).toBe('invalid_code');
+        return [...calls].sort();
+      };
+      expect(await shape('unknown@example.com')).toEqual(await shape('known@example.com'));
+      expect(calls.length).toBeGreaterThan(0);
+    }
   });
 });

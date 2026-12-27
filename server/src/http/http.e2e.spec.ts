@@ -37,7 +37,7 @@ function build(authOptions: Partial<import('../auth/auth.service').AuthServiceOp
     saveAcceptance: async (u, v) => void (accepted[u] = { ...accepted[u], ...v }),
   };
   const legal = new LegalService(legalStore, { requiredTypes: ['terms'] });
-  const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'p', reuseGraceMs: 0 }), {
+  const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'test-pepper-0123456789', reuseGraceMs: 0 }), {
     secret: SECRET,
     issuer: 'test',
     checkSessionOnVerify: true,
@@ -45,7 +45,7 @@ function build(authOptions: Partial<import('../auth/auth.service').AuthServiceOp
   const auth = new AuthService(
     {
       users, hasher: fakeHasher, sessions: jwt, mail, throttle: new MemoryThrottleStore(), legal,
-      tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p' }),
+      tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789' }),
       audit: new MemoryAuditStore(),
     },
     { verification: 'code', supportedLocales: ['en', 'uk'], ...authOptions },

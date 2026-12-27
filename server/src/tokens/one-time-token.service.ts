@@ -1,3 +1,4 @@
+import { assertSecret } from '../secrets';
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { TokenStore } from '../ports/token-store';
 
@@ -33,7 +34,7 @@ export class OneTimeTokenService {
     private readonly store: TokenStore,
     private readonly options: OneTimeTokenOptions,
   ) {
-    if (!options.pepper) throw new Error('OneTimeTokenService: pepper is required');
+    assertSecret('OneTimeTokenService: pepper', options.pepper);
     this.maxAttempts = options.maxAttempts ?? 5;
     this.now = options.now ?? (() => new Date());
   }

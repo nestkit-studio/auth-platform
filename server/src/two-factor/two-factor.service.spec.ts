@@ -41,13 +41,13 @@ describe('TwoFactorService', () => {
   beforeEach(() => {
     now = new Date('2026-01-01T12:00:10Z');
     store = new MemoryTwoFactorStore();
-    svc = new TwoFactorService(store, { issuer: 'My App', encryptionKey: KEY, recoveryPepper: 'rp', now: () => now });
+    svc = new TwoFactorService(store, { issuer: 'My App', encryptionKey: KEY, recoveryPepper: 'test-pepper-0123456789', now: () => now });
   });
 
   it('refuses to start without the settings that make it safe', () => {
-    expect(() => new TwoFactorService(store, { issuer: '', encryptionKey: KEY, recoveryPepper: 'x' })).toThrow('issuer');
+    expect(() => new TwoFactorService(store, { issuer: '', encryptionKey: KEY, recoveryPepper: 'test-pepper-0123456789' })).toThrow('issuer');
     expect(() => new TwoFactorService(store, { issuer: 'a', encryptionKey: KEY, recoveryPepper: '' })).toThrow('recoveryPepper');
-    expect(() => new TwoFactorService(store, { issuer: 'a', encryptionKey: Buffer.alloc(16).toString('base64'), recoveryPepper: 'x' })).toThrow('32 bytes');
+    expect(() => new TwoFactorService(store, { issuer: 'a', encryptionKey: Buffer.alloc(16).toString('base64'), recoveryPepper: 'test-pepper-0123456789' })).toThrow('32 bytes');
   });
 
   it('setup gives a secret and an otpauth link, and stores the secret only encrypted', async () => {

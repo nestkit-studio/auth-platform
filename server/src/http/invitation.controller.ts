@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Us
 import { IsEmail, IsNotEmpty, IsString, Matches, MaxLength } from 'class-validator';
 import { InvitationError, InvitationService } from '../invitations/invitation.service';
 import { AuthExceptionFilter } from './auth-exception.filter';
+import { BodyShapeGuard } from './body-shape.guard';
 import { AccessTokenGuard, CurrentAuth } from './guards';
 import { AccessClaims } from './jwt-session-issuer';
 import { RateLimit, RateLimitGuard } from './rate-limit';
@@ -40,7 +41,7 @@ const checkId = (id: string) => {
  */
 @Controller()
 @UseFilters(AuthExceptionFilter)
-@UseGuards(RateLimitGuard, AccessTokenGuard)
+@UseGuards(BodyShapeGuard, RateLimitGuard, AccessTokenGuard)
 @UsePipes(pipe())
 export class InvitationController {
   constructor(@Inject(InvitationService) private readonly invitations: InvitationService) {}

@@ -15,9 +15,9 @@ describe('error messages by key', () => {
   let app: INestApplication;
 
   const start = async (errorMessages?: boolean | Record<string, string>) => {
-    const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'p' }), { secret: 'z'.repeat(40) });
+    const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'test-pepper-0123456789' }), { secret: 'z'.repeat(40) });
     const auth = new AuthService(
-      { users: new MemoryUserStore(), hasher: fakeHasher, sessions: jwt, mail: new MemoryMail(), throttle: new MemoryThrottleStore(), tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p' }) },
+      { users: new MemoryUserStore(), hasher: fakeHasher, sessions: jwt, mail: new MemoryMail(), throttle: new MemoryThrottleStore(), tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789' }) },
       { verification: 'code', maxLoginFailures: 2 },
     );
     @Module({ providers: [{ provide: AuthService, useValue: auth }, { provide: JwtSessionIssuer, useValue: jwt }], exports: [AuthService, JwtSessionIssuer] })

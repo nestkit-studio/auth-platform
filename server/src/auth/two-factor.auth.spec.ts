@@ -23,7 +23,7 @@ function setup(opts: { signUp?: boolean } = {}) {
   const issued: string[] = [];
   const events: string[] = [];
   const store = new MemoryTwoFactorStore();
-  const twoFactor = new TwoFactorService(store, { issuer: 'App', encryptionKey: randomBytes(32).toString('base64'), recoveryPepper: 'rp', now: clock });
+  const twoFactor = new TwoFactorService(store, { issuer: 'App', encryptionKey: randomBytes(32).toString('base64'), recoveryPepper: 'test-pepper-0123456789', now: clock });
   const google: SocialVerifier = {
     verify: async (t: string) => {
       const [, sub, email] = t.split(':');
@@ -38,7 +38,7 @@ function setup(opts: { signUp?: boolean } = {}) {
   const auth = new AuthService(
     {
       users, hasher: fakeHasher, mail, sessions, throttle: new MemoryThrottleStore(), twoFactor,
-      tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p', now: clock }),
+      tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789', now: clock }),
       events: { emit: (e) => void events.push(e.type) },
       social: { google },
     },

@@ -37,6 +37,8 @@ abstract class OidcVerifier implements SocialVerifier {
   async verify(idToken: string, opts: SocialVerifyOptions = {}): Promise<SocialProfile> {
     this.keys ??= createRemoteJWKSet(new URL(this.jwksUrl));
     const { payload } = await jwtVerify(idToken, this.keys, {
+      // Both providers sign with RS256. Pinning it closes algorithm-confusion tricks even if a key set ever held other key types.
+      algorithms: ['RS256'],
       issuer: this.issuers,
       audience: this.options.audiences,
     });

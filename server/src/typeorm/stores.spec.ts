@@ -27,7 +27,7 @@ describe('TypeORM stores (sql.js)', () => {
   afterEach(() => ds.destroy());
 
   it('token store: one-time code end to end, replaces the previous one', async () => {
-    const svc = new OneTimeTokenService(new TypeOrmTokenStore(ds), { pepper: 'p' });
+    const svc = new OneTimeTokenService(new TypeOrmTokenStore(ds), { pepper: 'test-pepper-0123456789' });
     const first = await svc.issueCode('u1', 'verify', { ttlMs: 60_000 });
     const second = await svc.issueCode('u1', 'verify', { ttlMs: 60_000 });
     if (first !== second) await expect(svc.verifyCode('u1', 'verify', first)).rejects.toMatchObject({ reason: 'invalid' });
@@ -37,7 +37,7 @@ describe('TypeORM stores (sql.js)', () => {
 
   it('token store: link token resolves its subject; attempts are counted', async () => {
     const store = new TypeOrmTokenStore(ds);
-    const svc = new OneTimeTokenService(store, { pepper: 'p', maxAttempts: 2 });
+    const svc = new OneTimeTokenService(store, { pepper: 'test-pepper-0123456789', maxAttempts: 2 });
     const token = await svc.issueToken('u1', 'reset', { ttlMs: 60_000 });
     await expect(svc.verifyToken('reset', token)).resolves.toBe('u1');
 
@@ -68,7 +68,7 @@ describe('TypeORM stores (sql.js)', () => {
   it('session store: rotation, reuse detection, listing and revoking', async () => {
     let now = new Date('2026-01-01T12:00:00Z');
     const svc = new SessionService(new TypeOrmSessionStore(ds), {
-      pepper: 'p',
+      pepper: 'test-pepper-0123456789',
       reuseGraceMs: 1_000,
       now: () => now,
     });

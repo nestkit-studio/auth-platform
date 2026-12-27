@@ -6,6 +6,7 @@ import { AuthService } from '../auth/auth.service';
 import { AuthHttpModule } from '../http/auth-http.module';
 import { DEFAULT_RATE_LIMITS } from '../http/rate-limit';
 import { JwtSessionIssuer } from '../http/jwt-session-issuer';
+import { InvitationService } from '../invitations/invitation.service';
 import { ConsentService } from '../consent/consent.service';
 import { LegalService } from '../legal/legal.service';
 import { LegalDocumentRecord } from '../ports/legal-store';
@@ -17,6 +18,7 @@ import {
   fakeHasher,
   MemoryAuditStore,
   MemoryConsentStore,
+  MemoryInvitationStore,
   MemoryMail,
   MemorySessionStore,
   MemoryThrottleStore,
@@ -37,6 +39,8 @@ export interface ContractServer {
  * НЕ для продакшену: хешер і сховища нічого не захищають.
  */
 export async function startContractServer(port = 0, opts: { accessTtlSeconds?: number; deletionGraceMs?: number } = {}): Promise<ContractServer> {
+  // It serves every code it mails at /__test/mail and keeps everything in memory with a fake hasher: never in production.
+  if (process.env.NODE_ENV === 'production') throw new Error('contract-server is a test tool and refuses to run with NODE_ENV=production');
   const mail = new MemoryMail();
   let clockOffsetMs = 0;
   const accepted: Record<string, Record<string, number>> = {};
@@ -65,7 +69,7 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
     },
     { requiredTypes: ['terms'] },
   );
-  const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'contract-pepper' }), {
+  const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'test-pepper-0123456789' }), {
     secret: 'contract-secret-contract-secret-contract',
     accessTtlSeconds: opts.accessTtlSeconds ?? 900,
     checkSessionOnVerify: true,
@@ -74,6 +78,7 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
   const consents = new ConsentService(new MemoryConsentStore(), {
     categories: [{ id: 'essential', required: true }, { id: 'analytics' }, { id: 'ads' }],
   });
+  const users = new MemoryUserStore();
   const auth = new AuthService(
     {
       consents,
@@ -87,7 +92,7 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
           },
         },
       },
-      users: new MemoryUserStore(),
+      users,
       hasher: fakeHasher,
       sessions: jwt,
       mail,
@@ -100,7 +105,7 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
         recoveryPepper: 'contract-recovery',
         now: () => new Date(Date.now() + clockOffsetMs),
       }),
-      tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'contract-pepper' }),
+      tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789' }),
     },
     {
       verification: 'code',
@@ -111,6 +116,21 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
       now: () => new Date(Date.now() + clockOffsetMs),
     },
   );
+
+  // Anyone may invite to and manage a "home": the point is to exercise the routes, not a domain.
+  const invitations = new InvitationService(new MemoryInvitationStore(), users, {
+    mail,
+    handlers: {
+      home: {
+        scopeName: async () => 'Test home',
+        canInvite: async () => true,
+        canManage: async () => true,
+        isMember: async () => false,
+        inviterStillAllowed: async () => true,
+        join: async () => undefined,
+      },
+    },
+  });
 
   @Controller('__test')
   class TestController {
@@ -145,12 +165,13 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
       { provide: JwtSessionIssuer, useValue: jwt },
       { provide: LegalService, useValue: legal },
       { provide: ConsentService, useValue: consents },
+      { provide: InvitationService, useValue: invitations },
     ],
-    exports: [AuthService, JwtSessionIssuer, LegalService, ConsentService],
+    exports: [AuthService, JwtSessionIssuer, LegalService, ConsentService, InvitationService],
   })
   class Wiring {}
 
-  @Module({ imports: [AuthHttpModule.forRoot({ imports: [Wiring], rateLimits: Object.fromEntries(Object.keys(DEFAULT_RATE_LIMITS).map((k) => [k, { limit: 100_000, windowMs: 60_000 }])) })], controllers: [TestController] })
+  @Module({ imports: [AuthHttpModule.forRoot({ imports: [Wiring], invitations: true, rateLimits: Object.fromEntries(Object.keys(DEFAULT_RATE_LIMITS).map((k) => [k, { limit: 100_000, windowMs: 60_000 }])) })], controllers: [TestController] })
   class AppModule {}
 
   const app = await NestFactory.create(AppModule, { logger: false });

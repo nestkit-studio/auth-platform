@@ -63,7 +63,7 @@ describe('SessionService', () => {
     store = new MemSessions();
     reused = [];
     svc = new SessionService(store, {
-      pepper: 'p',
+      pepper: 'test-pepper-0123456789',
       refreshTtlMs: 60_000 * 60,
       reuseGraceMs: 5_000,
       now: () => now,

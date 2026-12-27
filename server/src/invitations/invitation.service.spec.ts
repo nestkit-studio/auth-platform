@@ -189,3 +189,21 @@ describe('InvitationService', () => {
     expect(await store.listByScope(home)).toEqual([]);
   });
 });
+
+describe('invitations and an address nobody has proven', () => {
+  it('an account that never confirmed its email does not see what was sent to that address', async () => {
+    const users = new MemoryUserStore();
+    const store = new MemoryInvitationStore();
+    const handler = {
+      scopeName: async () => 'Our home', canInvite: async () => true, canManage: async () => true, isMember: async () => false,
+      inviterStillAllowed: async () => true, join: async () => undefined,
+    };
+    const svc = new InvitationService(store, users, { handlers: { home: handler } });
+    const owner = await users.create({ email: 'owner@example.com', passwordHash: null, emailVerified: true, locale: 'en' });
+    await svc.create({ scope: { type: 'home', id: 'h1' }, email: 'victim@example.com', role: 'member' }, owner.id);
+    const squatter = await users.create({ email: 'victim@example.com', passwordHash: 'x', emailVerified: false, locale: 'en' });
+    expect(await svc.listMine(squatter.id)).toEqual([]);
+    await users.markEmailVerified(squatter.id);
+    expect((await svc.listMine(squatter.id)).length).toBe(1);
+  });
+});

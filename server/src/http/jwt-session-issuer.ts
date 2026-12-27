@@ -53,6 +53,8 @@ export class JwtSessionIssuer implements SessionIssuer {
   async verifyAccess(token: string): Promise<AccessClaims> {
     const { payload } = await jwtVerify(token, this.key, {
       algorithms: ['HS256'],
+      // Only tokens this class issued: another HS256 token signed with the same secret (a different `typ`) is refused.
+      typ: 'at+jwt',
       issuer: this.o.issuer,
       audience: this.o.audience,
       currentDate: this.now(),

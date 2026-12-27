@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { assertSecret } from '../secrets';
 import { SessionRecord, SessionStore, SessionSummary } from '../ports/session-store';
 import { RequestContext } from '../ports/login-audit-store';
 
@@ -15,6 +16,11 @@ export interface SessionServiceOptions {
   /** Секрет для HMAC-хешу refresh-токенів. */
   pepper: string;
   refreshTtlMs?: number;
+  /**
+   * How long a sign-in may live in total, however often it is refreshed. A refresh token alone would keep a stolen session alive
+   * for ever once it is rotated. Default 180 days; the person signs in again after that.
+   */
+  maxSessionAgeMs?: number;
   /**
    * Якщо старий токен використано щойно (подвійний запит із клієнта), це не крадіжка:
    * віддаємо `rotated_recently` і не скидаємо родину.
@@ -37,6 +43,7 @@ export interface Rotated {
  */
 export class SessionService {
   private readonly ttl: number;
+  private readonly maxAge: number;
   private readonly grace: number;
   private readonly now: () => Date;
 
@@ -44,9 +51,10 @@ export class SessionService {
     private readonly store: SessionStore,
     private readonly options: SessionServiceOptions,
   ) {
-    if (!options.pepper) throw new Error('SessionService: pepper is required');
+    assertSecret('SessionService: pepper', options.pepper);
     this.ttl = options.refreshTtlMs ?? 30 * 24 * 60 * 60_000;
     this.grace = options.reuseGraceMs ?? 5_000;
+    this.maxAge = options.maxSessionAgeMs ?? 180 * 24 * 60 * 60_000;
     this.now = options.now ?? (() => new Date());
   }
 
@@ -60,6 +68,10 @@ export class SessionService {
     if (!rec) throw new SessionError('invalid');
     if (rec.revokedAt) throw new SessionError('revoked');
     if (rec.expiresAt <= now) throw new SessionError('expired');
+    if (now.getTime() - rec.createdAt.getTime() > this.maxAge) {
+      await this.store.revokeFamily(rec.familyId, now);
+      throw new SessionError('expired');
+    }
 
     if (rec.usedAt) {
       if (now.getTime() - rec.usedAt.getTime() <= this.grace) throw new SessionError('rotated_recently');

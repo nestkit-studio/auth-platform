@@ -1,10 +1,18 @@
 import '../dio/session_storage.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// Tokens in the platform keystore (Keychain / EncryptedSharedPreferences).
+/// The keystore settings the package uses for tokens. Android: values are encrypted with a key held in the Android Keystore
+/// (EncryptedSharedPreferences). iOS: the item is readable after the first unlock (so a background refresh works) but is bound to
+/// this device: it is not restored from a backup onto another phone and does not sync through iCloud Keychain.
+const secureTokenStorage = FlutterSecureStorage(
+  aOptions: AndroidOptions(encryptedSharedPreferences: true),
+  iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
+);
+
+/// Tokens in the platform keystore (Keychain / EncryptedSharedPreferences), with the settings of [secureTokenStorage].
 class SecureSessionStorage implements SessionStorage {
   SecureSessionStorage({FlutterSecureStorage? storage, this.prefix = 'auth_platform'})
-      : _storage = storage ?? const FlutterSecureStorage();
+      : _storage = storage ?? secureTokenStorage;
 
   final FlutterSecureStorage _storage;
   final String prefix;

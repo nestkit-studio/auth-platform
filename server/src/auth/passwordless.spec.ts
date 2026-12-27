@@ -28,7 +28,7 @@ function make(options: Partial<AuthServiceOptions> = {}, withBots = false, withL
   const auth = new AuthService(
     {
       users, hasher: fakeHasher, mail, throttle: new MemoryThrottleStore(), sessions,
-      tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p' }),
+      tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789' }),
       events: { emit: (e) => void events.push(e.type) },
       ...(withBots ? { bots } : {}),
       ...(withLegal ? { legal: { missingRequired: async (v?: Record<string, number>) => (v?.terms ? [] : ['terms']), accept: async () => undefined } as never } : {}),
@@ -255,9 +255,9 @@ describe('passwordless over HTTP', () => {
     mail = new MemoryMail();
     const users = new MemoryUserStore();
     await users.create({ email: 'a@example.com', passwordHash: null, emailVerified: true, locale: 'en' });
-    const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'p' }), { secret: 'z'.repeat(40) });
+    const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'test-pepper-0123456789' }), { secret: 'z'.repeat(40) });
     const auth = new AuthService(
-      { users, hasher: fakeHasher, sessions: jwt, mail, throttle: new MemoryThrottleStore(), tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p' }) },
+      { users, hasher: fakeHasher, sessions: jwt, mail, throttle: new MemoryThrottleStore(), tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789' }) },
       { verification: 'code', passwordless: enabled ? {} : false },
     );
     @Module({ providers: [{ provide: AuthService, useValue: auth }, { provide: JwtSessionIssuer, useValue: jwt }], exports: [AuthService, JwtSessionIssuer] })

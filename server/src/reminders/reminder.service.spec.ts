@@ -109,7 +109,7 @@ describe('verifyEmailRule', () => {
       {
         users, hasher: fakeHasher, mail, throttle: new MemoryThrottleStore(),
         sessions: stubSessions,
-        tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p' }),
+        tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789' }),
       },
       { verification: 'code' },
     );
@@ -146,7 +146,7 @@ describe('verifyEmailRule', () => {
     const users = new MemoryUserStore();
     const mail = new MemoryMail();
     const auth = new AuthService(
-      { users, hasher: fakeHasher, mail, throttle: new MemoryThrottleStore(), sessions: stubSessions, tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p' }) },
+      { users, hasher: fakeHasher, mail, throttle: new MemoryThrottleStore(), sessions: stubSessions, tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789' }) },
       { verification: 'code' },
     );
     const u = await users.create({ email: 'a@example.com', passwordHash: 'x', emailVerified: true, locale: 'en' });

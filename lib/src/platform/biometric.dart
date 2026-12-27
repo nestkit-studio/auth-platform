@@ -1,5 +1,6 @@
 import '../core.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'secure_session_storage.dart' show secureTokenStorage;
 import 'package:local_auth/local_auth.dart';
 
 /// Face ID, Touch ID and Android biometrics through `local_auth`.
@@ -30,7 +31,7 @@ class LocalAuthAuthenticator implements BiometricAuthenticator {
 /// Keeps the lock on/off flag in the platform keystore.
 class SecureBiometricPreferenceStore implements BiometricPreferenceStore {
   SecureBiometricPreferenceStore({FlutterSecureStorage? storage, this.key = 'auth_platform.biometric_enabled'})
-      : _storage = storage ?? const FlutterSecureStorage();
+      : _storage = storage ?? secureTokenStorage;
 
   final FlutterSecureStorage _storage;
   final String key;

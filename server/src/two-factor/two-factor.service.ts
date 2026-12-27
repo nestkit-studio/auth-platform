@@ -1,4 +1,5 @@
 import { createHmac, randomBytes } from 'node:crypto';
+import { assertSecret } from '../secrets';
 import { TwoFactorStore } from '../ports/two-factor-store';
 import { SecretBox } from './secret-box';
 import { base32Decode, base32Encode, matchTotp, newSecret, otpauthUri, stepOf } from './totp';
@@ -48,7 +49,10 @@ export class TwoFactorService {
     private readonly o: TwoFactorServiceOptions,
   ) {
     if (!o.issuer) throw new Error('TwoFactorService: issuer is required');
-    if (!o.recoveryPepper) throw new Error('TwoFactorService: recoveryPepper is required');
+    assertSecret('TwoFactorService: recoveryPepper', o.recoveryPepper);
+    if (o.window !== undefined && (!Number.isInteger(o.window) || o.window < 0 || o.window > 2)) {
+      throw new Error('TwoFactorService: window must be 0, 1 or 2 steps; a wider window multiplies the chance of guessing a code');
+    }
     this.box = new SecretBox(o.encryptionKey);
     this.now = o.now ?? (() => new Date());
   }

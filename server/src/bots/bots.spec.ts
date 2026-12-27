@@ -84,7 +84,7 @@ describe('bot protection in AuthService', () => {
     const svc = new AuthService(
       {
         users, hasher: fakeHasher, mail, throttle: new MemoryThrottleStore(), sessions: stubSessions, bots,
-        tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p' }),
+        tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789' }),
         events: { emit: (e) => void events.push(e) },
       },
       { verification: 'code', botProtection: protectedActions },
@@ -132,7 +132,7 @@ describe('bot protection in AuthService', () => {
 
   it('refuses to start when protection is on but no checker was given', () => {
     expect(() => new AuthService(
-      { users: new MemoryUserStore(), hasher: fakeHasher, mail: new MemoryMail(), throttle: new MemoryThrottleStore(), sessions: stubSessions, tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p' }) },
+      { users: new MemoryUserStore(), hasher: fakeHasher, mail: new MemoryMail(), throttle: new MemoryThrottleStore(), sessions: stubSessions, tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789' }) },
       { verification: 'code', botProtection: ['login'] },
     )).toThrow('botProtection');
   });
@@ -143,11 +143,11 @@ describe('bot protection over HTTP', () => {
   const mail = new MemoryMail();
 
   beforeAll(async () => {
-    const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'p' }), { secret: 'z'.repeat(40) });
+    const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'test-pepper-0123456789' }), { secret: 'z'.repeat(40) });
     const auth = new AuthService(
       {
         users: new MemoryUserStore(), hasher: fakeHasher, sessions: jwt, mail, throttle: new MemoryThrottleStore(), bots: new MemoryBotCheck(),
-        tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p' }),
+        tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789' }),
       },
       { verification: 'code', botProtection: ['register', 'forgot'] },
     );

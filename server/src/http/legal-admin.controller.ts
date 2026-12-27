@@ -21,6 +21,7 @@ import {
 } from '@nestjs/common';
 import { LegalAdminService } from '../legal/legal-admin.service';
 import { AuthExceptionFilter } from './auth-exception.filter';
+import { BodyShapeGuard } from './body-shape.guard';
 import { AccessTokenGuard, AuthenticatedRequest } from './guards';
 import { LegalCreateBody, LegalDraftBody } from './http-dto';
 import { AccessClaims } from './jwt-session-issuer';
@@ -47,7 +48,7 @@ const VERSION = new ParseIntPipe();
 
 @Controller('admin/legal')
 @UseFilters(AuthExceptionFilter)
-@UseGuards(RateLimitGuard, AccessTokenGuard, LegalAdminGuard)
+@UseGuards(BodyShapeGuard, RateLimitGuard, AccessTokenGuard, LegalAdminGuard)
 @UsePipes(pipe())
 export class LegalAdminController {
   constructor(private readonly legal: LegalAdminService) {}

@@ -71,6 +71,7 @@ sign-in without a confirmed email, `requireReauthForPasswordless`, `deletionGrac
 - **Passwordless sign-in** (0.11.0): `requestLoginCode`, `loginWithCode`, `loginWithToken`. Off by default; `passwordless: { signUp?, ttlMs? }`. One code per
   address, a cooldown, the same answer for known and unknown emails, mailbox proof confirms the account and wipes a squatter's password, the first sign-in can
   create an account (`signUp`) without burning the code when documents are missing. The `login-code` email exists in 5 languages.
+- **Hardening** (0.15.0): start-up checks for weak secrets, an absolute session lifetime (`maxSessionAgeMs`), IPv6-aware rate limits with a bounded store, a nesting limit for request bodies, the `typ` check on access tokens. See `docs/SECURITY.md`.
 - **Code-guessing lock** (0.11.0): `codeMaxFailures` (5) and `codeLockMs` (1 hour) count wrong guesses per address or account across re-issued codes, for email
   confirmation, password-reset codes, sign-in codes, email-change codes and emailed reauth codes. A right code resets the count. Without it, asking for a fresh code every minute gave an attacker fresh guesses.
 - **Bot protection** (0.10.0): the `BotCheck` port and `botProtection` option make `register`, `login`, `forgot`, `resend` (and later `passwordless`) demand a captcha

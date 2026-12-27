@@ -21,12 +21,12 @@ describe('two-factor over HTTP', () => {
 
   beforeAll(async () => {
     mail = new MemoryMail();
-    const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'p' }), { secret: 'z'.repeat(40) });
+    const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'test-pepper-0123456789' }), { secret: 'z'.repeat(40) });
     const auth = new AuthService(
       {
         users: new MemoryUserStore(), hasher: fakeHasher, sessions: jwt, mail, throttle: new MemoryThrottleStore(),
-        tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p' }),
-        twoFactor: new TwoFactorService(new MemoryTwoFactorStore(), { issuer: 'App', encryptionKey: randomBytes(32).toString('base64'), recoveryPepper: 'rp' }),
+        tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789' }),
+        twoFactor: new TwoFactorService(new MemoryTwoFactorStore(), { issuer: 'App', encryptionKey: randomBytes(32).toString('base64'), recoveryPepper: 'test-pepper-0123456789' }),
       },
       { verification: 'code' },
     );

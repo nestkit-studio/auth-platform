@@ -28,6 +28,7 @@ import { LegalService } from '../legal/legal.service';
 import { LegalDocumentRecord } from '../ports/legal-store';
 import { RequestContext } from '../ports/login-audit-store';
 import { AuthExceptionFilter } from './auth-exception.filter';
+import { BodyShapeGuard } from './body-shape.guard';
 import { AccessTokenGuard, AuthenticatedRequest, CurrentAuth } from './guards';
 import {
   AcceptTermsBody,
@@ -86,7 +87,7 @@ function proofOf(body: ReauthBody): ReauthProof {
 
 @Controller('auth')
 @UseFilters(AuthExceptionFilter)
-@UseGuards(RateLimitGuard)
+@UseGuards(BodyShapeGuard, RateLimitGuard)
 @UsePipes(pipe())
 export class AuthController {
   constructor(
@@ -229,7 +230,7 @@ export class AuthController {
 
 @Controller('me')
 @UseFilters(AuthExceptionFilter)
-@UseGuards(RateLimitGuard, AccessTokenGuard)
+@UseGuards(BodyShapeGuard, RateLimitGuard, AccessTokenGuard)
 @UsePipes(pipe())
 export class MeController {
   constructor(
@@ -456,7 +457,7 @@ const DEVICE_ID = /^[\w.-]{8,191}$/;
  */
 @Controller()
 @UseFilters(AuthExceptionFilter)
-@UseGuards(RateLimitGuard)
+@UseGuards(BodyShapeGuard, RateLimitGuard)
 @UsePipes(pipe())
 export class ConsentController {
   constructor(@Optional() private readonly consent?: ConsentService) {}

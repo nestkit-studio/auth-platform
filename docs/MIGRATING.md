@@ -1,4 +1,19 @@
-# Migrating to 0.14
+# Migrating
+
+## To 0.15: security hardening (behaviour changes)
+
+Nothing in the wire contract changed. These can affect a deployment:
+
+- **Peppers must be at least 16 characters** (`SessionService`, `OneTimeTokenService`, `TwoFactorService.recoveryPepper`). A shorter one now fails at start-up with advice. Changing a pepper invalidates outstanding codes and, for the session pepper, signs everyone out: pick the new value at a quiet moment.
+- **Sign-ins now have an absolute lifetime of 180 days** (`maxSessionAgeMs`), however often they are refreshed. Raise or lower it to taste.
+- **Wrong code guesses lock the address or account for an hour after five failures** (`codeMaxFailures`, `codeLockMs`), also across re-issued codes. The `too_many_attempts` answer now also appears while locked.
+- **The access token must carry `typ: at+jwt`.** Tokens issued by earlier versions of this library already do.
+- **IPv6 clients are rate-limited per /64** and IPv4-mapped addresses as IPv4.
+- **Request bodies nested deeper than 12 levels are refused with `validation`.**
+- **The fake password hasher and the contract server refuse to run with `NODE_ENV=production`.**
+- **Flutter:** tokens are stored device-bound and Android-encrypted by default (`secureTokenStorage`). A device that restored an app from a backup will ask the person to sign in again.
+
+## To 0.14: names
 
 Everything is now called what it is, with one product name. Nothing changed in behaviour or in the wire contract.
 

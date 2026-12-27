@@ -21,9 +21,9 @@ describe('invitations over HTTP', () => {
     members.clear();
     mail = new MemoryMail();
     const users = new MemoryUserStore();
-    const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'p' }), { secret: 'z'.repeat(40) });
+    const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'test-pepper-0123456789' }), { secret: 'z'.repeat(40) });
     auth = new AuthService(
-      { users, hasher: fakeHasher, sessions: jwt, mail, throttle: new MemoryThrottleStore(), tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p' }) },
+      { users, hasher: fakeHasher, sessions: jwt, mail, throttle: new MemoryThrottleStore(), tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789' }) },
       { verification: 'code' },
     );
     const handler: InvitationHandler = {

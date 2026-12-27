@@ -20,14 +20,14 @@ describe('consents and login methods over HTTP', () => {
     mail = new MemoryMail();
     store = new MemoryConsentStore();
     const consents = new ConsentService(store, { categories: [{ id: 'essential', required: true }, { id: 'analytics' }, { id: 'ads' }] });
-    const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'p' }), { secret: 'z'.repeat(40), checkSessionOnVerify: true });
+    const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'test-pepper-0123456789' }), { secret: 'z'.repeat(40), checkSessionOnVerify: true });
     const profiles: Record<string, { providerUserId: string; email: string; emailVerified: boolean }> = {
       'g-token': { providerUserId: 'g-1', email: 'social@example.com', emailVerified: true },
     };
     auth = new AuthService(
       {
         users: new MemoryUserStore(), hasher: fakeHasher, sessions: jwt, mail, throttle: new MemoryThrottleStore(), consents,
-        tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p' }),
+        tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789' }),
         social: { google: { verify: async (t) => profiles[t] ?? Promise.reject(new Error('bad')) } },
       },
       { verification: 'code', ...opts },
@@ -122,8 +122,8 @@ describe('consents and login methods over HTTP', () => {
 
   it('consent routes answer 404 when the project has no ConsentService', async () => {
     mail = new MemoryMail();
-    const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'p' }), { secret: 'z'.repeat(40) });
-    const a = new AuthService({ users: new MemoryUserStore(), hasher: fakeHasher, sessions: jwt, mail, throttle: new MemoryThrottleStore(), tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p' }) }, { verification: 'code' });
+    const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'test-pepper-0123456789' }), { secret: 'z'.repeat(40) });
+    const a = new AuthService({ users: new MemoryUserStore(), hasher: fakeHasher, sessions: jwt, mail, throttle: new MemoryThrottleStore(), tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789' }) }, { verification: 'code' });
     @Module({ providers: [{ provide: AuthService, useValue: a }, { provide: JwtSessionIssuer, useValue: jwt }], exports: [AuthService, JwtSessionIssuer] })
     class Wiring {}
     app = (await Test.createTestingModule({ imports: [AuthHttpModule.forRoot({ imports: [Wiring] })] }).compile()).createNestApplication();

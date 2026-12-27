@@ -101,7 +101,7 @@ function setup(
     revoke: async (id, family) => (revoked.push(`${id}:${family}`), true),
     revokeAll: async (id) => void revoked.push(id),
   };
-  const tokens = new OneTimeTokenService(new MemTokens(), { pepper: 'p', now: () => now });
+  const tokens = new OneTimeTokenService(new MemTokens(), { pepper: 'test-pepper-0123456789', now: () => now });
   const svc = new AuthService(
     {
       users,

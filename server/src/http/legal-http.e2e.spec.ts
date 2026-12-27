@@ -42,9 +42,9 @@ describe('legal over HTTP', () => {
     mail = new MemoryMail();
     const legal = new LegalService(store, { requiredTypes: ['terms'] });
     const adminSvc = new LegalAdminService(store, { types: ['terms'], languages: ['en', 'uk'] });
-    const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'p' }), { secret: 'z'.repeat(40) });
+    const jwt = new JwtSessionIssuer(new SessionService(new MemorySessionStore(), { pepper: 'test-pepper-0123456789' }), { secret: 'z'.repeat(40) });
     const auth = new AuthService(
-      { users: new MemoryUserStore(), hasher: fakeHasher, sessions: jwt, mail, throttle: new MemoryThrottleStore(), tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'p' }) },
+      { users: new MemoryUserStore(), hasher: fakeHasher, sessions: jwt, mail, throttle: new MemoryThrottleStore(), tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'test-pepper-0123456789' }) },
       { verification: 'code' },
     );
     @Module({

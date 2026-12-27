@@ -190,9 +190,20 @@ export class MemoryMail implements MailPort {
 
 /** Швидкий і НЕбезпечний хешер для тестів. У продакшені: BcryptHasher / Argon2Hasher. */
 export const fakeHasher: PasswordHasher = {
-  hash: async (p) => `h(${p})`,
-  verify: async (p, h) => h === `h(${p})`,
+  hash: async (p) => {
+    refuseInProduction();
+    return `h(${p})`;
+  },
+  verify: async (p, h) => {
+    refuseInProduction();
+    return h === `h(${p})`;
+  },
 };
+
+/** The fake hasher stores passwords in the clear, in effect. A deployment that picked it up by mistake must not start taking sign-ups. */
+function refuseInProduction(): void {
+  if (process.env.NODE_ENV === 'production') throw new Error('fakeHasher is for tests only and refuses to run with NODE_ENV=production');
+}
 
 export class MemoryConsentStore implements ConsentStore {
   choices = new Map<string, Map<string, ConsentChoice>>();
