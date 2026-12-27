@@ -2,7 +2,13 @@ import 'dart:convert';
 import 'dart:math';
 
 /// Fields the UI can mark as invalid before any request is made.
-enum FieldError { emailInvalid, passwordTooShort, passwordsMismatch, termsNotAccepted }
+enum FieldError {
+  emailInvalid,
+  identifierInvalid,
+  passwordTooShort,
+  passwordsMismatch,
+  termsNotAccepted,
+}
 
 class AccountProfile {
   const AccountProfile({
@@ -58,7 +64,11 @@ enum SocialProviderKind { google, apple }
 /// A fresh id token proving who the user is. Needed to delete the account or
 /// change the email when the account has no password.
 class SocialProof {
-  const SocialProof({required this.provider, required this.idToken, this.nonce});
+  const SocialProof({
+    required this.provider,
+    required this.idToken,
+    this.nonce,
+  });
 
   final SocialProviderKind provider;
   final String idToken;
@@ -79,5 +89,15 @@ abstract final class AuthValidators {
 
   static bool email(String value) => _email.hasMatch(value.trim());
 
-  static bool password(String value, {int minLength = 8}) => value.length >= minLength;
+  static final _phone = RegExp(r'^\+?\d{7,15}$');
+
+  /// A phone number as people type it: digits with an optional leading `+`, spaces, dashes and brackets allowed.
+  static bool phone(String value) =>
+      _phone.hasMatch(value.trim().replaceAll(RegExp(r'[\s\-()]'), ''));
+
+  /// For backends that sign in by email or phone.
+  static bool emailOrPhone(String value) => email(value) || phone(value);
+
+  static bool password(String value, {int minLength = 8}) =>
+      value.length >= minLength;
 }

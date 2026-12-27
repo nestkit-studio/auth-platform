@@ -36,6 +36,7 @@ final kit = AuthKitConfig(
   configureDio: (dio) => dio.interceptors.add(HmacSigner(secret)),   // whatever the project adds to every request
   stringOverrides: {'loginTitle': 'Welcome back'},
   minPasswordLength: 10,
+  loginWithPhone: true,                          // поле входу приймає email або телефон; бекенд сам знаходить акаунт
   oauthScheme: 'myapp',                          // only if there is a browser sign-in
   legalTypes: ['terms', 'privacy', 'eula'],      // what the footer under the login shows
   onSessionExpired: () => router.go('/login'),

@@ -4,9 +4,14 @@ import '../models/auth_kit_exception.dart';
 import 'flow_controller.dart';
 
 class LoginController extends FlowController {
-  LoginController({required CredentialsBackend backend}) : _backend = backend;
+  /// With [allowPhone] the first field takes an email or a phone number; the backend decides which account it is.
+  LoginController({
+    required CredentialsBackend backend,
+    this.allowPhone = false,
+  }) : _backend = backend;
 
   final CredentialsBackend _backend;
+  final bool allowPhone;
 
   Set<FieldError> _fieldErrors = const {};
 
@@ -14,7 +19,10 @@ class LoginController extends FlowController {
 
   Future<bool> submit({required String email, required String password}) {
     final errors = <FieldError>{
-      if (!AuthValidators.email(email)) FieldError.emailInvalid,
+      if (allowPhone) ...[
+        if (!AuthValidators.emailOrPhone(email)) FieldError.identifierInvalid,
+      ] else if (!AuthValidators.email(email))
+        FieldError.emailInvalid,
       if (password.isEmpty) FieldError.passwordTooShort,
     };
     _fieldErrors = errors;

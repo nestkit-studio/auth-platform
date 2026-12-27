@@ -99,11 +99,15 @@ class _LoginScreenState extends State<LoginScreen> {
             children: _gap(slots.spacing, [
               slots.field(c,
                   controller: _email,
-                  label: s.emailLabel,
+                  label: widget.controller.allowPhone ? s.identifierLabel : s.emailLabel,
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.username, AutofillHints.email],
                   textInputAction: TextInputAction.next,
-                  errorText: errors.contains(FieldError.emailInvalid) ? s.fieldError(FieldError.emailInvalid) : null),
+                  errorText: errors.contains(FieldError.emailInvalid)
+                      ? s.fieldError(FieldError.emailInvalid)
+                      : errors.contains(FieldError.identifierInvalid)
+                          ? s.fieldError(FieldError.identifierInvalid)
+                          : null),
               slots.field(c,
                   controller: _password,
                   label: s.passwordLabel,

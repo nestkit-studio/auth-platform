@@ -21,6 +21,7 @@ class AuthKitConfig {
     this.stringOverrides = const {},
     this.minPasswordLength = 8,
     this.requireTermsOnRegister = true,
+    this.loginWithPhone = false,
     this.verifyResendCooldown = const Duration(seconds: 60),
     this.oauthScheme,
     this.verifyPaths = const ['/verify-email'],
@@ -58,6 +59,10 @@ class AuthKitConfig {
 
   final int minPasswordLength;
   final bool requireTermsOnRegister;
+
+  /// Let the login field take a phone number as well as an email. The backend must resolve the phone itself,
+  /// the contract only knows `email`.
+  final bool loginWithPhone;
   final Duration verifyResendCooldown;
 
   /// The custom URL scheme for browser sign-in callbacks. Null turns them off.
@@ -117,7 +122,7 @@ class AuthKit {
   /// Signed in or not, there is a session in [AuthKitConfig.storage].
   Future<bool> get hasSession async => (await config.storage.read()) != null;
 
-  LoginController login() => LoginController(backend: backend);
+  LoginController login() => LoginController(backend: backend, allowPhone: config.loginWithPhone);
 
   RegisterController register() => RegisterController(
         backend: backend,
