@@ -54,9 +54,9 @@ export const DEFAULT_RATE_LIMITS: Record<string, RateLimitRule> = {
   invite: { limit: 30, windowMs: 60_000 },
 };
 
-export const RATE_LIMIT_STORE = Symbol('AUTH_CORE_RATE_LIMIT_STORE');
-export const RATE_LIMIT_RULES = Symbol('AUTH_CORE_RATE_LIMIT_RULES');
-const META = 'auth-core:rate-limit';
+export const RATE_LIMIT_STORE = Symbol('AUTH_PLATFORM_RATE_LIMIT_STORE');
+export const RATE_LIMIT_RULES = Symbol('AUTH_PLATFORM_RATE_LIMIT_RULES');
+const META = 'auth-platform:rate-limit';
 
 /** `@RateLimit('login')`: правило береться з `DEFAULT_RATE_LIMITS` або з налаштувань модуля. */
 export const RateLimit = (rule: keyof typeof DEFAULT_RATE_LIMITS | string) => SetMetadata(META, rule);

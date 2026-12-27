@@ -3,7 +3,7 @@ import '../models/legal.dart';
 import 'flow_controller.dart';
 
 /// Shown when published documents moved past the version the user accepted.
-/// Declining is the app's call (usually sign out); the kit only reports it.
+/// Declining is the app's call (usually sign out); the package only reports it.
 class TermsReacceptController extends FlowController {
   TermsReacceptController({
     required LegalBackend backend,

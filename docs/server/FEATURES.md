@@ -10,7 +10,7 @@ through the ready adapters in the subpaths below).
 
 | Import | What is inside |
 |---|---|
-| `auth-platform` | `AuthService`, `LegalService`, `LegalAdminService`, `ConsentService`, `InvitationService`, `NudgeService`, `OneTimeTokenService`, `SessionService`, `AuthCoreModule`, DTOs, errors, error texts, the legal renderer, all ports |
+| `auth-platform` | `AuthService`, `LegalService`, `LegalAdminService`, `ConsentService`, `InvitationService`, `ReminderService`, `OneTimeTokenService`, `SessionService`, `AuthPlatformModule`, DTOs, errors, error texts, the legal renderer, all ports |
 | `auth-platform/http` | Controllers (`/auth`, `/me`, `/legal`, `/consents`, optionally `/admin/legal` and `/invitations`), `JwtSessionIssuer`, the guard, the error filter, error texts, rate limits |
 | `auth-platform/typeorm` | Table schemas and TypeORM stores (tokens, throttle, sessions, sign-in journal, legal and its admin, consents, provider tokens, invitations, reminders) |
 | `auth-platform/hashers` | `BcryptHasher`, `Argon2Hasher`, `LegacyAwareHasher`, `HibpBreachChecker` |
@@ -37,11 +37,11 @@ Registration, sign-in, email confirmation, password, social sign-in, account dat
 | `socialLogin` | Google/Apple, nonce, linking only on a verified email, consent for a new account, Apple code exchange |
 | `requestEmailChange` → `confirmEmailChange` | A code to the new address, a notice to the old one, identity proof required |
 | `me`, `updateProfile` | A profile without the hash, a language change checked against the list |
-| `exportData` | JSON `auth-core.export/1`: profile, providers, consent history, sign-in history, project data; no hashes or tokens; optionally with identity proof |
+| `exportData` | JSON `auth-platform.export/1`: profile, providers, consent history, sign-in history, project data; no hashes or tokens; optionally with identity proof |
 | `deleteAccount` | The password or a fresh id token; with `deletionGraceMs` it only schedules the erasure (sessions revoked, an email with the date), without it erases at once |
 | `purgeDueDeletions` | Erases accounts whose time is up: cleanup hooks, Apple token revocation, failure isolation, a batch limit. Run it on a schedule |
 | `setPassword`, `loginMethods`, `unlinkProvider` | A password for a Google/Apple account, the sign-in methods, unlinking a provider without losing the last way to sign in |
-| `sendVerificationReminder` | A separate "you have not confirmed your email" message with a fresh code or link; used by `NudgeService` |
+| `sendVerificationReminder` | A separate "you have not confirmed your email" message with a fresh code or link; used by `ReminderService` |
 | `recentLogins`, `logout`, `logoutAll` | Sign-in history, sign out of a device or everywhere |
 | `idle` | Waits for background tasks (for tests and graceful shutdown) |
 
@@ -61,9 +61,9 @@ sign-in without a confirmed email, `requireReauthForPasswordless`, `deletionGrac
 - **`InvitationService`** (0.8.0): inviting a person by email to a project object (a home, family, team). Expiry, single use, a per-day limit, one email per
   address per scope, an answer only from the addressee with a confirmed email, a rollback to `pending` if joining failed, the invitation becoming void
   when the inviter lost the right. Everything domain-specific comes from an `InvitationHandler` per `scopeType`.
-- **`NudgeService`** (0.8.0): reminders for unfinished steps. Rules (`NudgeRule`) pick candidates and send; the service keeps the repeat limit, the pause,
+- **`ReminderService`** (0.8.0): reminders for unfinished steps. Rules (`ReminderRule`) pick candidates and send; the service keeps the repeat limit, the pause,
   one reminder per person per run, rollback on failure, and filters out those who did not agree (`allow`). A ready rule, `verifyEmailRule`: a fresh code
-  or link in a separate `verify-reminder` email. Run from the project's cron: `await nudges.run()`.
+  or link in a separate `verify-reminder` email. Run from the project's cron: `await reminders.run()`.
 - **Two-step sign-in** (0.11.0): `TwoFactorService` (TOTP and recovery codes) and, in `AuthService`, `beginTwoFactorSetup`, `enableTwoFactor`, `completeTwoFactor`,
   `disableTwoFactor`, `regenerateRecoveryCodes`, `twoFactorStatus`, `requestReauthCode`. It gates every first factor (password, emailed code, Google/Apple), restores a scheduled
   deletion only after the second step, locks repeated wrong codes, accepts each TOTP step once, burns recovery codes, and adds `twoFactorCode` to the proof of every sensitive action.
@@ -77,7 +77,7 @@ sign-in without a confirmed email, `requireReauthForPasswordless`, `deletionGrac
   token from the `X-Captcha-Token` header. The check runs before anything else, so responses stay identical for known and unknown emails. Adapters for
   Turnstile, hCaptcha and reCAPTCHA fail closed by default (`failOpen: true` to let people through while the service is down), have a timeout, and can check
   the `action` and the v3 score. A `captcha_failed` event goes to `AuthEventSink`.
-- **`AuthCoreModule`**: `forRoot` / `forRootAsync` builds `LegalService` and `OneTimeTokenService` over the project's stores.
+- **`AuthPlatformModule`**: `forRoot` / `forRootAsync` builds `LegalService` and `OneTimeTokenService` over the project's stores.
 
 ## HTTP layer (`auth-platform/http`)
 
@@ -100,13 +100,13 @@ length limits), `X-Device-Id`/`X-Device-Name` passed into the request context.
 ## Ports
 
 `UserStore`, `PasswordHasher`, `SessionIssuer`, `SocialVerifier`, `LoginThrottleStore`, `UserDataExporter`, `AccountDeletionHook`, `PasswordBreachChecker`,
-`SocialTokenStore`, `AppleAuthClient`, `AuthEventSink`, `LegalStore`, `LegalAdminStore`, `ConsentStore`, `BotCheck`, `TwoFactorStore`, `InvitationStore`, `InvitationHandler`, `NudgeStore`,
+`SocialTokenStore`, `AppleAuthClient`, `AuthEventSink`, `LegalStore`, `LegalAdminStore`, `ConsentStore`, `BotCheck`, `TwoFactorStore`, `InvitationStore`, `InvitationHandler`, `ReminderStore`,
 `UnverifiedUserSource`, `TokenStore`, `SessionStore`, `LoginAuditStore`, `MailPort`, `RateLimitStore`.
 
 ## Ready adapters
 
 - **TypeORM** (`auth-platform/typeorm`): tokens, throttle, sessions, the sign-in journal, legal documents (reading and admin), document acceptance, consent by
-  category (choice and log), provider tokens, invitations, the reminder counter; schemas with the `auth_core_` prefix, `createAuthCoreEntities({ dateType })`.
+  category (choice and log), provider tokens, invitations, the reminder counter; schemas with the `auth_core_` prefix, `createAuthPlatformEntities({ dateType })`.
   `migrations/postgres.sql` is generated from the schemas. Verified on sql.js and on Postgres 16.
 - **Hashers:** bcrypt (or bcryptjs), argon2, moving between algorithms without resetting passwords.
 - **Google/Apple:** signature, issuer, audience, expiry and nonce checks through `jose`.
@@ -119,7 +119,7 @@ length limits), `X-Device-Id`/`X-Device-Name` passed into the request context.
 
 ## Tests and tools
 
-- 218 unit and integration tests (HTTP end to end through supertest) and 9 on a real Postgres (`AUTH_CORE_PG_URL`; skipped without the variable).
+- 218 unit and integration tests (HTTP end to end through supertest) and 9 on a real Postgres (`AUTH_PG_URL`; skipped without the variable).
 - `contract-server`: a live HTTP server on in-memory stores for checking clients. The Flutter adapter runs 14 end-to-end scenarios against it (consents,
   sign-in methods, lockout, sessions, grace-period deletion, export). Invitations and reminders have no end-to-end client scenario yet.
 - `scripts/gen-sql.js` generates the Postgres migration from the schemas.
@@ -155,7 +155,7 @@ on. A TypeORM store and a migration.
 An error response carries the `reason` key. `DEFAULT_ERROR_MESSAGES` (the type `Record<ErrorReason, string>`: a new reason without a text will not compile)
 holds English texts under those keys. `AuthHttpModule.forRoot({ errorMessages: true })` adds `message`;
 `errorMessages: { invalid_credentials: 'Wrong email or password.' }` overrides single keys, the rest stay English. Without the option no `message` is added:
-the client, like the Flutter kit, translates by itself. `errorMessage(reason, overrides)` is also available on its own.
+the client, like the Flutter package, translates by itself. `errorMessage(reason, overrides)` is also available on its own.
 
 ## Grace-period deletion and export
 

@@ -5,10 +5,10 @@ import 'dio_auth_backend.dart';
 import 'endpoints.dart';
 import 'session_storage.dart';
 
-/// Everything an app decides about the kit, in one place. Build it once at startup and call [build];
+/// Everything an app decides about the package, in one place. Build it once at startup and call [build];
 /// no per-project glue code is needed as long as the backend follows auth-core's contract.
-class AuthKitConfig {
-  const AuthKitConfig({
+class AuthPlatformConfig {
+  const AuthPlatformConfig({
     required this.baseUrl,
     required this.storage,
     this.device,
@@ -80,7 +80,7 @@ class AuthKitConfig {
   /// Shows the app's captcha widget and returns its token for an action, or null. See `DioAuthBackend.captchaToken`.
   final Future<String?> Function(String action)? captchaToken;
 
-  AuthKit build() {
+  AuthPlatform build() {
     final client = dio ??
         Dio(BaseOptions(
           baseUrl: baseUrl,
@@ -98,21 +98,21 @@ class AuthKitConfig {
       onDeletionCancelled: onDeletionCancelled,
       captchaToken: captchaToken,
     );
-    return AuthKit._(this, client, backend);
+    return AuthPlatform._(this, client, backend);
   }
 }
 
-/// The ready kit: one backend and factories for every controller, wired from the [AuthKitConfig].
+/// The ready platform object: one backend and factories for every controller, wired from the [AuthPlatformConfig].
 /// Put the controllers into your state management; each factory returns a new instance.
-class AuthKit {
-  AuthKit._(this.config, this.dio, this.backend)
+class AuthPlatform {
+  AuthPlatform._(this.config, this.dio, this.backend)
       : links = AuthLinkParser(
           oauthScheme: config.oauthScheme,
           verifyPaths: config.verifyPaths,
           resetPaths: config.resetPaths,
         );
 
-  final AuthKitConfig config;
+  final AuthPlatformConfig config;
   final Dio dio;
   final DioAuthBackend backend;
 
@@ -124,7 +124,7 @@ class AuthKit {
 
   AuthStrings strings(String languageCode) => AuthStrings.forLocale(languageCode, overrides: config.stringOverrides);
 
-  /// Signed in or not, there is a session in [AuthKitConfig.storage].
+  /// Signed in or not, there is a session in [AuthPlatformConfig.storage].
   Future<bool> get hasSession async => (await config.storage.read()) != null;
 
   LoginController login() => LoginController(backend: backend, allowPhone: config.loginWithPhone);
@@ -174,7 +174,7 @@ class AuthKit {
 
   /// Consent choices before sign-in (the first-launch banner). Carry them over with `claimAfterSignIn`.
   ConsentController anonymousConsents() {
-    final device = config.device ?? (throw StateError('AuthKitConfig.device is required for anonymous consents'));
+    final device = config.device ?? (throw StateError('AuthPlatformConfig.device is required for anonymous consents'));
     return ConsentController(backend: AnonymousConsentBackend(dio: dio, device: device, endpoints: config.endpoints));
   }
 

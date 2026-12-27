@@ -16,7 +16,7 @@ void main() {
       ..routes['GET /api/v1/me'] = ((_) => ok({'id': '1', 'email': 'a@example.com', 'emailVerified': false, 'locale': 'en', 'hasPassword': true}))
       ..routes['POST /api/v1/me/accept'] = ((_) => ok());
     var hooked = false;
-    final kit = AuthKitConfig(
+    final kit = AuthPlatformConfig(
       baseUrl: 'https://api.example.com',
       storage: MemorySessionStorage(),
       endpoints: const AuthEndpoints(prefix: '/api/v1', overrides: {'acceptTerms': '/api/v1/me/accept'}),
@@ -37,7 +37,7 @@ void main() {
   });
 
   test('footer links keep the configured order and skip documents without a label', () {
-    final kit = AuthKitConfig(baseUrl: 'https://x', storage: MemorySessionStorage(), dio: Dio(), legalTypes: const ['terms', 'privacy', 'eula']).build();
+    final kit = AuthPlatformConfig(baseUrl: 'https://x', storage: MemorySessionStorage(), dio: Dio(), legalTypes: const ['terms', 'privacy', 'eula']).build();
     final opened = <String>[];
     final links = kit.legalFooterLinks(labels: {'privacy': 'Privacy', 'terms': 'Terms'}, onOpen: opened.add);
     expect(links.map((l) => l.label), ['Terms', 'Privacy']);
@@ -46,7 +46,7 @@ void main() {
   });
 
   test('string overrides from the config apply', () {
-    final kit = AuthKitConfig(baseUrl: 'https://x', storage: MemorySessionStorage(), dio: Dio(), stringOverrides: const {'loginTitle': 'Welcome back'}).build();
+    final kit = AuthPlatformConfig(baseUrl: 'https://x', storage: MemorySessionStorage(), dio: Dio(), stringOverrides: const {'loginTitle': 'Welcome back'}).build();
     expect(kit.strings('en').loginTitle, 'Welcome back');
     expect(kit.strings('uk').registerTitle, isNot('Create account'));
   });
@@ -61,7 +61,7 @@ void main() {
 void invitationTests() {
   test('invitations: routes, bodies, dates, and reasons mapped to codes', () async {
     final adapter = FakeAdapter();
-    final kit = AuthKitConfig(baseUrl: 'https://x', storage: MemorySessionStorage(), configureDio: (d) => d.httpClientAdapter = adapter).build();
+    final kit = AuthPlatformConfig(baseUrl: 'https://x', storage: MemorySessionStorage(), configureDio: (d) => d.httpClientAdapter = adapter).build();
     final inv = {'id': 'i1', 'scopeType': 'home', 'scopeId': 'h1', 'email': 'a@example.com', 'role': 'member', 'status': 'pending', 'expiresAt': '2026-02-01T00:00:00.000Z', 'createdAt': '2026-01-01T00:00:00.000Z', 'expired': false};
     adapter.routes['POST /invitations'] = (o) {
       expect(o.data, {'scopeType': 'home', 'scopeId': 'h1', 'email': 'a@example.com', 'role': 'member'});
@@ -98,7 +98,7 @@ void invitationTests() {
       ('invitation_limit', 429, AuthErrorCode.rateLimited),
     ]) {
       final adapter = FakeAdapter()..routes['POST /invitations'] = (_) => errResp(status, reason);
-      final kit = AuthKitConfig(baseUrl: 'https://x', storage: MemorySessionStorage(), configureDio: (d) => d.httpClientAdapter = adapter).build();
+      final kit = AuthPlatformConfig(baseUrl: 'https://x', storage: MemorySessionStorage(), configureDio: (d) => d.httpClientAdapter = adapter).build();
       final c = kit.invitations();
       expect(await c.invite(scopeType: 'home', scopeId: 'h1', email: 'a@example.com', role: 'member'), isFalse, reason: reason);
       expect(c.error, code, reason: reason);
@@ -110,7 +110,7 @@ void captchaTests() {
   test('captcha: the token goes in X-Captcha-Token for protected actions, and a refusal maps to a code', () async {
     final adapter = FakeAdapter();
     final asked = <String>[];
-    final kit = AuthKitConfig(
+    final kit = AuthPlatformConfig(
       baseUrl: 'https://x',
       storage: MemorySessionStorage(),
       configureDio: (d) => d.httpClientAdapter = adapter,
@@ -155,7 +155,7 @@ void passwordlessTests() {
   test('passwordless: request, then verify with a code stores the session; a token works too', () async {
     final adapter = FakeAdapter();
     final storage = MemorySessionStorage();
-    final kit = AuthKitConfig(
+    final kit = AuthPlatformConfig(
       baseUrl: 'https://x',
       storage: storage,
       configureDio: (d) => d.httpClientAdapter = adapter,
@@ -191,7 +191,7 @@ void twoFactorTests() {
   test('two-factor: the challenge travels from the 401 to the second step, which stores the session', () async {
     final adapter = FakeAdapter();
     final storage = MemorySessionStorage();
-    final kit = AuthKitConfig(baseUrl: 'https://x', storage: storage, configureDio: (d) => d.httpClientAdapter = adapter).build();
+    final kit = AuthPlatformConfig(baseUrl: 'https://x', storage: storage, configureDio: (d) => d.httpClientAdapter = adapter).build();
     adapter.routes['POST /auth/login'] = (_) => (status: 401, body: {'reason': 'two_factor_required', 'challenge': 'chal-1'});
     adapter.routes['POST /auth/2fa'] = (o) {
       expect(o.data, {'challenge': 'chal-1', 'code': '123456'});
@@ -213,7 +213,7 @@ void twoFactorTests() {
 
   test('two-factor: sensitive requests carry the code, setup and recovery routes use the documented bodies', () async {
     final adapter = FakeAdapter();
-    final kit = AuthKitConfig(baseUrl: 'https://x', storage: MemorySessionStorage(), configureDio: (d) => d.httpClientAdapter = adapter).build();
+    final kit = AuthPlatformConfig(baseUrl: 'https://x', storage: MemorySessionStorage(), configureDio: (d) => d.httpClientAdapter = adapter).build();
     final seen = <String, Object?>{};
     adapter.routes['GET /me/2fa'] = (_) => ok({'enabled': true, 'recoveryCodesLeft': 7});
     adapter.routes['POST /me/2fa/setup'] = (o) {

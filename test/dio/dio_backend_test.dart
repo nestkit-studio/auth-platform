@@ -69,7 +69,7 @@ void main() {
       adapter.routes['POST /auth/login'] = h;
       try {
         await backend.login('a@b.c', 'pw');
-      } on AuthKitException catch (e) {
+      } on AuthPlatformException catch (e) {
         return e.code;
       }
       throw StateError('no error');
@@ -123,7 +123,7 @@ void main() {
       adapter.routes['POST /auth/register'] = (_) => errResp(status, reason);
       try {
         await backend.register(email: 'a@b.c', password: 'pw');
-      } on AuthKitException catch (e) {
+      } on AuthPlatformException catch (e) {
         return e.code;
       }
       throw StateError('no error');
@@ -140,7 +140,7 @@ void main() {
     adapter.routes['POST /auth/login'] = (_) => errResp(401, 'invalid_credentials');
     try {
       await backend.login('a@b.c', 'super-secret-password');
-    } on AuthKitException catch (e) {
+    } on AuthPlatformException catch (e) {
       expect(e.toString(), isNot(contains('super-secret-password')));
       expect(e.toString(), isNot(contains('api.test')));
       expect(e.cause, isA<TransportCause>());
@@ -319,7 +319,7 @@ void main() {
       await storage.save(const TokenPair(accessToken: 'old', refreshToken: 'r1'));
       adapter.routes['GET /me/sessions'] = (_) => errResp(401);
       adapter.routes['POST /auth/refresh'] = refresh;
-      await expectLater(backend.listSessions(), throwsA(isA<AuthKitException>()));
+      await expectLater(backend.listSessions(), throwsA(isA<AuthPlatformException>()));
     }
 
     for (final status in [429, 500, 502, 503]) {
@@ -336,7 +336,7 @@ void main() {
       adapter.routes['POST /auth/refresh'] = (_) => errResp(503);
       await expectLater(
         backend.listSessions(),
-        throwsA(isA<AuthKitException>().having((e) => e.code, 'code', isNot(AuthErrorCode.unauthorized))),
+        throwsA(isA<AuthPlatformException>().having((e) => e.code, 'code', isNot(AuthErrorCode.unauthorized))),
       );
     });
 
@@ -378,7 +378,7 @@ void main() {
     };
     await expectLater(
       backend.deleteAccount(password: 'bad'),
-      throwsA(isA<AuthKitException>().having((e) => e.code, 'code', AuthErrorCode.unauthorized)),
+      throwsA(isA<AuthPlatformException>().having((e) => e.code, 'code', AuthErrorCode.unauthorized)),
     );
     expect(refreshes, 0);
     expect((await storage.read())?.refreshToken, 'r1');
@@ -388,7 +388,7 @@ void main() {
     await storage.save(const TokenPair(accessToken: 'old', refreshToken: 'r1'));
     adapter.routes['GET /me'] = (_) => errResp(401);
     adapter.routes['POST /auth/refresh'] = (_) => errResp(401, 'reuse_detected');
-    await expectLater(backend.getProfile(), throwsA(isA<AuthKitException>()));
+    await expectLater(backend.getProfile(), throwsA(isA<AuthPlatformException>()));
     expect(await storage.read(), isNull);
     expect(expired, 1);
   });
@@ -396,7 +396,7 @@ void main() {
   test('logout sends no body and clears local tokens even when the server fails', () async {
     await storage.save(const TokenPair(accessToken: 'a', refreshToken: 'r'));
     adapter.routes['POST /auth/logout'] = (_) => errResp(500);
-    await expectLater(backend.logout(), throwsA(isA<AuthKitException>()));
+    await expectLater(backend.logout(), throwsA(isA<AuthPlatformException>()));
     expect(await storage.read(), isNull);
   });
 
@@ -428,16 +428,16 @@ void main() {
   test('export is a POST and can carry a password', () async {
     adapter.routes['POST /me/export'] = (o) {
       expect(o.data, {'password': 'pw'});
-      return ok({'format': 'auth-core.export/1'});
+      return ok({'format': 'auth-platform.export/1'});
     };
-    expect((await backend.exportData(password: 'pw'))['format'], 'auth-core.export/1');
+    expect((await backend.exportData(password: 'pw'))['format'], 'auth-platform.export/1');
   });
 }
 
-Future<AuthKitException> _fail(Future<void> Function() f) async {
+Future<AuthPlatformException> _fail(Future<void> Function() f) async {
   try {
     await f();
-  } on AuthKitException catch (e) {
+  } on AuthPlatformException catch (e) {
     return e;
   }
   throw StateError('expected a failure');

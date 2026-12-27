@@ -1,15 +1,15 @@
-import { NudgeClaim, NudgeStore } from '../ports/nudge-store';
+import { ReminderClaim, ReminderStore } from '../ports/reminder-store';
 
 /** Кого нагадування стосується. `locale` і `email` потрібні лише правилу, що надсилає лист. */
-export interface NudgeCandidate {
+export interface ReminderCandidate {
   userId: string;
 }
 
 /**
- * Одне нагадування: кого обрати й що надіслати. Розклад, повтори й дедуплікацію веде `NudgeService`,
+ * Одне нагадування: кого обрати й що надіслати. Розклад, повтори й дедуплікацію веде `ReminderService`,
  * тож правило описує лише умову й відправку.
  */
-export interface NudgeRule<C extends NudgeCandidate = NudgeCandidate> {
+export interface ReminderRule<C extends ReminderCandidate = ReminderCandidate> {
   /** Вид, під яким рахуються відправки: `verify-email`, `no-first-task`. */
   kind: string;
   /** Скільки разів максимум. За замовчуванням 1. */
@@ -22,7 +22,7 @@ export interface NudgeRule<C extends NudgeCandidate = NudgeCandidate> {
   deliver(candidate: C): Promise<void | boolean>;
 }
 
-export interface NudgeServiceOptions {
+export interface ReminderServiceOptions {
   /** Скільки кандидатів брати від одного правила за запуск. За замовчуванням 200. */
   batchSize?: number;
   /**
@@ -39,7 +39,7 @@ export interface NudgeServiceOptions {
   onError?: (kind: string, userId: string, error: unknown) => void;
 }
 
-export interface NudgeRunResult {
+export interface ReminderRunResult {
   considered: number;
   sent: number;
   skipped: number;
@@ -52,21 +52,21 @@ const DAY_MS = 86_400_000;
  * Нагадування про незавершені кроки (непідтверджена пошта, не зроблено перший крок). Запускайте
  * `run()` з cron проєкту раз на годину чи на добу: сервіс сам не планує нічого.
  */
-export class NudgeService {
+export class ReminderService {
   private readonly now: () => Date;
 
   constructor(
-    private readonly store: NudgeStore,
-    private readonly rules: NudgeRule<any>[],
-    private readonly o: NudgeServiceOptions = {},
+    private readonly store: ReminderStore,
+    private readonly rules: ReminderRule<any>[],
+    private readonly o: ReminderServiceOptions = {},
   ) {
     this.now = o.now ?? (() => new Date());
     const kinds = new Set(rules.map((r) => r.kind));
-    if (kinds.size !== rules.length) throw new Error('NudgeService: duplicate rule kinds');
+    if (kinds.size !== rules.length) throw new Error('ReminderService: duplicate rule kinds');
   }
 
-  async run(): Promise<NudgeRunResult> {
-    const result: NudgeRunResult = { considered: 0, sent: 0, skipped: 0, failed: 0 };
+  async run(): Promise<ReminderRunResult> {
+    const result: ReminderRunResult = { considered: 0, sent: 0, skipped: 0, failed: 0 };
     const sentThisRun = new Map<string, number>();
     const cap = this.o.perUserPerRun ?? 1;
     const now = this.now();
@@ -96,7 +96,7 @@ export class NudgeService {
     return result;
   }
 
-  private async deliver(rule: NudgeRule<any>, candidate: NudgeCandidate, claim: NudgeClaim): Promise<'sent' | 'skipped' | 'failed'> {
+  private async deliver(rule: ReminderRule<any>, candidate: ReminderCandidate, claim: ReminderClaim): Promise<'sent' | 'skipped' | 'failed'> {
     try {
       if ((await rule.deliver(candidate)) !== false) return 'sent';
       await this.store.release(candidate.userId, rule.kind, claim);

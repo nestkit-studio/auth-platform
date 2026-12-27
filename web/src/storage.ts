@@ -29,7 +29,7 @@ export class MemoryTokenStorage implements TokenStorage {
  * read either, so an XSS bug becomes an account takeover: prefer memory, or keep the refresh token in an httpOnly cookie
  * handled by your own backend-for-frontend.
  */
-export class WebStorageTokens implements TokenStorage {
+export class BrowserTokenStorage implements TokenStorage {
   constructor(
     private readonly storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>,
     private readonly key = 'auth_client_tokens',

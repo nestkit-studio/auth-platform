@@ -10,6 +10,15 @@ One library, `auth-platform`: the NestJS server (`server/`) and the TypeScript w
 - `docs/`: the contract and per-part docs. `migrations/`: SQL. `scripts/`: release and helpers.
 - Every peer dependency of the npm package is optional: a web app must not be forced to install NestJS or TypeORM.
 
+## Naming
+
+- One product name: `auth-platform` (npm, folders, docs) and `AuthPlatform` (Dart). No `Kit`, no `Core`, no old repo names in new code.
+- The same thing has the same name in the server, the web client and the Flutter package (`ReauthProof`, `TwoFactor...`, `Invitation`, `ConsentState`).
+- Say what it is: `*Store` persists, `*Service` holds logic, `*Backend` is the Flutter port to the server, `*Controller` is Flutter state. Prefer words the user of the product uses
+  (reminders, not nudges).
+- Persistent names (tables `auth_core_*`, indexes, the export format) are a promise to existing databases: change them only with a migration plan, and note it in `docs/MIGRATING.md`.
+- Renaming anything public goes in `docs/MIGRATING.md` in the same commit.
+
 ## Git
 
 - The default branch is `main`.

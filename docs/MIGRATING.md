@@ -1,0 +1,32 @@
+# Migrating to 0.14
+
+Everything is now called what it is, with one product name. Nothing changed in behaviour or in the wire contract.
+
+## Install and imports (0.13 and earlier)
+
+| Before | Now |
+|---|---|
+| npm `auth-core` (`github:…#vX&path:/server`) | npm `auth-platform` (`github:nestkit-studio/auth-platform#vX`), imports `auth-platform`, `auth-platform/http`, `/typeorm`, `/mail`, ... |
+| npm `auth-client` (`&path:/web`) | the same npm package: `import … from 'auth-platform/client'` |
+| pub `auth_kit`, `auth_kit_dio`, `auth_kit_platform` (`path: flutter`, `path: flutter/packages/...`) | one pub package `auth_platform`, no `path:`; `import 'package:auth_platform/auth_platform.dart';` |
+| `allowBuilds: { auth-core: true }` / `{ auth-client: true }` | `allowBuilds: { auth-platform: true }` |
+| `dist/testing/contract-server.js` | `dist/server/testing/contract-server.js` |
+| `AUTH_KIT_E2E_URL`, `AUTH_CLIENT_E2E_URL`, `AUTH_CORE_PG_URL` | `AUTH_E2E_URL` (also `AUTH_E2E_GRACE_URL`), `AUTH_PG_URL` |
+
+## Names in code (0.14)
+
+| Before | Now |
+|---|---|
+| Dart `AuthKitConfig`, `AuthKit`, `AuthKitException` | `AuthPlatformConfig`, `AuthPlatform`, `AuthPlatformException` |
+| Server `AuthCoreModule`, `AuthCoreModuleOptions`, `AuthCoreSettings` | `AuthPlatformModule`, `AuthPlatformModuleOptions`, `AuthPlatformSettings` |
+| `createAuthCoreEntities`, `authCoreEntities` | `createAuthPlatformEntities`, `authPlatformEntities` |
+| `NudgeService`, `NudgeRule`, `NudgeStore`, `TypeOrmNudgeStore`, `MemoryNudgeStore` | `ReminderService`, `ReminderRule`, `ReminderStore`, `TypeOrmReminderStore`, `MemoryReminderStore` |
+| Table `auth_core_nudges` | `auth_core_reminders` (new in 0.8, so most databases do not have it yet; rename it by hand if yours does) |
+| Web `WebStorageTokens`, type `Reauth` | `BrowserTokenStorage`, `ReauthProof` (the same name the server uses) |
+| Export format `auth-core.export/1` | `auth-platform.export/1` |
+
+## What did not change, on purpose
+
+- The tables `auth_core_*` (except the reminders table above) and their indexes: they live in your databases, and renaming them would force a migration for no gain.
+- Every route, request body, `reason` key and header.
+- Class names of controllers, ports, screens and services other than those listed.

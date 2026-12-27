@@ -1,12 +1,12 @@
 import '../core.dart';
 import 'package:dio/dio.dart';
 
-/// Maps a transport failure to [AuthKitException]. The server body carries
+/// Maps a transport failure to [AuthPlatformException]. The server body carries
 /// `{ "reason": "<AuthError.reason>" }` (see auth-core docs/CONTRACT.md); the
 /// HTTP status is the fallback for servers that do not send it.
-AuthKitException mapDioError(Object error) {
-  if (error is AuthKitException) return error;
-  if (error is! DioException) return AuthKitException(AuthErrorCode.unknown, cause: error.runtimeType.toString());
+AuthPlatformException mapDioError(Object error) {
+  if (error is AuthPlatformException) return error;
+  if (error is! DioException) return AuthPlatformException(AuthErrorCode.unknown, cause: error.runtimeType.toString());
   // The original DioException would carry the request, with passwords and tokens
   // in its body and headers, into any log that prints the error. Keep only the status.
   final safe = TransportCause(error.response?.statusCode, error.type.name);
@@ -17,7 +17,7 @@ AuthKitException mapDioError(Object error) {
     case DioExceptionType.connectionTimeout:
     case DioExceptionType.receiveTimeout:
     case DioExceptionType.sendTimeout:
-      return AuthKitException(AuthErrorCode.network, cause: safe);
+      return AuthPlatformException(AuthErrorCode.network, cause: safe);
     default:
   }
 
@@ -57,10 +57,10 @@ AuthKitException mapDioError(Object error) {
   if (byReason != null) {
     // The challenge belongs to the exception's data, not to its text: `toString` never shows it.
     final challenge = byReason == AuthErrorCode.twoFactorRequired && data is Map ? data['challenge'] : null;
-    return AuthKitException(byReason, cause: safe, retryAfter: retry, data: challenge is String ? challenge : null);
+    return AuthPlatformException(byReason, cause: safe, retryAfter: retry, data: challenge is String ? challenge : null);
   }
 
-  return AuthKitException(
+  return AuthPlatformException(
     switch (error.response?.statusCode) {
       401 => AuthErrorCode.unauthorized,
       403 => AuthErrorCode.emailNotVerified,

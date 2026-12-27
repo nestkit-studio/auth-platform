@@ -57,7 +57,7 @@ void main() {
     try {
       await api.login(email, password);
       fail('the account should be gone');
-    } on AuthKitException catch (e) {
+    } on AuthPlatformException catch (e) {
       expect(e.code, AuthErrorCode.unauthorized);
     }
   });
@@ -68,7 +68,7 @@ void main() {
     final code = ((await mails()).lastWhere((m) => m['to'] == other)['params'] as Map)['code'] as String;
     await api.verifyEmailWithCode(other, code);
     final data = await api.exportData();
-    expect(data['format'], 'auth-core.export/1');
+    expect(data['format'], 'auth-platform.export/1');
     expect((data['user'] as Map)['email'], other);
     expect((data['consents'] as List).single['type'], 'terms');
     expect((data['loginHistory'] as List), isNotEmpty);

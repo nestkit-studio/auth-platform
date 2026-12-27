@@ -3,11 +3,11 @@ import { DataSource } from 'typeorm';
 import { OneTimeTokenService } from '../tokens/one-time-token.service';
 import { SessionService } from '../sessions/session.service';
 import { LegalService } from '../legal/legal.service';
-import { authCoreEntities, ENTITY } from './entities';
+import { authPlatformEntities, ENTITY } from './entities';
 import {
   TypeOrmConsentStore,
   TypeOrmInvitationStore,
-  TypeOrmNudgeStore,
+  TypeOrmReminderStore,
   TypeOrmTwoFactorStore,
   TypeOrmLegalStore,
   TypeOrmLoginAuditStore,
@@ -20,7 +20,7 @@ describe('TypeORM stores (sql.js)', () => {
   let ds: DataSource;
 
   beforeEach(async () => {
-    ds = new DataSource({ type: 'sqljs', entities: authCoreEntities, synchronize: true });
+    ds = new DataSource({ type: 'sqljs', entities: authPlatformEntities, synchronize: true });
     await ds.initialize();
   });
 
@@ -201,8 +201,8 @@ describe('TypeORM stores (sql.js)', () => {
     await store.eraseUser('u1', 'a@example.com');
     expect(await store.listByScope({ type: 'home', id: 'h1' })).toEqual([]);
   });
-  it('nudge store: limits, gap, a single winner for concurrent claims, rollback and erase', async () => {
-    const store = new TypeOrmNudgeStore(ds);
+  it('reminder store: limits, gap, a single winner for concurrent claims, rollback and erase', async () => {
+    const store = new TypeOrmReminderStore(ds);
     const t0 = new Date('2026-01-01T10:00:00Z');
     const t1 = new Date(t0.getTime() + 2 * 3600_000);
     const hour = 3600_000;

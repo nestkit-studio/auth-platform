@@ -2,7 +2,7 @@ import '../backend/auth_backend.dart';
 import '../models/account.dart';
 import '../models/consent.dart';
 import '../models/two_factor.dart';
-import '../models/auth_kit_exception.dart';
+import '../models/auth_platform_exception.dart';
 import 'flow_controller.dart';
 
 /// Profile, data export and account deletion.

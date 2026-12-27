@@ -13,7 +13,7 @@ A step-by-step guide. What the package can do: [`FEATURES.md`](FEATURES.md). The
 ```yaml
 dependencies:
   auth_platform:
-    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.13.0 }
+    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.14.0 }
 ```
 
 One package, one import: `import 'package:auth_platform/auth_platform.dart';`. It brings `dio`, `local_auth`, `google_sign_in`, `sign_in_with_apple`, `flutter_secure_storage`
@@ -22,14 +22,14 @@ Sign in with Apple capability, Google client ids) is needed only for the feature
 
 **Coming from `auth_kit` (0.12 and older) or from `auth_kit_dio` / `auth_kit_platform` (0.10 and older):** in `pubspec.yaml` replace those dependencies by one `auth_platform` (no
 `path:` any more), and replace the imports `package:auth_kit/auth_kit.dart`, `package:auth_kit_dio/auth_kit_dio.dart` and `package:auth_kit_platform/auth_kit_platform.dart` by
-`package:auth_platform/auth_platform.dart`. Class names (`AuthKitConfig`, `AuthKitException`, ...) and behaviour are unchanged.
+`package:auth_platform/auth_platform.dart`. The classes `AuthKitConfig`, `AuthKit` and `AuthKitException` are now `AuthPlatformConfig`, `AuthPlatform` and `AuthPlatformException`; behaviour is unchanged. The full list is in [`../MIGRATING.md`](../MIGRATING.md).
 
 ## 1a. One config instead of glue code (0.7.0)
 
-If the backend follows the auth-platform contract, you do not need to write a separate layer for it: everything is set in one `AuthKitConfig`.
+If the backend follows the auth-platform contract, you do not need to write a separate layer for it: everything is set in one `AuthPlatformConfig`.
 
 ```dart
-final kit = AuthKitConfig(
+final auth = AuthPlatformConfig(
   baseUrl: 'https://api.example.com',            // including the API prefix, if there is one
   storage: SecureSessionStorage(),
   device: DeviceInfo(id: await installId(), name: deviceName),
@@ -45,13 +45,13 @@ final kit = AuthKitConfig(
   onDeletionCancelled: () => showSnack(...),
 ).build();
 
-kit.login();  kit.register();  kit.verifyEmailByCode(email);  kit.resendVerification(email);
-kit.resetPassword();  kit.social(source);  kit.legal();  kit.termsReaccept();  kit.account();
-kit.sessions();  kit.consents();  kit.anonymousConsents();  kit.invitations();
-kit.strings('uk');  kit.links.parse(uri);  kit.pendingRedirect;
+auth.login();  auth.register();  auth.verifyEmailByCode(email);  auth.resendVerification(email);
+auth.resetPassword();  auth.social(source);  auth.legal();  auth.termsReaccept();  auth.account();
+auth.sessions();  auth.consents();  auth.anonymousConsents();  auth.invitations();
+auth.strings('uk');  auth.links.parse(uri);  auth.pendingRedirect;
 ```
 
-Every method returns a new controller: put it into your state (Provider/Riverpod) as in section 3. `kit.backend` stays available if you need one of the
+Every method returns a new controller: put it into your state (Provider/Riverpod) as in section 3. `auth.backend` stays available if you need one of the
 ports directly. Pass your own `Dio` as `dio:`; then `baseUrl`, `headers` and timeouts are yours. The route names are in `AuthEndpoints.defaults`. The request
 and response bodies are fixed by the contract: if a backend differs in shape and not only in path, you need your own `*Backend`.
 
@@ -60,20 +60,20 @@ and response bodies are fixed by the contract: if a backend differs in shape and
 ```dart
 // Under the sign-in and register forms:
 LegalFooter(
-  strings: kit.strings(lang),
-  links: kit.legalFooterLinks(labels: {'terms': 'Terms', 'privacy': 'Privacy'}, onOpen: (type) => context.push('/legal/$type')),
+  strings: auth.strings(lang),
+  links: auth.legalFooterLinks(labels: {'terms': 'Terms', 'privacy': 'Privacy'}, onOpen: (type) => context.push('/legal/$type')),
   extra: const MedicalDisclaimer(),            // your own block if needed
 )
 
 // Above the content while the email is not confirmed:
-VerifyEmailBanner(controller: kit.resendVerification(profile.email), verified: profile.emailVerified, strings: kit.strings(lang))
+VerifyEmailBanner(controller: auth.resendVerification(profile.email), verified: profile.emailVerified, strings: auth.strings(lang))
 
 // Where to return after sign-in. Keep one instance above the router (replacing the router on sign-in does not erase the value):
-kit.pendingRedirect.set(state.uri.toString());   // before going to /login; outside URLs (https://, //host) are ignored
-router.go(kit.pendingRedirect.take() ?? '/home'); // after sign-in, exactly once
+auth.pendingRedirect.set(state.uri.toString());   // before going to /login; outside URLs (https://, //host) are ignored
+router.go(auth.pendingRedirect.take() ?? '/home'); // after sign-in, exactly once
 
 // Deep links:
-switch (kit.links.parse(uri)) {
+switch (auth.links.parse(uri)) {
   EmailTokenLink(kind: EmailTokenKind.verifyEmail, :final token) => open verify screen with LinkVerify(token: token),
   EmailTokenLink(kind: EmailTokenKind.resetPassword, :final token) => ResetPasswordController()..startWithToken(token),
   OAuthCallback(isSuccess: true, :final accessToken, :final refreshToken) => save tokens,
@@ -182,7 +182,7 @@ The package knows nothing about the router. Connect it with callbacks:
 ## 6. "Link" mode and deep links
 
 For verification and reset by link (`?token=`), set up a deep link (for example the `app_links` package or `go_router`), read `token` and create
-`VerifyEmailController(strategy: LinkVerify(token: token))`; for password reset `ResetPasswordController()..startWithToken(token)`. `kit.links.parse(uri)`
+`VerifyEmailController(strategy: LinkVerify(token: token))`; for password reset `ResetPasswordController()..startWithToken(token)`. `auth.links.parse(uri)`
 does the reading (section 1b). The backend must be in `verification: 'link'` mode.
 
 ## 7. Social sign-in
@@ -274,7 +274,7 @@ account be left with no way to sign in: the error `lastLoginMethod`).
 ## 9b. Invitations (0.7.0)
 
 ```dart
-final inv = kit.invitations();
+final inv = auth.invitations();
 await inv.loadMine();                                   // what was sent to me: inv.mine
 await inv.accept(id);  await inv.decline(id);
 await inv.invite(scopeType: 'home', scopeId: homeId, email: email, role: 'member');
@@ -290,8 +290,8 @@ sees it in the app.
 
 ```dart
 PasswordlessScreen(
-  controller: kit.passwordless(),
-  strings: kit.strings(lang),
+  controller: auth.passwordless(),
+  strings: auth.strings(lang),
   locale: lang,                          // so a new account gets the right language
   acceptedVersions: versions,            // only if the backend creates accounts on first sign-in
   onSuccess: () => context.go('/home'),
@@ -306,23 +306,23 @@ same code and `acceptedVersions`: the code is not burned by that refusal. Put a 
 
 ```dart
 // 1. Any sign-in can stop with a challenge. Show the second step with it:
-LoginScreen(controller: kit.login(), onTwoFactorRequired: (challenge) => context.push('/2fa', extra: challenge), ...)
+LoginScreen(controller: auth.login(), onTwoFactorRequired: (challenge) => context.push('/2fa', extra: challenge), ...)
 SocialButtons(controller: social, onTwoFactorRequired: (challenge) => context.push('/2fa', extra: challenge), ...)
-PasswordlessScreen(controller: kit.passwordless(), onTwoFactorRequired: ..., ...)
+PasswordlessScreen(controller: auth.passwordless(), onTwoFactorRequired: ..., ...)
 
-TwoFactorChallengeScreen(controller: kit.twoFactorChallenge(challenge), strings: s, onSuccess: () => context.go('/home'))
+TwoFactorChallengeScreen(controller: auth.twoFactorChallenge(challenge), strings: s, onSuccess: () => context.go('/home'))
 
 // 2. Turning it on or off (settings):
 TwoFactorSetupScreen(
-  controller: kit.twoFactorSetup(),
+  controller: auth.twoFactorSetup(),
   hasPassword: profile.hasPassword,          // without a password: a Google/Apple proof or an emailed code
   socialSource: source,
-  qrBuilder: (context, uri) => QrImageView(data: uri),   // your QR package; the kit adds no dependency
+  qrBuilder: (context, uri) => QrImageView(data: uri),   // your QR package; the package adds no dependency
 )
 ```
 
 The challenge is a secret for a few minutes: pass it in memory (route extra), never in a URL or a log. After the second step the session is stored exactly as for a normal sign-in.
-`AccountScreen` shows an "Authenticator or recovery code" field by itself when the account has 2FA (`AccountController` needs `twoFactor:`: `kit.account()` does that) and sends the code with delete,
+`AccountScreen` shows an "Authenticator or recovery code" field by itself when the account has 2FA (`AccountController` needs `twoFactor:`: `auth.account()` does that) and sends the code with delete,
 export, email change, set password and unlink. An account without a password and without Google/Apple gets a "Send me a code" button and an emailed-code field.
 **Breaking for custom backends:** `AccountBackend.deleteAccount`, `exportData`, `requestEmailChange`, `setPassword` and `unlinkProvider` gained optional `emailCode` and `twoFactorCode`
 (and `setPassword`'s `social` became optional); implementers must accept them. `DioAuthBackend` already does.
@@ -332,7 +332,7 @@ export, email change, set password and unlink. An account without a password and
 If the backend turns on `botProtection`, give the config a function that shows your captcha widget and returns its token (or `null`):
 
 ```dart
-AuthKitConfig(
+AuthPlatformConfig(
   ...,
   captchaToken: (action) => showCaptchaSheet(context, action),   // 'register', 'login', 'forgot', 'resend', 'passwordless'
 )

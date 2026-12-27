@@ -21,7 +21,7 @@ Updated 2026-12-27. The overall plan, the contract and the differences between p
 - 0.6.0: legal blocks, "what changed" and "Later", consent by category (`ConsentScreen`), sign-in methods (a password for Google/Apple, unlinking),
   `retryAfter`, translations in five languages.
 - 0.6.1: string overrides by key: `AuthStrings.forLocale('uk', overrides: {...})`, keys in `authStringKeys`.
-- 0.7.0: `AuthKitConfig` (one config instead of glue code), `LegalFooter`, `VerifyEmailBanner`, `PendingRedirect`, `AuthLinkParser`, `InvitationsController`.
+- 0.7.0: `AuthPlatformConfig` (one config instead of glue code), `LegalFooter`, `VerifyEmailBanner`, `PendingRedirect`, `AuthLinkParser`, `InvitationsController`.
 - 0.9.0: the monorepo `auth-platform`, one version with the server; the Flutter packages are connected with `path: flutter`.
 - 110 tests in the core, 32 in dio (+14 end-to-end), 2 in platform; `flutter analyze` is clean.
 
@@ -36,7 +36,7 @@ Updated 2026-12-27. The overall plan, the contract and the differences between p
 ## Connecting to the projects
 
 Order: project B (Riverpod 2) → project C (Riverpod 3) → project A last. **Do not touch project A yet**: it is a working project. It migrates only after
-the kit has gone through the other two and there is a separate command.
+the package has gone through the other two and there is a separate command.
 
 ## Open questions
 

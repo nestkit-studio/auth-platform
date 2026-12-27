@@ -1,7 +1,7 @@
 import '../models/account.dart';
-import '../models/auth_kit_exception.dart';
+import '../models/auth_platform_exception.dart';
 
-/// Every user-facing string the kit's screens show. Use [AuthStrings.forLocale]
+/// Every user-facing string the package's screens show. Use [AuthStrings.forLocale]
 /// for the bundled languages, or implement it on top of your own `.arb` files.
 abstract class AuthStrings {
   const AuthStrings();

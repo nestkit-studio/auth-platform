@@ -22,7 +22,7 @@ export 'controllers/verify_email_controller.dart';
 export 'models/account.dart';
 export 'navigation/auth_links.dart';
 export 'navigation/pending_redirect.dart';
-export 'models/auth_kit_exception.dart';
+export 'models/auth_platform_exception.dart';
 export 'models/consent.dart';
 export 'models/invitation.dart';
 export 'models/legal.dart';

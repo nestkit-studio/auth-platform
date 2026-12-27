@@ -72,7 +72,7 @@ email change, export, deletion), `LegalFooter`, `VerifyEmailBanner`. Translation
 | Part | What for |
 |---|---|
 | Core (`lib/src/...`): controllers, ports, screens, strings | The skeleton: logic without UI, screens you can skin, the translations |
-| Dio backend (`lib/src/dio`) | `DioAuthBackend`: all the ports on top of Dio per the auth-platform contract, one refresh attempt per burst of 401s, an error mapper (`reason` from the body, the status as a fallback), and `AuthKitConfig` (one config instead of glue code) |
+| Dio backend (`lib/src/dio`) | `DioAuthBackend`: all the ports on top of Dio per the auth-platform contract, one refresh attempt per burst of 401s, an error mapper (`reason` from the body, the status as a fallback), and `AuthPlatformConfig` (one config instead of glue code) |
 | Platform adapters (`lib/src/platform`) | `LocalAuthAuthenticator`, `PlatformSocialSource` (Google/Apple), `SecureSessionStorage`, `SecureBiometricPreferenceStore` |
 
 Everything is one import: `import 'package:auth_platform/auth_platform.dart';`. The package depends on `dio`, `local_auth`, `google_sign_in`, `sign_in_with_apple`,
@@ -100,7 +100,7 @@ dependencies:
   auth_platform:
     git:
       url: https://github.com/nestkit-studio/auth-platform.git
-      ref: v0.13.0
+      ref: v0.14.0
       path: flutter
 ```
 

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import '../models/auth_kit_exception.dart';
+import '../models/auth_platform_exception.dart';
 
 enum FlowStatus { idle, loading, success, failure }
 
@@ -18,7 +18,7 @@ abstract class FlowController extends ChangeNotifier {
   /// Set with `rateLimited` and similar errors: show a countdown or disable the button.
   Duration? get retryAfter => _retryAfter;
 
-  /// Payload of the last error (see `AuthKitException.data`).
+  /// Payload of the last error (see `AuthPlatformException.data`).
   Object? get errorData => _errorData;
 
   /// Set when a sign-in stopped because the account needs a second factor: pass it, with the code, to
@@ -41,7 +41,7 @@ abstract class FlowController extends ChangeNotifier {
       _status = FlowStatus.success;
       notify();
       return true;
-    } on AuthKitException catch (e) {
+    } on AuthPlatformException catch (e) {
       _retryAfter = e.retryAfter;
       _errorData = e.data;
       _fail(e.code);

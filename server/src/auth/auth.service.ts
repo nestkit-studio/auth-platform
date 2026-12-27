@@ -801,7 +801,7 @@ export class AuthService {
       this.d.consents?.history(subject, 1000) ?? [],
     ]);
     return {
-      format: 'auth-core.export/1',
+      format: 'auth-platform.export/1',
       exportedAt: this.o.now().toISOString(),
       user: { ...(await this.me(userId)), deletionScheduledFor: user.deletionDueAt?.toISOString() ?? null },
       identities: identities.map((i) => ({ provider: i.provider, linkedAt: i.linkedAt?.toISOString() ?? null })),
@@ -1131,7 +1131,7 @@ export class AuthService {
   }
 
   /**
-   * Окремий лист «ви не підтвердили пошту» з новим кодом чи посиланням. Для `NudgeService`: частоту й ліміт повторів
+   * Окремий лист «ви не підтвердили пошту» з новим кодом чи посиланням. Для `ReminderService`: частоту й ліміт повторів
    * веде він. Повертає `false`, нічого не надіславши, якщо людина вже підтвердила, видалена чи йде на видалення.
    */
   async sendVerificationReminder(userId: string): Promise<boolean> {

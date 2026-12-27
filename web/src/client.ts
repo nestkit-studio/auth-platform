@@ -2,7 +2,7 @@ import { AuthClientError, isAuthReason } from './errors.js';
 import { MemoryTokenStorage, type TokenStorage, type Tokens } from './storage.js';
 import type {
   BotAction, ConsentLogEntry, ConsentState, Invitation, LegalDocument, LegalStatus, LegalSummary, LoginMethods, LoginRecord, Profile,
-  Reauth, SessionInfo, SignInResult, SocialProvider, TwoFactorSetup, TwoFactorStatus,
+  ReauthProof, SessionInfo, SignInResult, SocialProvider, TwoFactorSetup, TwoFactorStatus,
 } from './types.js';
 
 type FetchLike = (input: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{
@@ -14,7 +14,7 @@ type FetchLike = (input: string, init: { method: string; headers: Record<string,
 export interface AuthClientOptions {
   /** Backend root, with the API prefix if there is one: `https://api.example.com/v1`. */
   baseUrl: string;
-  /** Default: in memory. See `WebStorageTokens` for the trade-off of keeping tokens in the browser. */
+  /** Default: in memory. See `BrowserTokenStorage` for the trade-off of keeping tokens in the browser. */
   storage?: TokenStorage;
   /** Sent with every request: `{ 'X-Api-Key': key }`. Never put secrets a browser must not see here. */
   headers?: Record<string, string>;
@@ -195,11 +195,11 @@ export class AuthClient {
   }
 
   /** For an account created by Google/Apple or by emailed code. Opens a new session. */
-  async setPassword(newPassword: string, proof: Reauth): Promise<void> {
+  async setPassword(newPassword: string, proof: ReauthProof): Promise<void> {
     await this.signInLike('setPassword', { newPassword, ...proof });
   }
 
-  async requestEmailChange(email: string, proof: Reauth): Promise<void> {
+  async requestEmailChange(email: string, proof: ReauthProof): Promise<void> {
     await this.call('POST', 'changeEmail', { body: { email, ...proof } });
   }
 
@@ -207,17 +207,17 @@ export class AuthClient {
     await this.call('POST', 'confirmEmail', { body: { email, code } });
   }
 
-  async unlinkProvider(provider: SocialProvider, proof: Reauth): Promise<void> {
+  async unlinkProvider(provider: SocialProvider, proof: ReauthProof): Promise<void> {
     await this.call('DELETE', 'identity', { params: { provider }, body: proof });
   }
 
   /** The JSON data export. With `requireReauthForExport` the backend wants a proof. */
-  exportData(proof: Reauth = {}): Promise<Record<string, unknown>> {
+  exportData(proof: ReauthProof = {}): Promise<Record<string, unknown>> {
     return this.call('POST', 'export', { body: proof });
   }
 
   /** `scheduledFor` is when the account will be erased, or null if it is gone already. Tokens are cleared either way. */
-  async deleteAccount(proof: Reauth): Promise<{ scheduledFor: string | null }> {
+  async deleteAccount(proof: ReauthProof): Promise<{ scheduledFor: string | null }> {
     const r = await this.call<{ scheduledFor: string | null }>('DELETE', 'me', { body: proof });
     await this.storage.clear();
     return r;
@@ -465,7 +465,7 @@ class TwoFactorApi {
   }
 
   /** Needs proof of identity. Returns the secret and the `otpauth://` link to show as a QR code. */
-  begin(proof: Reauth): Promise<TwoFactorSetup> {
+  begin(proof: ReauthProof): Promise<TwoFactorSetup> {
     return this.c.call('POST', 'twoFactorSetup', { body: proof });
   }
 
@@ -475,11 +475,11 @@ class TwoFactorApi {
   }
 
   /** Needs proof of identity and a `twoFactorCode`. */
-  async disable(proof: Reauth): Promise<void> {
+  async disable(proof: ReauthProof): Promise<void> {
     await this.c.call('DELETE', 'twoFactor', { body: proof });
   }
 
-  async regenerateRecoveryCodes(proof: Reauth): Promise<string[]> {
+  async regenerateRecoveryCodes(proof: ReauthProof): Promise<string[]> {
     return (await this.c.call<{ recoveryCodes: string[] }>('POST', 'twoFactorRecovery', { body: proof })).recoveryCodes;
   }
 }

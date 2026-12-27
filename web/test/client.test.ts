@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { AuthClient, AuthClientError, MemoryTokenStorage, WebStorageTokens, type AuthClientOptions } from '../src/index.js';
+import { AuthClient, AuthClientError, MemoryTokenStorage, BrowserTokenStorage, type AuthClientOptions } from '../src/index.js';
 
 interface Req { method: string; url: string; path: string; headers: Record<string, string>; body: any }
 type Reply = { status?: number; body?: unknown; headers?: Record<string, string> };
@@ -283,7 +283,7 @@ describe('errors', () => {
 describe('token storage in the browser', () => {
   it('round-trips, tolerates garbage and clears', () => {
     const mem = new Map<string, string>();
-    const web = new WebStorageTokens({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v), removeItem: (k) => void mem.delete(k) });
+    const web = new BrowserTokenStorage({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v), removeItem: (k) => void mem.delete(k) });
     assert.equal(web.read(), null);
     web.save({ accessToken: 'a', refreshToken: 'r' });
     assert.deepEqual(web.read(), { accessToken: 'a', refreshToken: 'r' });

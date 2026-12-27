@@ -40,8 +40,8 @@ enum AuthErrorCode {
   unknown,
 }
 
-class AuthKitException implements Exception {
-  const AuthKitException(this.code, {this.cause, this.retryAfter, this.data});
+class AuthPlatformException implements Exception {
+  const AuthPlatformException(this.code, {this.cause, this.retryAfter, this.data});
 
   final AuthErrorCode code;
   final Object? cause;
@@ -53,5 +53,5 @@ class AuthKitException implements Exception {
   final Object? data;
 
   @override
-  String toString() => 'AuthKitException($code${cause == null ? '' : ', $cause'})';
+  String toString() => 'AuthPlatformException($code${cause == null ? '' : ', $cause'})';
 }

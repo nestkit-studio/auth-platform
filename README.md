@@ -6,9 +6,9 @@ one name in every ecosystem:
 
 | Where you use it | Install | Import |
 |---|---|---|
-| NestJS server | `pnpm add "github:nestkit-studio/auth-platform#v0.13.0"` | `auth-platform`, `auth-platform/http`, `auth-platform/typeorm`, `auth-platform/mail`, ... |
+| NestJS server | `pnpm add "github:nestkit-studio/auth-platform#v0.14.0"` | `auth-platform`, `auth-platform/http`, `auth-platform/typeorm`, `auth-platform/mail`, ... |
 | Web (Nuxt, Vue, React, Node) | the same command | `auth-platform/client` |
-| Flutter | `auth_platform: { git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.13.0 } }` | `package:auth_platform/auth_platform.dart` |
+| Flutter | `auth_platform: { git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.14.0 } }` | `package:auth_platform/auth_platform.dart` |
 
 The repo is private: CI and Docker need access (a PAT or a deploy key). pnpm needs `allowBuilds: { auth-platform: true }` in `pnpm-workspace.yaml`
 (the package builds itself on install). The npm package marks every peer dependency optional, so a web app that imports only `auth-platform/client`
@@ -24,7 +24,7 @@ does not pull in NestJS or TypeORM.
 | `migrations/` | Ready SQL for the `auth_core_*` tables |
 | `docs/` | The contract (`CONTRACT.md`) and, per part, `docs/server`, `docs/flutter`, `docs/web`: README, FEATURES, INTEGRATION, PLAN |
 
-Start here: [`docs/CONTRACT.md`](docs/CONTRACT.md), then the integration guide of your part:
+Coming from an older version or the old package names: [`docs/MIGRATING.md`](docs/MIGRATING.md). Start here: [`docs/CONTRACT.md`](docs/CONTRACT.md), then the integration guide of your part:
 [server](docs/server/INTEGRATION.md), [Flutter](docs/flutter/INTEGRATION.md), [web](docs/web/README.md).
 What is already there: [server](docs/server/FEATURES.md), [Flutter](docs/flutter/FEATURES.md). Plans: [server](docs/server/PLAN.md), [Flutter](docs/flutter/PLAN.md).
 

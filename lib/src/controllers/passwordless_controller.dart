@@ -1,6 +1,6 @@
 import '../backend/auth_backend.dart';
 import '../models/account.dart';
-import '../models/auth_kit_exception.dart';
+import '../models/auth_platform_exception.dart';
 import 'flow_controller.dart';
 
 enum PasswordlessStep { email, code }

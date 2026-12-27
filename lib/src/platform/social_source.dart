@@ -31,7 +31,7 @@ class PlatformSocialSource implements SocialCredentialSource {
       return token == null ? null : SocialIdToken(idToken: token);
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) return null;
-      throw AuthKitException(AuthErrorCode.unknown, cause: e);
+      throw AuthPlatformException(AuthErrorCode.unknown, cause: e);
     }
   }
 
@@ -46,7 +46,7 @@ class PlatformSocialSource implements SocialCredentialSource {
         nonce: hashed,
       );
       final token = c.identityToken;
-      if (token == null) throw const AuthKitException(AuthErrorCode.unknown);
+      if (token == null) throw const AuthPlatformException(AuthErrorCode.unknown);
       return AppleCredential(
         idToken: token,
         nonce: raw,
@@ -56,7 +56,7 @@ class PlatformSocialSource implements SocialCredentialSource {
       );
     } on SignInWithAppleAuthorizationException catch (e) {
       if (e.code == AuthorizationErrorCode.canceled) return null;
-      throw AuthKitException(AuthErrorCode.unknown, cause: e);
+      throw AuthPlatformException(AuthErrorCode.unknown, cause: e);
     }
   }
 }

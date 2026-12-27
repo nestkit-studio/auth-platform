@@ -5,7 +5,7 @@ import { SessionError } from '../sessions/session.service';
 import { OneTimeTokenError } from '../tokens/one-time-token.service';
 import { errorMessage } from './error-messages';
 
-export const AUTH_ERROR_MESSAGES = Symbol('AUTH_CORE_ERROR_MESSAGES');
+export const AUTH_ERROR_MESSAGES = Symbol('AUTH_PLATFORM_ERROR_MESSAGES');
 
 export const AUTH_ERROR_STATUS: Record<AuthErrorReason, number> = {
   email_taken: 409,

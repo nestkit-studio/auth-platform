@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { Injectable, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { AuthCoreModule } from './auth-core.module';
+import { AuthPlatformModule } from './auth-platform.module';
 import { LegalService } from './legal/legal.service';
 import { LegalStore } from './ports/legal-store';
 import { TokenRecord, TokenStore } from './ports/token-store';
@@ -51,11 +51,11 @@ class FakeTokenStore implements TokenStore {
   }
 }
 
-describe('AuthCoreModule', () => {
+describe('AuthPlatformModule', () => {
   it('forRoot wires both services over the supplied stores', async () => {
     const mod = await Test.createTestingModule({
       imports: [
-        AuthCoreModule.forRoot({
+        AuthPlatformModule.forRoot({
           legalStore: FakeLegalStore,
           tokenStore: FakeTokenStore,
           legal: { requiredTypes: ['terms'] },
@@ -80,7 +80,7 @@ describe('AuthCoreModule', () => {
 
     const mod = await Test.createTestingModule({
       imports: [
-        AuthCoreModule.forRootAsync({
+        AuthPlatformModule.forRootAsync({
           imports: [ConfigLikeModule],
           inject: [PEPPER],
           legalStore: FakeLegalStore,
@@ -100,7 +100,7 @@ describe('AuthCoreModule', () => {
     await expect(
       Test.createTestingModule({
         imports: [
-          AuthCoreModule.forRoot({
+          AuthPlatformModule.forRoot({
             legalStore: FakeLegalStore,
             tokenStore: FakeTokenStore,
             legal: { requiredTypes: [] },

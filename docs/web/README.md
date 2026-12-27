@@ -9,7 +9,7 @@ Server: [`../server/README.md`](../server/README.md). The routes and bodies are 
 
 ```bash
 # pnpm-workspace.yaml needs: allowBuilds: { auth-platform: true }   (the package builds itself on install)
-pnpm add "github:nestkit-studio/auth-platform#v0.13.0"
+pnpm add "github:nestkit-studio/auth-platform#v0.14.0"
 ```
 
 The repo is private: CI and Docker need access (a PAT or a deploy key).
@@ -17,13 +17,13 @@ The repo is private: CI and Docker need access (a PAT or a deploy key).
 ## Quick start
 
 ```ts
-import { AuthClient, AuthClientError, WebStorageTokens } from 'auth-platform/client';
+import { AuthClient, AuthClientError, BrowserTokenStorage } from 'auth-platform/client';
 
 const auth = new AuthClient({
   baseUrl: 'https://api.example.com',
   deviceId: getOrCreateDeviceId(),          // stable per browser profile; drives "new device" emails and consent before sign-in
   onSessionExpired: () => router.push('/login'),
-  // storage: new WebStorageTokens(sessionStorage),   // default is memory: see "Where the tokens live"
+  // storage: new BrowserTokenStorage(sessionStorage),   // default is memory: see "Where the tokens live"
 });
 
 try {
@@ -91,7 +91,7 @@ The token goes in `X-Captcha-Token` on those requests only.
 
 ## Where the tokens live
 
-The default is memory: the safest choice, at the price of signing in again after a reload. `WebStorageTokens(sessionStorage)` or `(localStorage)` survive a reload but any script on your
+The default is memory: the safest choice, at the price of signing in again after a reload. `BrowserTokenStorage(sessionStorage)` or `(localStorage)` survive a reload but any script on your
 page can read them, so one XSS bug becomes an account takeover. For the strongest setup keep the refresh token in an httpOnly cookie handled by your own backend-for-frontend and
 give this client a `TokenStorage` that talks to it. Write your own `TokenStorage` (three methods) for that or for Electron, Capacitor and the like.
 

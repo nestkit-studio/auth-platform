@@ -11,7 +11,7 @@ class FakeAccountBackend
 
   void _maybeFail() {
     final code = failWith;
-    if (code != null) throw AuthKitException(code);
+    if (code != null) throw AuthPlatformException(code);
   }
 
   @override
@@ -122,7 +122,7 @@ class FakeSessions implements SessionsBackend {
 
   void _maybeFail() {
     final code = failWith;
-    if (code != null) throw AuthKitException(code);
+    if (code != null) throw AuthPlatformException(code);
   }
 
   @override
@@ -702,7 +702,7 @@ class _LockedBackend implements CredentialsBackend {
 
   @override
   Future<void> login(String email, String password) async {
-    if (lock) throw const AuthKitException(AuthErrorCode.rateLimited, retryAfter: Duration(seconds: 90));
+    if (lock) throw const AuthPlatformException(AuthErrorCode.rateLimited, retryAfter: Duration(seconds: 90));
   }
 
   @override

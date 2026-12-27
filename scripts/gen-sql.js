@@ -1,14 +1,14 @@
-// Generates migrations/postgres.sql from the entity schemas. Run: pnpm build && AUTH_CORE_PG_URL=... node scripts/gen-sql.js
+// Generates migrations/postgres.sql from the entity schemas. Run: pnpm build && AUTH_PG_URL=... node scripts/gen-sql.js
 require('reflect-metadata');
 const { DataSource } = require('typeorm');
-const { createAuthCoreEntities } = require('../dist/server/typeorm');
+const { createAuthPlatformEntities } = require('../dist/server/typeorm');
 const fs = require('node:fs');
 
 (async () => {
   const ds = new DataSource({
     type: 'postgres',
-    url: process.env.AUTH_CORE_PG_URL,
-    entities: createAuthCoreEntities({ dateType: 'timestamptz' }),
+    url: process.env.AUTH_PG_URL,
+    entities: createAuthPlatformEntities({ dateType: 'timestamptz' }),
     synchronize: false,
     dropSchema: true, // читаємо SQL лише з порожньої бази
   });

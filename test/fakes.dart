@@ -10,7 +10,7 @@ class FakeBackend
 
   void _maybeFail() {
     final code = failWith;
-    if (code != null) throw AuthKitException(code);
+    if (code != null) throw AuthPlatformException(code);
   }
 
   @override

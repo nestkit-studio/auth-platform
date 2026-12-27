@@ -9,7 +9,7 @@ import '../controllers/sessions_controller.dart';
 import '../controllers/social_sign_in_controller.dart';
 import '../controllers/two_factor_controllers.dart';
 import '../models/account.dart';
-import '../models/auth_kit_exception.dart';
+import '../models/auth_platform_exception.dart';
 import '../models/consent.dart';
 import 'auth_slots.dart';
 import 'auth_strings.dart';

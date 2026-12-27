@@ -39,7 +39,7 @@ CREATE INDEX "IDX_auth_core_invitations_email" ON "auth_core_invitations" ("emai
 
 CREATE INDEX "IDX_auth_core_invitations_inviter" ON "auth_core_invitations" ("invitedById", "createdAt") ;
 
-CREATE TABLE "auth_core_nudges" ("userId" character varying(64) NOT NULL, "kind" character varying(64) NOT NULL, "count" integer NOT NULL DEFAULT '0', "lastSentAt" TIMESTAMP WITH TIME ZONE NOT NULL, CONSTRAINT "PK_27d902bb78be5b0ba7dce3e73fb" PRIMARY KEY ("userId", "kind"));
+CREATE TABLE "auth_core_reminders" ("userId" character varying(64) NOT NULL, "kind" character varying(64) NOT NULL, "count" integer NOT NULL DEFAULT '0', "lastSentAt" TIMESTAMP WITH TIME ZONE NOT NULL, CONSTRAINT "PK_fa2e44946f8e41180dfd2baf7eb" PRIMARY KEY ("userId", "kind"));
 
 CREATE TABLE "auth_core_two_factor" ("userId" character varying(64) NOT NULL, "secret" text NOT NULL, "enabledAt" TIMESTAMP WITH TIME ZONE, "lastStep" integer, "createdAt" TIMESTAMP WITH TIME ZONE NOT NULL, CONSTRAINT "PK_dbc3073c3ca9a5d42397f3bf566" PRIMARY KEY ("userId"));
 

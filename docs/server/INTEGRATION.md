@@ -12,7 +12,7 @@ The examples are for TypeORM and Postgres; for Prisma the logic is the same, onl
 ## 1. Install
 
 ```bash
-pnpm add "github:nestkit-studio/auth-platform#v0.13.0" jose bcryptjs
+pnpm add "github:nestkit-studio/auth-platform#v0.14.0" jose bcryptjs
 ```
 
 The package builds on install (`prepare`). In Docker/CI give access to the private repo:
@@ -28,11 +28,11 @@ In `pnpm-workspace.yaml` allow the build: `allowBuilds: { auth-platform: true }`
 Add the package's schemas to the DataSource alongside your own entities:
 
 ```ts
-import { createAuthCoreEntities } from 'auth-platform/typeorm';
+import { createAuthPlatformEntities } from 'auth-platform/typeorm';
 
 TypeOrmModule.forRoot({
   type: 'postgres',
-  entities: [...createAuthCoreEntities({ dateType: 'timestamptz' }), User],
+  entities: [...createAuthPlatformEntities({ dateType: 'timestamptz' }), User],
   synchronize: false,
   migrationsRun: true,
 });
@@ -219,7 +219,7 @@ AuthHttpModule.forRoot({ imports: [AuthWiringModule], invitations: true })   // 
 ### Reminders (0.8.0)
 
 ```ts
-const nudges = new NudgeService(new TypeOrmNudgeStore(ds), [
+const reminders = new ReminderService(new TypeOrmReminderStore(ds), [
   verifyEmailRule({ auth, source: unverifiedUsers, afterMs: 24 * 3600_000, maxSends: 2 }),
   // your own rule: { kind: 'no-first-task', candidates: (now, limit) => ..., deliver: (c) => push.send(c.userId, ...) }
 ], {
@@ -229,13 +229,13 @@ const nudges = new NudgeService(new TypeOrmNudgeStore(ds), [
 });
 
 @Cron(CronExpression.EVERY_HOUR)
-runNudges() { return nudges.run(); }
+runReminders() { return reminders.run(); }
 ```
 
 - You write `UnverifiedUserSource.findUnverified({ createdAfter, createdBefore }, limit)`: `AuthUser` does not know the registration date.
 - Service emails (confirm your email) go without consent; route anything marketing-like through `allow`.
 - `run()` can be called often and in parallel: the store takes the right to send with one conditional operation.
-- Pass `nudges.eraseUser` to your `AccountDeletionHook` and `nudges.history` to `exporter`.
+- Pass `reminders.eraseUser` to your `AccountDeletionHook` and `reminders.history` to `exporter`.
 - A rule's `deliver` may return `false` to say nothing needed sending; the slot is given back.
 
 ### Passwordless sign-in (0.11.0)
@@ -266,11 +266,11 @@ new AuthService({ ...deps, twoFactor }, { verification: 'code', twoFactorChallen
 
 - Add `TypeOrmTwoFactorStore` and the tables `auth_core_two_factor` and `auth_core_recovery_codes` (in `migrations/postgres.sql`).
 - Losing `TWO_FACTOR_KEY` locks every enrolled user out, and changing it does too: keep it in a secret manager and rotate with a migration, not by replacing the value.
-- Your clients must understand `401 { reason: 'two_factor_required', challenge }` on every first-factor route and call `POST /auth/2fa`. The Flutter kit does.
+- Your clients must understand `401 { reason: 'two_factor_required', challenge }` on every first-factor route and call `POST /auth/2fa`. The Flutter package does.
 - A secret stored with `userId` as context cannot be moved to another user's row; decryption fails loudly.
 - Map `AccountDeletionHook`: nothing to add, `AuthService` erases the second factor with the account.
 - Support: a user who lost the phone and the recovery codes needs a manual reset: call `twoFactor.disable(userId)` after you verified them by other means, and log it.
-- Do not log `challenge` values or codes; the kit keeps the challenge out of exception text.
+- Do not log `challenge` values or codes; the package keeps the challenge out of exception text.
 
 ### Bot protection (0.10.0)
 
@@ -298,7 +298,7 @@ AuthHttpModule.forRoot({
 })
 ```
 
-Keys and English texts: `DEFAULT_ERROR_MESSAGES`. For a web client or Laravel without its own translations this is enough; the Flutter kit translates
+Keys and English texts: `DEFAULT_ERROR_MESSAGES`. For a web client or Laravel without its own translations this is enough; the Flutter package translates
 by key itself.
 
 ## 5. Environment variables

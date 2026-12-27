@@ -8,7 +8,7 @@ One Flutter package, `auth_platform`, with one import (`package:auth_platform/au
 | Part | Where | What for |
 |---|---|---|
 | Core | `lib/src` | Controllers, ports, screens, translations. Uses only `flutter` |
-| Dio backend | `lib/src/dio` | A ready backend on Dio, refresh, the error mapper, `AuthKitConfig` |
+| Dio backend | `lib/src/dio` | A ready backend on Dio, refresh, the error mapper, `AuthPlatformConfig` |
 | Platform adapters | `lib/src/platform` | Wrappers around `local_auth`, `google_sign_in`, `sign_in_with_apple`, `flutter_secure_storage` |
 
 The package depends on `dio` and those plugins, but the core never imports them (it talks to ports), and it does not depend on `provider`, `riverpod` or `go_router`: it connects to a project
@@ -43,7 +43,7 @@ Helpers: `AuthNonce.generate()`, `AuthValidators`, `SocialIdToken`, `AppleCreden
 
 Backend: `VerificationBackend`, `PasswordResetBackend`, `LegalBackend`, `CredentialsBackend`, `SocialBackend`, `AccountBackend`, `SessionsBackend`,
 `ConsentBackend`, `InvitationsBackend`, `PasswordlessBackend`, `TwoFactorBackend`. Platform: `SocialCredentialSource`, `BiometricAuthenticator`, `BiometricPreferenceStore`. The app implements only
-what it needs. Errors travel as `AuthKitException(AuthErrorCode)`: `network`, `invalidCode`, `expiredCode`, `rateLimited`, `unauthorized`, `validation`,
+what it needs. Errors travel as `AuthPlatformException(AuthErrorCode)`: `network`, `invalidCode`, `expiredCode`, `rateLimited`, `unauthorized`, `validation`,
 `notFound`, `conflict`, `emailNotVerified`, `termsRequired`, `reauthRequired`, `passwordBreached`, `lastLoginMethod`, `invitationClosed`,
 `invitationExpired`, `alreadyMember`, `forbidden`, `captchaRequired`, `captchaFailed`, `twoFactorRequired`, `unknown`.
 
@@ -66,7 +66,7 @@ Ready Material screens: `LoginScreen`, `RegisterScreen`, `VerifyEmailScreen`, `R
 - **`AuthRefreshInterceptor`**: the bearer token; on a 401 one refresh per burst of parallel requests, the request is retried once; it does not refresh on a
   401 with another cause (for example a wrong password); it clears the session and calls `onSessionExpired` if the refresh is rejected.
 - **`mapDioError`**: `reason` from the response body, the status as a fallback; the error keeps only `TransportCause(status, type)`, with no body, headers or URL.
-- **`AuthKitConfig` → `AuthKit`**: one config for the address, paths (`AuthEndpoints`: a prefix and per-route overrides), headers, a `Dio` hook, texts,
+- **`AuthPlatformConfig` → `AuthPlatform`**: one config for the address, paths (`AuthEndpoints`: a prefix and per-route overrides), headers, a `Dio` hook, texts,
   password length, the OAuth scheme and the footer's document types. `build()` gives a factory for every controller, plus `strings`, `links` and `pendingRedirect`.
 - **`captchaToken` callback** (0.10.0): your captcha widget's token goes in `X-Captcha-Token` for register, login, forgot-password and resend.
 - `SessionStorage`, `MemorySessionStorage`, `TokenPair`, `AnonymousConsentBackend`.
@@ -94,12 +94,12 @@ gets the SHA-256 of the nonce, the backend the raw value, and `authorizationCode
 - `TermsReacceptScreen` shows "what changed", the acceptance deadline and a "Later" button until the deadline passes.
 - `ConsentScreen` and `ConsentController`: everything is off by default, "Reject all" is as easy as "Accept all". Before sign-in, consent is kept by device
   (`AnonymousConsentBackend`) and moved after sign-in (`claimAfterSignIn`).
-- `AuthKitException.retryAfter` and `FlowController.retryAfter`: the screens show "Try again in N s" after a lockout or a rate limit.
+- `AuthPlatformException.retryAfter` and `FlowController.retryAfter`: the screens show "Try again in N s" after a lockout or a rate limit.
 - New code: `lastLoginMethod`. New strings are translated into five languages.
 
 ## Config, footer, banner, links, invitations (0.7.0)
 
-- **`AuthKitConfig` → `AuthKit`** (Dio backend): the address, paths (`AuthEndpoints`: a prefix and per-route overrides), headers, a `Dio` hook, texts,
+- **`AuthPlatformConfig` → `AuthPlatform`** (Dio backend): the address, paths (`AuthEndpoints`: a prefix and per-route overrides), headers, a `Dio` hook, texts,
   password length, the OAuth scheme, the footer's document types.
 - **`LegalFooter`** ("By continuing you agree to: …" and links), **`VerifyEmailBanner`** + `ResendVerificationController` (a pause between emails).
 - **`PendingRedirect`** (return after sign-in, in-app paths only) and **`AuthLinkParser`** (`EmailTokenLink` for email confirmation and password reset,

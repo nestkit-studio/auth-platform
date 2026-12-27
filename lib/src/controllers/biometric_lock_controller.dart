@@ -1,5 +1,5 @@
 import '../backend/auth_backend.dart';
-import '../models/auth_kit_exception.dart';
+import '../models/auth_platform_exception.dart';
 import 'flow_controller.dart';
 
 /// App lock behind the platform biometrics. The app forwards lifecycle events:
@@ -45,7 +45,7 @@ class BiometricLockController extends FlowController {
     }
     final ok = await run(() async {
       if (!await _auth.authenticate(reason)) {
-        throw const AuthKitException(AuthErrorCode.unauthorized);
+        throw const AuthPlatformException(AuthErrorCode.unauthorized);
       }
       await _store.setEnabled(true);
     });
@@ -67,7 +67,7 @@ class BiometricLockController extends FlowController {
     if (!_locked) return true;
     final ok = await run(() async {
       if (!await _auth.authenticate(reason)) {
-        throw const AuthKitException(AuthErrorCode.unauthorized);
+        throw const AuthPlatformException(AuthErrorCode.unauthorized);
       }
     });
     if (ok) {

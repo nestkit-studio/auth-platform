@@ -49,10 +49,10 @@ void main() {
     dio = api.dio;
   });
 
-  Future<AuthKitException> failure(Future<void> Function() f) async {
+  Future<AuthPlatformException> failure(Future<void> Function() f) async {
     try {
       await f();
-    } on AuthKitException catch (e) {
+    } on AuthPlatformException catch (e) {
       return e;
     }
     throw StateError('expected a failure');
@@ -134,7 +134,7 @@ void main() {
     expect((await api.getProfile()).email, newEmail);
     final data = await api.exportData();
     expect((data['user'] as Map)['email'], newEmail);
-    expect(data['format'], 'auth-core.export/1');
+    expect(data['format'], 'auth-platform.export/1');
   });
 
   test('8. delete needs the password and then everything stops working', () async {
@@ -203,7 +203,7 @@ void main() {
     final c = client(st, device: 'lock-phone');
     await c.register(email: lockMail, password: password, acceptedVersions: {'terms': 1});
     await c.verifyEmailWithCode(lockMail, await lastCode(lockMail, 'verify-email'));
-    AuthKitException? last;
+    AuthPlatformException? last;
     for (var i = 0; i < 6; i++) {
       last = await failure(() => c.login(lockMail, 'wrong-password-$i'));
     }

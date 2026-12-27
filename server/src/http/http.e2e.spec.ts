@@ -225,7 +225,7 @@ describe('HTTP layer', () => {
     const back = await http().post('/auth/login').send({ email: 'a@example.com', password: 'password1' }).expect(200);
     expect(back.body.deletionCancelled).toBe(true);
     const exp = await http().post('/me/export').set(bearer(back.body.accessToken)).send({}).expect(200);
-    expect(exp.body).toMatchObject({ format: 'auth-core.export/1', user: { email: 'a@example.com', deletionScheduledFor: null } });
+    expect(exp.body).toMatchObject({ format: 'auth-platform.export/1', user: { email: 'a@example.com', deletionScheduledFor: null } });
     expect(JSON.stringify(exp.body)).not.toMatch(/h\(password1\)|passwordHash/);
     await http().get('/me/export').set(bearer(back.body.accessToken)).expect(404);
   });

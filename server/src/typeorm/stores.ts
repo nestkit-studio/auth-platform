@@ -5,7 +5,7 @@ import { AcceptanceMeta, ConsentRecord, LegalAdminStore, LegalDocumentRecord, Le
 import { ConsentChoice, ConsentLogEntry, ConsentStore } from '../ports/consent-store';
 import { LockState, LoginThrottleStore, SocialProvider, SocialTokenStore } from '../ports/auth-ports';
 import { TwoFactorRecord, TwoFactorStore } from '../ports/two-factor-store';
-import { NudgeClaim, NudgeStore } from '../ports/nudge-store';
+import { ReminderClaim, ReminderStore } from '../ports/reminder-store';
 import { InvitationRecord, InvitationScope, InvitationStatus, InvitationStore, UpsertInvitation } from '../ports/invitation-store';
 import { LoginAuditStore, LoginEvent } from '../ports/login-audit-store';
 import { SessionRecord, SessionStore } from '../ports/session-store';
@@ -15,7 +15,7 @@ import {
   ConsentLogRowShape,
   ENTITY,
   InvitationRowShape,
-  NudgeRowShape,
+  ReminderRowShape,
   RecoveryCodeRowShape,
   TwoFactorRowShape,
   LegalConsentRowShape,
@@ -426,14 +426,14 @@ export class TypeOrmInvitationStore implements InvitationStore {
 }
 
 @Injectable()
-export class TypeOrmNudgeStore implements NudgeStore {
+export class TypeOrmReminderStore implements ReminderStore {
   constructor(private readonly ds: DataSource) {}
 
   private get repo() {
-    return this.ds.getRepository<NudgeRowShape>(ENTITY.nudge);
+    return this.ds.getRepository<ReminderRowShape>(ENTITY.reminder);
   }
 
-  async claim(userId: string, kind: string, now: Date, maxSends: number, minGapMs: number): Promise<NudgeClaim | null> {
+  async claim(userId: string, kind: string, now: Date, maxSends: number, minGapMs: number): Promise<ReminderClaim | null> {
     const row = await this.repo.findOneBy({ userId, kind });
     if (!row) {
       try {
@@ -449,7 +449,7 @@ export class TypeOrmNudgeStore implements NudgeStore {
     return res.affected === 1 ? { count: row.count + 1, previousSentAt: row.lastSentAt } : null;
   }
 
-  async release(userId: string, kind: string, claim: NudgeClaim): Promise<void> {
+  async release(userId: string, kind: string, claim: ReminderClaim): Promise<void> {
     if (claim.count <= 1 || !claim.previousSentAt) await this.repo.delete({ userId, kind, count: claim.count });
     else await this.repo.update({ userId, kind, count: claim.count }, { count: claim.count - 1, lastSentAt: claim.previousSentAt });
   }

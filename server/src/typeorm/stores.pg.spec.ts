@@ -2,16 +2,16 @@ import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { SessionService } from '../sessions/session.service';
 import { OneTimeTokenService } from '../tokens/one-time-token.service';
-import { createAuthCoreEntities } from './entities';
-import { TypeOrmConsentStore, TypeOrmInvitationStore, TypeOrmLegalStore, TypeOrmNudgeStore, TypeOrmTwoFactorStore, TypeOrmLoginThrottleStore, TypeOrmSessionStore, TypeOrmSocialTokenStore, TypeOrmTokenStore } from './stores';
+import { createAuthPlatformEntities } from './entities';
+import { TypeOrmConsentStore, TypeOrmInvitationStore, TypeOrmLegalStore, TypeOrmReminderStore, TypeOrmTwoFactorStore, TypeOrmLoginThrottleStore, TypeOrmSessionStore, TypeOrmSocialTokenStore, TypeOrmTokenStore } from './stores';
 
 /**
  * Справжній Postgres. Запуск:
  *   docker run -d --rm -p 55432:5432 -e POSTGRES_PASSWORD=test -e POSTGRES_DB=authcore postgres:16
- *   AUTH_CORE_PG_URL=postgres://postgres:test@localhost:55432/authcore pnpm test stores.pg
+ *   AUTH_PG_URL=postgres://postgres:test@localhost:55432/authcore pnpm test stores.pg
  * Без змінної тести пропускаються.
  */
-const url = process.env.AUTH_CORE_PG_URL;
+const url = process.env.AUTH_PG_URL;
 const d = url ? describe : describe.skip;
 
 d('TypeORM stores on Postgres', () => {
@@ -21,7 +21,7 @@ d('TypeORM stores on Postgres', () => {
     ds = new DataSource({
       type: 'postgres',
       url,
-      entities: createAuthCoreEntities({ dateType: 'timestamptz' }),
+      entities: createAuthPlatformEntities({ dateType: 'timestamptz' }),
       synchronize: true,
       dropSchema: true,
     });
@@ -114,8 +114,8 @@ d('TypeORM stores on Postgres', () => {
     expect(byToken.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
   });
 
-  it('twenty parallel nudge claims send once', async () => {
-    const store = new TypeOrmNudgeStore(ds);
+  it('twenty parallel reminder claims send once', async () => {
+    const store = new TypeOrmReminderStore(ds);
     const won = await Promise.all(Array.from({ length: 20 }, () => store.claim('n1', 'verify-email', new Date(), 1, 3_600_000)));
     expect(won.filter(Boolean)).toHaveLength(1);
   });

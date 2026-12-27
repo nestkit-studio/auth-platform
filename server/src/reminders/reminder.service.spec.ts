@@ -1,31 +1,31 @@
 import { AuthService } from '../auth/auth.service';
-import { fakeHasher, MemoryMail, MemoryNudgeStore, MemorySessionStore, MemoryThrottleStore, MemoryTokenStore, MemoryUserStore } from '../testing/memory';
+import { fakeHasher, MemoryMail, MemoryReminderStore, MemorySessionStore, MemoryThrottleStore, MemoryTokenStore, MemoryUserStore } from '../testing/memory';
 import { SessionService } from '../sessions/session.service';
 import { OneTimeTokenService } from '../tokens/one-time-token.service';
-import { NudgeRule, NudgeService } from './nudge.service';
+import { ReminderRule, ReminderService } from './reminder.service';
 import { UnverifiedUserSource, verifyEmailRule } from './verify-email-rule';
 
 const HOUR = 3600_000;
 const stubSessions = { issue: async () => ({ accessToken: 'a' }), revoke: async () => undefined, revokeAll: async () => undefined } as never;
 
-describe('NudgeService', () => {
+describe('ReminderService', () => {
   let now: Date;
-  let store: MemoryNudgeStore;
+  let store: MemoryReminderStore;
   const clock = () => now;
 
-  const rule = (kind: string, ids: string[], over: Partial<NudgeRule> = {}): NudgeRule & { sent: string[] } => {
+  const rule = (kind: string, ids: string[], over: Partial<ReminderRule> = {}): ReminderRule & { sent: string[] } => {
     const sent: string[] = [];
     return { kind, candidates: async () => ids.map((userId) => ({ userId })), deliver: async (c) => void sent.push(c.userId), sent, ...over };
   };
 
   beforeEach(() => {
     now = new Date('2026-01-10T10:00:00Z');
-    store = new MemoryNudgeStore();
+    store = new MemoryReminderStore();
   });
 
   it('sends once per user, even when the rule keeps returning them', async () => {
     const r = rule('a', ['u1', 'u2']);
-    const svc = new NudgeService(store, [r], { now: clock });
+    const svc = new ReminderService(store, [r], { now: clock });
     expect(await svc.run()).toEqual({ considered: 2, sent: 2, skipped: 0, failed: 0 });
     expect(await svc.run()).toEqual({ considered: 2, sent: 0, skipped: 2, failed: 0 });
     expect(r.sent).toEqual(['u1', 'u2']);
@@ -33,7 +33,7 @@ describe('NudgeService', () => {
 
   it('repeats up to maxSends and only after the gap', async () => {
     const r = rule('a', ['u1'], { maxSends: 2, minGapMs: 24 * HOUR });
-    const svc = new NudgeService(store, [r], { now: clock });
+    const svc = new ReminderService(store, [r], { now: clock });
     await svc.run();
     now = new Date(now.getTime() + 2 * HOUR);
     expect((await svc.run()).sent).toBe(0);
@@ -44,10 +44,10 @@ describe('NudgeService', () => {
     expect(r.sent).toHaveLength(2);
   });
 
-  it('sends one nudge per person per run, the first rule wins, the next one comes next run', async () => {
+  it('sends one reminder per person per run, the first rule wins, the next one comes next run', async () => {
     const first = rule('first', ['u1']);
     const second = rule('second', ['u1']);
-    const svc = new NudgeService(store, [first, second], { now: clock });
+    const svc = new ReminderService(store, [first, second], { now: clock });
     expect((await svc.run()).sent).toBe(1);
     expect(first.sent).toEqual(['u1']);
     expect(second.sent).toEqual([]);
@@ -59,7 +59,7 @@ describe('NudgeService', () => {
     let fail = true;
     const errors: string[] = [];
     const r = rule('a', ['u1'], { deliver: async () => { if (fail) throw new Error('smtp'); } });
-    const svc = new NudgeService(store, [r], { now: clock, onError: (k, u) => errors.push(`${k}:${u}`) });
+    const svc = new ReminderService(store, [r], { now: clock, onError: (k, u) => errors.push(`${k}:${u}`) });
     expect(await svc.run()).toMatchObject({ sent: 0, failed: 1 });
     expect(errors).toEqual(['a:u1']);
     fail = false;
@@ -69,7 +69,7 @@ describe('NudgeService', () => {
   it('a failed second send restores the earlier send time, not a fresh slot', async () => {
     let fail = false;
     const r = rule('a', ['u1'], { maxSends: 2, minGapMs: HOUR, deliver: async () => { if (fail) throw new Error('x'); } });
-    const svc = new NudgeService(store, [r], { now: clock });
+    const svc = new ReminderService(store, [r], { now: clock });
     await svc.run();
     const firstAt = now;
     now = new Date(now.getTime() + 2 * HOUR);
@@ -80,24 +80,24 @@ describe('NudgeService', () => {
 
   it('allow() holds back kinds the person did not agree to', async () => {
     const r = rule('promo', ['u1', 'u2']);
-    const svc = new NudgeService(store, [r], { now: clock, allow: async (u) => u === 'u2' });
+    const svc = new ReminderService(store, [r], { now: clock, allow: async (u) => u === 'u2' });
     expect(await svc.run()).toMatchObject({ sent: 1, skipped: 1 });
     expect(r.sent).toEqual(['u2']);
   });
 
   it('two runs at once do not both send', async () => {
     const r = rule('a', ['u1']);
-    const svc = new NudgeService(store, [r], { now: clock });
+    const svc = new ReminderService(store, [r], { now: clock });
     await Promise.all([svc.run(), svc.run()]);
     expect(r.sent).toEqual(['u1']);
   });
 
   it('erases a person\'s history and refuses duplicate rule kinds', async () => {
-    const svc = new NudgeService(store, [rule('a', ['u1'])], { now: clock });
+    const svc = new ReminderService(store, [rule('a', ['u1'])], { now: clock });
     await svc.run();
     await svc.eraseUser('u1');
     expect(await svc.history('u1')).toEqual([]);
-    expect(() => new NudgeService(store, [rule('a', []), rule('a', [])])).toThrow('duplicate');
+    expect(() => new ReminderService(store, [rule('a', []), rule('a', [])])).toThrow('duplicate');
   });
 });
 
@@ -133,7 +133,7 @@ describe('verifyEmailRule', () => {
           .slice(0, limit)
           .map((u) => ({ userId: u.id })),
     };
-    const svc = new NudgeService(new MemoryNudgeStore(), [verifyEmailRule({ source, auth })]);
+    const svc = new ReminderService(new MemoryReminderStore(), [verifyEmailRule({ source, auth })]);
 
     expect(await svc.run()).toMatchObject({ considered: 2, sent: 1, skipped: 1 }); // due + leaving; fresh, done and old are out of the window
     expect(mail.sent.map((m) => m.to)).toEqual(['due@example.com']);

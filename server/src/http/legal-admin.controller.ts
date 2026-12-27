@@ -26,7 +26,7 @@ import { LegalCreateBody, LegalDraftBody } from './http-dto';
 import { AccessClaims } from './jwt-session-issuer';
 import { RateLimit, RateLimitGuard } from './rate-limit';
 
-export const LEGAL_ADMIN_AUTHORIZE = Symbol('AUTH_CORE_LEGAL_ADMIN_AUTHORIZE');
+export const LEGAL_ADMIN_AUTHORIZE = Symbol('AUTH_PLATFORM_LEGAL_ADMIN_AUTHORIZE');
 
 /** Хто може вести документи: ваша перевірка ролі за `{ userId }`. Без неї маршрути не підключаються. */
 export type LegalAdminAuthorize = (claims: AccessClaims) => boolean | Promise<boolean>;

@@ -11,7 +11,7 @@ import { ConsentChoice, ConsentLogEntry, ConsentStore } from '../ports/consent-s
 import { TwoFactorRecord, TwoFactorStore } from '../ports/two-factor-store';
 import { BotCheck } from '../ports/bot-check';
 import { InvitationRecord, InvitationScope, InvitationStore, UpsertInvitation } from '../ports/invitation-store';
-import { NudgeClaim, NudgeStore } from '../ports/nudge-store';
+import { ReminderClaim, ReminderStore } from '../ports/reminder-store';
 import { LoginAuditStore, LoginEvent } from '../ports/login-audit-store';
 import { MailMessage, MailPort } from '../ports/mail-port';
 import { SessionRecord, SessionStore } from '../ports/session-store';
@@ -292,7 +292,7 @@ export class MemoryInvitationStore implements InvitationStore {
   }
 }
 
-export class MemoryNudgeStore implements NudgeStore {
+export class MemoryReminderStore implements ReminderStore {
   rows = new Map<string, { count: number; lastSentAt: Date }>();
   private key = (u: string, k: string) => `${u}|${k}`;
   async claim(userId: string, kind: string, now: Date, maxSends: number, minGapMs: number) {
@@ -302,7 +302,7 @@ export class MemoryNudgeStore implements NudgeStore {
     this.rows.set(this.key(userId, kind), { count: (row?.count ?? 0) + 1, lastSentAt: now });
     return { count: (row?.count ?? 0) + 1, previousSentAt: previous };
   }
-  async release(userId: string, kind: string, claim: NudgeClaim) {
+  async release(userId: string, kind: string, claim: ReminderClaim) {
     const k = this.key(userId, kind);
     if (claim.count <= 1) this.rows.delete(k);
     else this.rows.set(k, { count: claim.count - 1, lastSentAt: claim.previousSentAt! });

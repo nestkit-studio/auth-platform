@@ -13,7 +13,7 @@ The package knows nothing about tables. Storage goes through ports that each pro
 | `LegalService` + `LegalAdminService` | Documents made of blocks (tables, lists, highlights), in force from a date, material / non-material changes, a deadline to accept, a draft workflow for admins, a public HTML page, Markdown import |
 | `ConsentService` | Consent by category (analytics, ads, marketing): opt-in, withdrawal, a change log; a choice made before sign-in moves into the account |
 | `InvitationService` | Invitations by email to a home, family or team: expiry, limits, one email a day, only the addressee with a confirmed email can answer. The domain part is the project's `InvitationHandler` |
-| `NudgeService` | Reminders for unfinished steps (the `verifyEmailRule` rule is ready): repeats, pauses, one per person per run, rollback on failure |
+| `ReminderService` | Reminders for unfinished steps (the `verifyEmailRule` rule is ready): repeats, pauses, one per person per run, rollback on failure |
 | `OneTimeTokenService` | One-time codes ("code" mode) and tokens ("link" mode): HMAC hash with a pepper, TTL, attempt limit, deleted after use |
 | DTOs | `ForgotPasswordDto`, `VerifyResetCodeDto`, `ResetPasswordDto`, `VerifyEmailDto` (code or token), `ResendVerificationDto`, `AcceptTermsDto` |
 | Ports | `LegalStore`, `TokenStore`, `MailPort`, `UserStore`, `PasswordHasher`, `SessionIssuer`, `SocialVerifier`, `LoginThrottleStore`, `UserDataExporter`, `AccountDeletionHook` |
@@ -29,14 +29,14 @@ The package knows nothing about tables. Storage goes through ports that each pro
 | `auth-platform/mail` | Emails in 5 languages (en/uk/pl/de/cs) with escaping and link-scheme checks, `TemplatedMailPort`, `ResendTransport`, `NodemailerTransport`, header-injection protection |
 | `auth-platform/testing` | In-memory ports for projects' tests |
 | `AuthService` security | Consent to documents on registration and on creating a social account; passwords: minimum length, a 72-byte limit (bcrypt), not equal to the email, breach check (`HibpBreachChecker`); nonce for Google/Apple; Apple token revocation on deletion; re-authentication for accounts without a password; cooldown kept in storage; responses that do not reveal whether an email exists; events without secrets |
-| `AuthCoreModule` | `forRoot` / `forRootAsync`: builds both services over the project's stores |
+| `AuthPlatformModule` | `forRoot` / `forRootAsync`: builds both services over the project's stores |
 
 ## Install
 
 The repo is private; the package installs from git by tag:
 
 ```json
-"auth-platform": "github:nestkit-studio/auth-platform#v0.13.0"
+"auth-platform": "github:nestkit-studio/auth-platform#v0.14.0"
 ```
 
 `prepare` builds `dist` on install (pnpm needs `allowBuilds: { auth-platform: true }`). Docker and CI need access to the private repo: a PAT or a
@@ -47,7 +47,7 @@ deploy key in secrets (`git config --global url."https://x-access-token:$TOKEN@g
 ```ts
 @Module({
   imports: [
-    AuthCoreModule.forRootAsync({
+    AuthPlatformModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
       legalStore: TypeOrmLegalStore, // an implementation of LegalStore for your ORM
@@ -65,7 +65,7 @@ export class AuthModule {}
 Then `LegalService` and `OneTimeTokenService` are injected into the project's controllers.
 
 `UserStore` stays yours: every project has its own users table. The other stores come ready-made from `auth-platform/typeorm` (add
-`authCoreEntities` to the DataSource and generate a migration).
+`authPlatformEntities` to the DataSource and generate a migration).
 
 Controllers, the user entity and migrations stay in the project: the package gives logic, not tables.
 
@@ -106,8 +106,8 @@ at least 32 bytes, the token pepper), a shared rate-limit store across several i
 
 ## Migrations
 
-`migrations/postgres.sql` is generated from the schemas (`createAuthCoreEntities({ dateType: 'timestamptz' })`). Add the same tables to your own
-migration tool. Tests on a real Postgres: `AUTH_CORE_PG_URL=postgres://... pnpm run test:server stores.pg`.
+`migrations/postgres.sql` is generated from the schemas (`createAuthPlatformEntities({ dateType: 'timestamptz' })`). Add the same tables to your own
+migration tool. Tests on a real Postgres: `AUTH_PG_URL=postgres://... pnpm run test:server stores.pg`.
 
 ## Grace-period deletion: what to configure
 

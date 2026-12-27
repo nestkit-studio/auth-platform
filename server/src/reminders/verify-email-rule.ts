@@ -1,10 +1,10 @@
 import { AuthService } from '../auth/auth.service';
-import { NudgeCandidate, NudgeRule } from './nudge.service';
+import { ReminderCandidate, ReminderRule } from './reminder.service';
 
 /** Що проєкт віддає про людей, які зареєструвались і не підтвердили пошту. `AuthUser` не знає дати реєстрації, тож це порт. */
 export interface UnverifiedUserSource {
   /** Непідтверджені акаунти, зареєстровані в `[createdAfter, createdBefore]`, найстаріші першими. */
-  findUnverified(range: { createdAfter: Date; createdBefore: Date }, limit: number): Promise<NudgeCandidate[]>;
+  findUnverified(range: { createdAfter: Date; createdBefore: Date }, limit: number): Promise<ReminderCandidate[]>;
 }
 
 export interface VerifyEmailRuleOptions {
@@ -21,7 +21,7 @@ export interface VerifyEmailRuleOptions {
 }
 
 /** «Ви не підтвердили пошту»: свіжий код чи посилання в окремому листі. Службове, згода на маркетинг не потрібна. */
-export function verifyEmailRule(o: VerifyEmailRuleOptions): NudgeRule {
+export function verifyEmailRule(o: VerifyEmailRuleOptions): ReminderRule {
   const after = o.afterMs ?? 24 * 3600_000;
   const maxAge = o.maxAgeMs ?? 14 * 86_400_000;
   return {

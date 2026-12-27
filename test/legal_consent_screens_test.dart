@@ -140,7 +140,7 @@ void main() {
 class _Locked implements CredentialsBackend {
   @override
   Future<void> login(String email, String password) async =>
-      throw const AuthKitException(AuthErrorCode.rateLimited, retryAfter: Duration(seconds: 90));
+      throw const AuthPlatformException(AuthErrorCode.rateLimited, retryAfter: Duration(seconds: 90));
 
   @override
   Future<void> register({required String email, required String password, String? locale, Map<String, int>? acceptedVersions}) async {}

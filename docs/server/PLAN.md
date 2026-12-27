@@ -39,12 +39,12 @@ The full list: `FEATURES.md`. In short:
 - **Consent by category** with moving it after sign-in.
 - **Passwordless sign-in, two-step sign-in (TOTP + recovery codes), bot protection (captcha), a lock on guessing short codes.**
 - **A TypeScript client for the web** (`web/`, `auth-client`): sign-in, refresh, two-step, legal, consents, invitations.
-- **Invitations by email** (`InvitationService`, a handler per object type) and **reminders** (`NudgeService`, an email-confirmation rule).
+- **Invitations by email** (`InvitationService`, a handler per object type) and **reminders** (`ReminderService`, an email-confirmation rule).
 - **Data:** grace-period deletion with restore by signing in, data export, `purgeDueDeletions`.
 - **Security:** a password policy with a breach check, rate limits, identical responses, re-authentication, events without secrets.
 - **Infrastructure:** the Nest HTTP layer, emails in 5 languages, TypeORM stores and a Postgres migration, error texts by key, `contract-server` for
   checking clients.
-- **Flutter:** controllers, screens and translations (`AuthSlots`, `AuthStrings`), the Dio backend with `AuthKitConfig`, and the platform adapters, all in the single package `auth_platform`. Details: `../../docs/flutter/PLAN.md`.
+- **Flutter:** controllers, screens and translations (`AuthSlots`, `AuthStrings`), the Dio backend with `AuthPlatformConfig`, and the platform adapters, all in the single package `auth_platform`. Details: `../../docs/flutter/PLAN.md`.
 
 ## What next
 
@@ -85,4 +85,4 @@ The full list: `FEATURES.md`. In short:
 2. Default verification: code or link? Does every project need the web?
 3. Which document types are required for re-acceptance in each project?
 4. Does re-acceptance block the app entirely, or is a banner enough?
-5. Google/Apple: an optional module in the kit, or do they stay in the projects?
+5. Google/Apple: an optional module in the package, or do they stay in the projects?

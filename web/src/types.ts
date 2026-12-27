@@ -14,7 +14,7 @@ export interface SocialProof {
  * Send what applies: a `password`, a fresh `social` token, or an `emailCode` from `requestReauthCode()`; add `twoFactorCode`
  * when the account has two-step sign-in.
  */
-export interface Reauth {
+export interface ReauthProof {
   password?: string;
   social?: SocialProof;
   emailCode?: string;

@@ -354,7 +354,7 @@ describe('AuthService: account data', () => {
   it('exports the profile plus project data', async () => {
     const s = setup();
     await registered(s);
-    expect(await s.svc.exportData('u1')).toMatchObject({ format: 'auth-core.export/1', user: { id: 'u1' }, data: { things: ['of:u1'] } });
+    expect(await s.svc.exportData('u1')).toMatchObject({ format: 'auth-platform.export/1', user: { id: 'u1' }, data: { things: ['of:u1'] } });
   });
 
   it('deletes only with the right password, runs hooks and revokes sessions', async () => {
@@ -851,7 +851,7 @@ describe('AuthService: data export', () => {
     await s.svc.socialLogin('google', 't1', { ip: '2.2.2.2', deviceId: 'd1' });
     const data = await s.svc.exportData('u1', { social: { provider: 'google', idToken: 't1' } });
     expect(data).toMatchObject({
-      format: 'auth-core.export/1',
+      format: 'auth-platform.export/1',
       user: { id: 'u1', email: 'a@b.c', hasPassword: false, deletionScheduledFor: null },
       identities: [{ provider: 'google' }],
       consents: [{ type: 'terms', version: 3, acceptedAt: '2026-01-02T10:00:00.000Z', ip: '1.1.1.1' }],

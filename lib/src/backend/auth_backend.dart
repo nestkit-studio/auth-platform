@@ -6,7 +6,7 @@ import '../models/session_info.dart';
 import '../models/two_factor.dart';
 
 /// Backend ports. An app implements only the ones it uses; adapters throw
-/// `AuthKitException` for every failure.
+/// `AuthPlatformException` for every failure.
 
 abstract interface class VerificationBackend {
   /// Code mode: the user types the code from the email.
@@ -109,7 +109,7 @@ abstract interface class SessionsBackend {
 }
 
 /// Platform side of social sign-in (google_sign_in, sign_in_with_apple).
-/// The app implements it, the kit never imports those plugins.
+/// The app implements it, the package never imports those plugins.
 abstract interface class SocialCredentialSource {
   /// Null when the user dismissed the sheet. The source creates the nonce
   /// (see [AuthNonce.generate]) and returns it next to the token.

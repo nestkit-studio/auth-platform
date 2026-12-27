@@ -102,7 +102,7 @@ export interface InvitationRowShape {
   respondedAt: Date | null;
 }
 
-export interface NudgeRowShape {
+export interface ReminderRowShape {
   userId: string;
   kind: string;
   count: number;
@@ -123,22 +123,22 @@ export interface RecoveryCodeRowShape {
 
 /** Імена, за якими стори беруть репозиторії. */
 export const ENTITY = {
-  token: 'AuthCoreToken',
-  throttle: 'AuthCoreThrottle',
-  session: 'AuthCoreSession',
-  loginEvent: 'AuthCoreLoginEvent',
-  legalDocument: 'AuthCoreLegalDocument',
-  legalConsent: 'AuthCoreLegalConsent',
-  socialToken: 'AuthCoreSocialToken',
-  consentChoice: 'AuthCoreConsentChoice',
-  consentLog: 'AuthCoreConsentLog',
-  invitation: 'AuthCoreInvitation',
-  nudge: 'AuthCoreNudge',
-  twoFactor: 'AuthCoreTwoFactor',
-  recoveryCode: 'AuthCoreRecoveryCode',
+  token: 'AuthPlatformToken',
+  throttle: 'AuthPlatformThrottle',
+  session: 'AuthPlatformSession',
+  loginEvent: 'AuthPlatformLoginEvent',
+  legalDocument: 'AuthPlatformLegalDocument',
+  legalConsent: 'AuthPlatformLegalConsent',
+  socialToken: 'AuthPlatformSocialToken',
+  consentChoice: 'AuthPlatformConsentChoice',
+  consentLog: 'AuthPlatformConsentLog',
+  invitation: 'AuthPlatformInvitation',
+  reminder: 'AuthPlatformReminder',
+  twoFactor: 'AuthPlatformTwoFactor',
+  recoveryCode: 'AuthPlatformRecoveryCode',
 } as const;
 
-export interface AuthCoreEntityOptions {
+export interface AuthPlatformEntityOptions {
   /**
    * Тип колонок із часом. Postgres: `'timestamptz'` (за замовчуванням `Date` дає
    * `timestamp` без часового поясу, і значення залежать від TZ процесу).
@@ -148,7 +148,7 @@ export interface AuthCoreEntityOptions {
 }
 
 /** Створює схеми для `entities` DataSource. Згенеруйте міграцію вашим інструментом або візьміть готовий SQL з `migrations/`. */
-export function createAuthCoreEntities(options: AuthCoreEntityOptions = {}): EntitySchema[] {
+export function createAuthPlatformEntities(options: AuthPlatformEntityOptions = {}): EntitySchema[] {
   const D = (options.dateType ?? Date) as never;
   const date = (nullable = false) => ({ type: D, nullable });
 
@@ -304,9 +304,9 @@ export function createAuthCoreEntities(options: AuthCoreEntityOptions = {}): Ent
         { name: 'IDX_auth_core_invitations_inviter', columns: ['invitedById', 'createdAt'] },
       ],
     }),
-    new EntitySchema<NudgeRowShape>({
-      name: ENTITY.nudge,
-      tableName: 'auth_core_nudges',
+    new EntitySchema<ReminderRowShape>({
+      name: ENTITY.reminder,
+      tableName: 'auth_core_reminders',
       columns: {
         userId: { type: String, primary: true, length: 64 },
         kind: { type: String, primary: true, length: 64 },
@@ -336,5 +336,5 @@ export function createAuthCoreEntities(options: AuthCoreEntityOptions = {}): Ent
   ];
 }
 
-/** Для sql.js/SQLite і швидкого старту; на Postgres беріть `createAuthCoreEntities({ dateType: 'timestamptz' })`. */
-export const authCoreEntities = createAuthCoreEntities();
+/** Для sql.js/SQLite і швидкого старту; на Postgres беріть `createAuthPlatformEntities({ dateType: 'timestamptz' })`. */
+export const authPlatformEntities = createAuthPlatformEntities();

@@ -192,7 +192,7 @@ whether an email exists.
 | POST | `/me/email` | `{ email, password?, social? }` (identity proof as for deletion); a code/link goes to the new address |
 | POST | `/me/email/confirm` | `{ email, code }` or `{ email, token }` |
 | GET | `/me` | `{ id, email, emailVerified, locale, hasPassword }` |
-| POST | `/me/export` | `{ password?, social? }` → JSON in the `auth-core.export/1` format: `user`, `identities`, `consents`, `loginHistory`, `data` (project data); no hashes or tokens. The body is needed only with `requireReauthForExport` |
+| POST | `/me/export` | `{ password?, social? }` → JSON in the `auth-platform.export/1` format: `user`, `identities`, `consents`, `loginHistory`, `data` (project data); no hashes or tokens. The body is needed only with `requireReauthForExport` |
 | DELETE | `/me` | `{ password? , social?: { provider, idToken, nonce? } }`: the password if `hasPassword`, otherwise a fresh id token of their own provider. Response `200 { scheduledFor }`: the date of final erasure (grace period) or `null` if erased at once. All sessions are revoked |
 
 ### Deletion with a grace period

@@ -7,7 +7,7 @@ class FakePasswordless implements PasswordlessBackend {
   AuthErrorCode? failWith;
 
   void _maybeFail() {
-    if (failWith != null) throw AuthKitException(failWith!);
+    if (failWith != null) throw AuthPlatformException(failWith!);
   }
 
   @override

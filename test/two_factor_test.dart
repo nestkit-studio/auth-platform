@@ -11,7 +11,7 @@ class FakeTwoFactor implements TwoFactorBackend {
   var left = 0;
 
   void _maybeFail() {
-    if (failWith != null) throw AuthKitException(failWith!);
+    if (failWith != null) throw AuthPlatformException(failWith!);
   }
 
   @override
@@ -66,7 +66,7 @@ class FakeTwoFactor implements TwoFactorBackend {
 class ChallengingCredentials implements CredentialsBackend {
   @override
   Future<void> login(String email, String password) async =>
-      throw const AuthKitException(AuthErrorCode.twoFactorRequired, data: 'challenge-xyz');
+      throw const AuthPlatformException(AuthErrorCode.twoFactorRequired, data: 'challenge-xyz');
 
   @override
   Future<void> register({required String email, required String password, String? locale, Map<String, int>? acceptedVersions}) async {}
@@ -81,7 +81,7 @@ void main() {
       expect(await c.submit(email: 'a@example.com', password: 'password-1'), isFalse);
       expect(c.error, AuthErrorCode.twoFactorRequired);
       expect(c.twoFactorChallenge, 'challenge-xyz');
-      expect(const AuthKitException(AuthErrorCode.twoFactorRequired, data: 'challenge-xyz').toString(), isNot(contains('challenge-xyz')));
+      expect(const AuthPlatformException(AuthErrorCode.twoFactorRequired, data: 'challenge-xyz').toString(), isNot(contains('challenge-xyz')));
       c.clearError();
       expect(c.twoFactorChallenge, isNull);
     });

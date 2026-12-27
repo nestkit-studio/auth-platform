@@ -9,7 +9,7 @@ class FakeInvitations implements InvitationsBackend {
   List<Invitation> mine = [];
 
   void _maybeFail() {
-    if (failWith != null) throw AuthKitException(failWith!);
+    if (failWith != null) throw AuthPlatformException(failWith!);
   }
 
   static Invitation make(String id, String email, {bool? emailSent}) => Invitation(
