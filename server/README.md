@@ -86,6 +86,11 @@ Plan, contract and the order of connecting projects: `docs/PLAN.md`, `docs/CONTR
 |---|---|---|
 | Password guessing | lockout per email + per-IP rate limit | `AuthService`, `RateLimitGuard` |
 | Email enumeration | identical responses and timing, background sending | `forgotPassword`, `resendVerification`, `login`; `hideRegisteredEmails` for registration |
+| Guessing a 6-digit code (email confirmation, reset, sign-in code, email change) | 5 tries per code **and** a lock per address/account that a new code does not reset (`codeMaxFailures`, `codeLockMs`) | `AuthService.guardedCode` |
+| Password alone is enough after a leak | Two-step sign-in on every first factor, second factor on sensitive actions, no session or deletion restore before it | `AuthService.gate`, `TwoFactorService` |
+| Takeover by enabling 2FA from a stolen session | Setup, disable and new recovery codes need proof of identity | `beginTwoFactorSetup`, `assertReauth` |
+| Scripted sign-ups and code requests | `BotCheck` (Turnstile, hCaptcha, reCAPTCHA) before any other work, fail closed | `botProtection`, `auth-core/bots` |
+| Two parallel requests spend one code twice | One-time records are deleted with a conditional operation that reports who won | `TokenStore.delete`, `TwoFactorStore.claimStep` |
 | Stolen refresh token | rotation; on reuse the whole family is revoked | `SessionService` |
 | Stolen access token after sign-out | `checkSessionOnVerify: true` | `JwtSessionIssuer` |
 | Replay of an intercepted id token | nonce (mandatory for Apple) | `AppleVerifier` |

@@ -111,6 +111,14 @@ export interface AuthServiceOptions {
   passwordless?: false | { signUp?: boolean; ttlMs?: number };
   /** Скільки секунд клієнт має, щоб ввести код після першого фактора. За замовчуванням 5 хвилин. */
   twoFactorChallengeTtlMs?: number;
+  /**
+   * Скільки невдалих вгадувань коду з пошти (підтвердження, скидання пароля, вхід кодом, зміна пошти) допускаємо для
+   * однієї адреси чи акаунта, ПОПРИ повторні запити нового коду. Без цього перевипуск коду щохвилини скидав би лічильник
+   * спроб, а 6 цифр підбираються за кілька діб. За замовчуванням 5.
+   */
+  codeMaxFailures?: number;
+  /** На скільки блокуємо вгадування кодів після цього. За замовчуванням година. */
+  codeLockMs?: number;
   now?: () => Date;
 }
 
@@ -184,6 +192,7 @@ const RESET = 'reset-password';
 const RESET_EXCHANGED = 'reset-password-exchanged';
 const LOGIN_CODE = 'login-code';
 const TWO_FACTOR = 'two-factor';
+const LOGIN_METHODS: readonly string[] = ['password', 'google', 'apple', 'verify', 'code'];
 const REAUTH = 'reauth';
 const CHANGE_EMAIL = 'change-email';
 const DEFAULT_LOCALE = 'en';
@@ -218,6 +227,8 @@ export class AuthService {
       botProtection: [],
       passwordless: false,
       twoFactorChallengeTtlMs: 5 * 60_000,
+      codeMaxFailures: 5,
+      codeLockMs: 60 * 60_000,
       now: () => new Date(),
       ...options,
     };
@@ -354,7 +365,7 @@ export class AuthService {
     const user = await this.d.users.findByEmail(email);
     // Новому акаунту код спершу лише перевіряємо: якщо не прийнято документи, його не треба просити знову.
     const creating = !user && pl.signUp === true;
-    await this.consume(() => this.d.tokens.verifyCode(email, LOGIN_CODE, code, creating));
+    await this.guardedCode(email, LOGIN_CODE, () => this.d.tokens.verifyCode(email, LOGIN_CODE, code, creating));
     return this.finishPasswordless(email, user, input, ctx, creating ? () => this.d.tokens.discard(email, LOGIN_CODE) : undefined);
   }
 
@@ -373,7 +384,8 @@ export class AuthService {
   private async gate(user: AuthUser, method: LoginMethod): Promise<void> {
     if (!this.d.twoFactor || !(await this.d.twoFactor.isEnabled(user.id))) return;
     // Окремий subject на кожен виклик: два одночасні входи з різних пристроїв не скасовують один одного.
-    const subject = `${user.id}|${method}|${randomBytes(8).toString('hex')}`;
+    // Формат `метод|випадкове|userId`: userId останній, тож `|` усередині нього не зсуває решту полів.
+    const subject = `${method}|${randomBytes(8).toString('hex')}|${user.id}`;
     const challenge = await this.d.tokens.issueToken(subject, TWO_FACTOR, { ttlMs: this.o.twoFactorChallengeTtlMs });
     throw new AuthError('two_factor_required', undefined, challenge);
   }
@@ -382,13 +394,15 @@ export class AuthService {
   async completeTwoFactor(challenge: string, code: string, ctx: RequestContext = {}): Promise<AuthSession> {
     if (!this.d.twoFactor) throw new AuthError('not_found');
     const subject = await this.consume(() => this.d.tokens.verifyToken(TWO_FACTOR, challenge, true));
-    const [userId, method] = subject.split('|') as [string, LoginMethod];
+    const [method, , ...rest] = subject.split('|');
+    const userId = rest.join('|');
+    if (!LOGIN_METHODS.includes(method as LoginMethod) || !userId) throw new AuthError('invalid_code');
     const user = await this.d.users.findById(userId);
     if (!user || this.erased(user)) throw new AuthError('invalid_code');
     await this.verifySecondFactor(user, code, ctx);
     // Виклик спалюємо лише після правильного коду, а паралельний запит із тим самим викликом уже не пройде.
     await this.consume(() => this.d.tokens.verifyToken(TWO_FACTOR, challenge));
-    return this.finishSession(user, method, ctx);
+    return this.finishSession(user, method as LoginMethod, ctx);
   }
 
   /** Перевіряє другий фактор з лічильником невдач і блокуванням. Повертає, що саме підійшло. */
@@ -567,7 +581,7 @@ export class AuthService {
   /** Режим «код»: email + код. Повертає сесію, щоб клієнт увійшов одразу. */
   async verifyEmailWithCode(emailRaw: string, code: string, ctx: RequestContext = {}): Promise<AuthSession> {
     const user = await this.mustFindByEmail(normalize(emailRaw));
-    await this.consume(() => this.d.tokens.verifyCode(user.id, VERIFY, code));
+    await this.guardedCode(user.id, VERIFY, () => this.d.tokens.verifyCode(user.id, VERIFY, code));
     return this.finishVerification(user, ctx);
   }
 
@@ -616,7 +630,7 @@ export class AuthService {
   /** Режим «код»: обмінює код на короткоживучий resetToken. */
   async verifyResetCode(emailRaw: string, code: string): Promise<string> {
     const user = await this.mustFindByEmail(normalize(emailRaw));
-    await this.consume(() => this.d.tokens.verifyCode(user.id, RESET, code));
+    await this.guardedCode(user.id, RESET, () => this.d.tokens.verifyCode(user.id, RESET, code));
     return this.d.tokens.issueToken(user.id, RESET_EXCHANGED, { ttlMs: this.o.resetTtlMs });
   }
 
@@ -904,7 +918,7 @@ export class AuthService {
     const newEmail = normalize(newEmailRaw);
     const purpose = `${CHANGE_EMAIL}:${newEmail}`;
     if (this.o.verification === 'code') {
-      await this.consume(() => this.d.tokens.verifyCode(userId, purpose, secret));
+      await this.guardedCode(userId, purpose, () => this.d.tokens.verifyCode(userId, purpose, secret));
     } else {
       const owner = await this.consume(() => this.d.tokens.verifyToken(purpose, secret));
       if (owner !== userId) throw new AuthError('invalid_code');
@@ -994,7 +1008,7 @@ export class AuthService {
     }
     // Акаунт без пароля: свіжий код із пошти доводить, що людина досі має доступ до адреси.
     if (proof.emailCode) {
-      await this.consume(() => this.d.tokens.verifyCode(user.id, REAUTH, proof.emailCode!));
+      await this.guardedCode(user.id, REAUTH, () => this.d.tokens.verifyCode(user.id, REAUTH, proof.emailCode!));
       return;
     }
     if (!this.o.requireReauthForPasswordless) return;
@@ -1103,6 +1117,8 @@ export class AuthService {
     await this.d.users.markEmailVerified(user.id);
     await this.emit({ type: 'email_verified', userId: user.id, email: user.email });
     const verified = { ...user, emailVerifiedAt: this.o.now() };
+    // Підтвердження пошти відкриває сесію, тож це теж «перший фактор»: з увімкненим 2FA він не обходить другий.
+    await this.gate(verified, 'verify');
     await this.afterLogin(verified, 'verify', ctx); // verification opens a session, so it belongs in the history
     return this.d.sessions.issue(verified, ctx);
   }
@@ -1177,6 +1193,28 @@ export class AuthService {
           at: this.o.now().toISOString(),
         },
       });
+    }
+  }
+
+  /**
+   * Перевірка короткого коду з лічильником невдач на адресу/акаунт, який переживає перевипуск коду: після `codeMaxFailures`
+   * невдач усі спроби відхиляються на `codeLockMs`, навіть із правильним кодом. Успіх лічильник скидає.
+   */
+  private async guardedCode<T>(subject: string, purpose: string, verify: () => Promise<T>): Promise<T> {
+    const key = `otp:${purpose}:${subject}`;
+    const now = this.o.now();
+    const lock = await this.d.throttle.get(key);
+    if (lock.lockedUntil && lock.lockedUntil > now) throw new AuthError('too_many_attempts', secondsUntil(lock.lockedUntil, now));
+    try {
+      const result = await this.consume(verify);
+      await this.d.throttle.reset(key);
+      return result;
+    } catch (e) {
+      if (e instanceof AuthError && (e.reason === 'invalid_code' || e.reason === 'too_many_attempts')) {
+        const next = await this.d.throttle.recordFailure(key, this.o.codeMaxFailures, this.o.codeLockMs, now);
+        if (next.lockedUntil && next.lockedUntil > now) throw new AuthError('too_many_attempts', secondsUntil(next.lockedUntil, now));
+      }
+      throw e;
     }
   }
 

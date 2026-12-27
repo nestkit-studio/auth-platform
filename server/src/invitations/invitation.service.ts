@@ -72,7 +72,12 @@ export class InvitationService {
   }
 
   private handler(scope: InvitationScope): InvitationHandler {
-    return this.o.handlers[scope.type] ?? this.fail('unknown_scope');
+    return this.handlerFor(scope.type) ?? this.fail('unknown_scope');
+  }
+
+  /** Лише власні ключі: `scopeType` іде від клієнта, і `constructor` чи `toString` не мають повертати вбудовану функцію. */
+  private handlerFor(type: string): InvitationHandler | undefined {
+    return Object.prototype.hasOwnProperty.call(this.o.handlers, type) ? this.o.handlers[type] : undefined;
   }
 
   private fail(reason: InvitationErrorReason, retryAfterSeconds?: number): never {
@@ -164,7 +169,7 @@ export class InvitationService {
     const result: InvitationView[] = [];
     for (const i of await this.store.listPendingForEmail(user.email, this.now())) {
       if (!i.invitedById) continue;
-      const handler = this.o.handlers[i.scopeType];
+      const handler = this.handlerFor(i.scopeType);
       if (!handler || (await handler.scopeName({ type: i.scopeType, id: i.scopeId })) === null) continue;
       result.push(this.view(i));
     }

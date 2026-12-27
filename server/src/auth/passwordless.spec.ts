@@ -86,8 +86,8 @@ describe('passwordless sign-in', () => {
     for (let i = 0; i < 12; i++) seen.push(await reason(auth.loginWithCode('a@example.com', wrong)));
     expect(seen[0]).toBe('invalid_code');
     expect(seen).toContain('too_many_attempts');
-    // The code is burned after too many tries: even the right one no longer works.
-    expect(await reason(auth.loginWithCode('a@example.com', real))).toBe('invalid_code');
+    // The address is locked after too many tries: even the right code no longer works for a while.
+    expect(await reason(auth.loginWithCode('a@example.com', real))).toBe('too_many_attempts');
   });
 
   it('asking again during the cooldown sends nothing', async () => {
