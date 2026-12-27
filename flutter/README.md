@@ -76,7 +76,7 @@ email change, export, deletion), `LegalFooter`, `VerifyEmailBanner`. Translation
 
 ```yaml
 auth_kit_dio:
-  git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.10.0, path: flutter/packages/auth_kit_dio }
+  git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.10.1, path: flutter/packages/auth_kit_dio }
 ```
 
 ## Wiring (a Riverpod example)
@@ -100,7 +100,7 @@ dependencies:
   auth_kit:
     git:
       url: https://github.com/nestkit-studio/auth-platform.git
-      ref: v0.10.0
+      ref: v0.10.1
       path: flutter
 ```
 
