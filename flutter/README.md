@@ -4,7 +4,7 @@ Flutter-пакет зі спільними auth- та legal-потоками д�
 (наших проєктів). Контролери тримають стан і логіку, а UI,
 навігацію, тексти й HTTP-клієнт додаток приносить сам.
 
-Бекенд-пара: `../auth-core` (NestJS).
+Бекенд-пара: `../server` (NestJS, пакет `auth-core`).
 
 > Підключення покроково: [`docs/INTEGRATION.md`](docs/INTEGRATION.md). Повний довідник «що вже є»: [`docs/FEATURES.md`](docs/FEATURES.md). Плани: `docs/PLAN.md`.
 
@@ -81,7 +81,7 @@ LoginScreen(
 
 ```yaml
 auth_kit_dio:
-  git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.7.0, path: packages/auth_kit_dio }
+  git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.9.0, path: flutter/packages/auth_kit_dio }
 ```
 
 ## Підключення (приклад для Riverpod)
@@ -104,8 +104,9 @@ final verifyProvider = ChangeNotifierProvider.autoDispose
 dependencies:
   auth_kit:
     git:
-      url: https://github.com/nestkit-studio/auth-kit.git
-      ref: v0.7.0
+      url: https://github.com/nestkit-studio/auth-platform.git
+      ref: v0.9.0
+      path: flutter
 ```
 
 Репо приватне: у CI потрібен доступ (PAT або deploy key).
@@ -118,7 +119,7 @@ dependencies:
 
 `packages/auth_kit_dio/test/contract_e2e_test.dart` проганяє `DioAuthBackend` проти живого сервера `auth-core`
 (реєстрація, верифікація, прозорий refresh, пристрої, зміна пароля й email, скидання, видалення, 9 сценаріїв).
-Запуск описаний у README `auth-core`. Без змінної `AUTH_KIT_E2E_URL` тест пропускається.
+Запуск описаний у `server/README.md`. Без змінної `AUTH_KIT_E2E_URL` тест пропускається.
 
 ## Розробка
 

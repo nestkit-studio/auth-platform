@@ -1,6 +1,6 @@
 {
   "name": "auth-core",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "ORM-agnostic auth and legal building blocks for NestJS apps. Storage goes through ports.",
   "main": "dist/index.js",

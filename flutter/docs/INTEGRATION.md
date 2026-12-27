@@ -7,18 +7,18 @@
 
 - Flutter 3.x, Dart ≥ 3.11.
 - Працюючий бекенд за контрактом `auth-core` (або `contract-server` для розробки).
-- Доступ до приватного репо `nestkit-studio/auth-kit` (PAT або deploy key в CI).
+- Доступ до приватного репо `nestkit-studio/auth-platform` (PAT або deploy key в CI).
 
 ## 1. Встановлення
 
 ```yaml
 dependencies:
   auth_kit:
-    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.7.0 }
+    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.9.0, path: flutter }
   auth_kit_dio:
-    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.7.0, path: packages/auth_kit_dio }
+    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.9.0, path: flutter/packages/auth_kit_dio }
   auth_kit_platform:        # лише якщо потрібні біометрія, Google/Apple, secure storage
-    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.7.0, path: packages/auth_kit_platform }
+    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.9.0, path: flutter/packages/auth_kit_platform }
 ```
 
 **Усі три `ref` мають бути однаковими**, інакше `pub` не зрозуміє залежностей. Оновлюйте разом.
@@ -288,7 +288,7 @@ await inv.cancel(id);
 ## 10. Тести
 
 Контролери тестуються без мережі через фейки портів (`test/fakes.dart` у репо як зразок). Для інтеграційної
-перевірки з справжнім бекендом: запустіть `contract-server` з `auth-core` і запустіть тести `auth_kit_dio`
+перевірки з справжнім бекендом: запустіть `contract-server` з `server/` і запустіть тести `auth_kit_dio`
 з `AUTH_KIT_E2E_URL` (див. README обох репо).
 
 ## 11. Контрольний список

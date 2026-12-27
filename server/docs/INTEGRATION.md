@@ -6,13 +6,13 @@
 ## 0. Що знадобиться
 
 - NestJS 10+, `class-validator`, `class-transformer`, `@nestjs/core`.
-- Доступ до приватного репо `nestkit-studio/auth-core` у середовищі збірки (Docker, CI): PAT або deploy key.
+- Доступ до приватного репо `nestkit-studio/auth-platform` у середовищі збірки (Docker, CI): PAT або deploy key.
 - Для готових адаптерів: `typeorm` ≥ 0.3, `jose` ≥ 5, `bcrypt` або `bcryptjs` (чи `argon2`).
 
 ## 1. Встановлення
 
 ```bash
-pnpm add github:nestkit-studio/auth-core#v0.8.0 jose bcryptjs
+pnpm add "github:nestkit-studio/auth-platform#v0.9.0&path:/server" jose bcryptjs
 ```
 
 Пакет збирається під час встановлення (`prepare`). У Docker/CI дайте доступ до приватного репо:

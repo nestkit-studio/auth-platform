@@ -1,7 +1,7 @@
 # План: спільний кор auth + legal
 
-Створено 2026-12-26. Це головний план для обох пакетів (`auth-core`,
-`../auth-kit`). Контракт: `CONTRACT.md`.
+Створено 2026-12-26. Це головний план для обох пакетів (`server/` і
+`../flutter`). Контракт: `CONTRACT.md`.
 
 ## Навіщо
 
@@ -43,7 +43,7 @@ reaccept написані тричі (по одному разу в кожном
 - **Інфраструктура:** HTTP-шар Nest, листи 5 мовами, TypeORM-стори й міграція Postgres, тексти помилок за ключем,
   `contract-server` для перевірки клієнтів.
 - **Flutter:** контролери, екрани й переклади (`AuthSlots`, `AuthStrings`), `auth_kit_dio`, `auth_kit_platform`.
-  Деталі: `../../auth-kit/docs/PLAN.md`.
+  Деталі: `../../flutter/docs/PLAN.md`.
 
 ## Що далі
 

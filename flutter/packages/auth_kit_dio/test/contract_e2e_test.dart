@@ -9,7 +9,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Runs the Dart adapter against a live auth-core server (in-memory stores):
-///   cd ../auth-core && pnpm build && PORT=4010 ACCESS_TTL=2 node dist/testing/contract-server.js
+///   cd ../../../server && pnpm build && PORT=4010 ACCESS_TTL=2 node dist/testing/contract-server.js
 ///   AUTH_KIT_E2E_URL=http://127.0.0.1:4010 flutter test test/contract_e2e_test.dart
 /// Skipped without the variable. This is the check that both sides speak one contract.
 final _maybeUrl = Platform.environment['AUTH_KIT_E2E_URL'];

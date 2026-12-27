@@ -2,7 +2,7 @@
 
 NestJS-блоки для auth і legal, які не залежать від ORM. Спільні для наших
 додатків (Prisma / TypeORM 0.3 / TypeORM 1.1). Флаттер-пара:
-`../auth-kit`.
+`../flutter`.
 
 Пакет не знає про таблиці. Зберігання йде через порти, які реалізує кожен
 проєкт під свій ORM.
@@ -39,7 +39,7 @@ NestJS-блоки для auth і legal, які не залежать від ORM.
 Репо приватне, пакет ставиться з git за тегом:
 
 ```json
-"auth-core": "github:nestkit-studio/auth-core#v0.8.0"
+"auth-core": "github:nestkit-studio/auth-platform#v0.9.0&path:/server"
 ```
 
 `prepare` збирає `dist` під час встановлення. У Docker і CI потрібен доступ
@@ -129,12 +129,12 @@ purge() { return this.auth.purgeDueDeletions(); }
 
 `dist/testing/contract-server.js` піднімає справжній HTTP-сервер на in-memory сторах (з `GET /__test/mail`,
 щоб дістати код з листа). Клієнти проганяють проти нього наскрізний сценарій; Flutter-адаптер
-(`auth-kit`, `packages/auth_kit_dio/test/contract_e2e_test.dart`) так і робить: реєстрація, верифікація,
+(`flutter/packages/auth_kit_dio/test/contract_e2e_test.dart`) так і робить: реєстрація, верифікація,
 прозорий refresh, сесії, зміна пароля й email, скидання, видалення.
 
 ```bash
 pnpm build && PORT=4010 ACCESS_TTL=2 node dist/testing/contract-server.js
-# в auth-kit/packages/auth_kit_dio:
+# в flutter/packages/auth_kit_dio:
 AUTH_KIT_E2E_URL=http://127.0.0.1:4010 flutter test test/contract_e2e_test.dart
 ```
 
