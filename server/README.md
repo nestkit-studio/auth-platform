@@ -36,7 +36,7 @@ The package knows nothing about tables. Storage goes through ports that each pro
 The repo is private; the package installs from git by tag:
 
 ```json
-"auth-core": "github:nestkit-studio/auth-platform#v0.10.1&path:/server"
+"auth-core": "github:nestkit-studio/auth-platform#v0.10.2&path:/server"
 ```
 
 `prepare` builds `dist` on install (pnpm needs `allowBuilds: { auth-core: true }`). Docker and CI need access to the private repo: a PAT or a

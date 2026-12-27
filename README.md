@@ -16,16 +16,16 @@ The repo is private: CI and Docker need access (a PAT or a deploy key).
 
 ```bash
 # NestJS (pnpm-workspace.yaml needs: allowBuilds: { auth-core: true })
-pnpm add "github:nestkit-studio/auth-platform#v0.10.1&path:/server"
+pnpm add "github:nestkit-studio/auth-platform#v0.10.2&path:/server"
 ```
 
 ```yaml
 # Flutter: all three `ref` values must be the same
 dependencies:
   auth_kit:
-    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.10.1, path: flutter }
+    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.10.2, path: flutter }
   auth_kit_dio:
-    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.10.1, path: flutter/packages/auth_kit_dio }
+    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.10.2, path: flutter/packages/auth_kit_dio }
 ```
 
 Step by step: [`server/docs/INTEGRATION.md`](server/docs/INTEGRATION.md) and [`flutter/docs/INTEGRATION.md`](flutter/docs/INTEGRATION.md).
