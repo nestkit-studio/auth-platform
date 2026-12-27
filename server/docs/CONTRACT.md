@@ -127,6 +127,37 @@ unverified account and wipes the password it may have had (someone else could ha
 password; if documents are required, `terms_not_accepted` comes back and the code stays valid for a retry with `acceptedVersions`. Signing in during the grace
 period of a scheduled deletion cancels it. The sign-in history records the method `code`.
 
+## Two-step sign-in (0.11.0)
+
+Only when the project gives `AuthService` a `TwoFactorService`; otherwise these routes answer 404 `not_found`. TOTP (RFC 6238: SHA-1, 6 digits, 30 s) with 10 recovery codes.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/me/2fa` | `{ enabled, recoveryCodesLeft }` |
+| POST | `/me/2fa/setup` | Proof of identity (see below) → `{ secret, otpauthUri }`. Calling it again before enabling replaces the secret. 409 `two_factor_enabled` if already on |
+| POST | `/me/2fa/enable` | `{ code }` → `{ recoveryCodes: [...] }`, shown once. Wrong codes count towards the lockout |
+| DELETE | `/me/2fa` | Proof of identity **and** `twoFactorCode` → 204. Sends a "turned off" email |
+| POST | `/me/2fa/recovery-codes` | Proof and `twoFactorCode` → `{ recoveryCodes }`; every old code stops working |
+| POST | `/auth/2fa` | `{ challenge, code }` → `{ accessToken, refreshToken, deletionCancelled? }` |
+
+**Signing in.** With 2FA on, the first factor (password, emailed code, Google/Apple) does not open a session: the response is `401 { reason: 'two_factor_required', challenge }`.
+The challenge is a one-time token valid for 5 minutes; `/auth/2fa` takes it with a TOTP code or a recovery code. A scheduled deletion is cancelled only after this second step.
+`/auth/2fa` is limited per IP, and wrong codes lock the second step of that account like wrong passwords lock the first (`account_locked`, `Retry-After`).
+
+**Proof of identity** is a body with any of `password`, `social`, `emailCode`, plus `twoFactorCode` when 2FA is on. It is required by: `DELETE /me`, `POST /me/export` (with
+`requireReauthForExport`), `POST /me/email`, `POST /me/password`, `DELETE /me/identities/:provider`, `/me/2fa/setup`, `DELETE /me/2fa`, `/me/2fa/recovery-codes`.
+For an account that has neither a password nor Google/Apple, `POST /me/reauth-code` (204) emails a one-time code to use as `emailCode`.
+
+| `reason` | HTTP | When |
+|---|---|---|
+| `two_factor_required` | 401 | A first factor passed (body has `challenge`), or a sensitive action came without `twoFactorCode` |
+| `two_factor_enabled` | 409 | Setup or enable while already on |
+| `two_factor_not_started` | 400 | `enable` without `setup` |
+| `two_factor_not_enabled` | 409 | Disable or regenerate while off |
+
+Rules worth knowing: a TOTP code works once (a used step and anything older is refused); a recovery code works once and warns the owner by email; the secret is stored encrypted
+(AES-256-GCM, bound to the user id) and recovery codes only as HMAC hashes; turning it on, off or regenerating needs proof of identity so a stolen session cannot lock the owner out.
+
 ## Human check (captcha)
 
 Off by default. When the project lists actions in `botProtection` (`register`, `login`, `forgot`, `resend`, `passwordless`), the client sends the token its

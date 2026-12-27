@@ -16,6 +16,7 @@ through the ready adapters in the subpaths below).
 | `auth-core/hashers` | `BcryptHasher`, `Argon2Hasher`, `LegacyAwareHasher`, `HibpBreachChecker` |
 | `auth-core/social` | `GoogleVerifier`, `AppleVerifier`, `AppleOAuthClient`, `EncryptingSocialTokenStore` |
 | `auth-core/mail` | Email templates, `TemplatedMailPort`, `ResendTransport`, `NodemailerTransport` |
+| `auth-core` (two-factor) | `TwoFactorService`, `TwoFactorStore`, TOTP helpers (`totpAt`, `matchTotp`, `otpauthUri`) |
 | `auth-core/bots` | Captcha checks: `TurnstileBotCheck`, `HcaptchaBotCheck`, `RecaptchaBotCheck` (v2 and v3) |
 | `auth-core/testing` | In-memory ports and `startContractServer` for tests |
 
@@ -63,6 +64,10 @@ sign-in without a confirmed email, `requireReauthForPasswordless`, `deletionGrac
 - **`NudgeService`** (0.8.0): reminders for unfinished steps. Rules (`NudgeRule`) pick candidates and send; the service keeps the repeat limit, the pause,
   one reminder per person per run, rollback on failure, and filters out those who did not agree (`allow`). A ready rule, `verifyEmailRule`: a fresh code
   or link in a separate `verify-reminder` email. Run from the project's cron: `await nudges.run()`.
+- **Two-step sign-in** (0.11.0): `TwoFactorService` (TOTP and recovery codes) and, in `AuthService`, `beginTwoFactorSetup`, `enableTwoFactor`, `completeTwoFactor`,
+  `disableTwoFactor`, `regenerateRecoveryCodes`, `twoFactorStatus`, `requestReauthCode`. It gates every first factor (password, emailed code, Google/Apple), restores a scheduled
+  deletion only after the second step, locks repeated wrong codes, accepts each TOTP step once, burns recovery codes, and adds `twoFactorCode` to the proof of every sensitive action.
+  Accounts without a password prove themselves with an emailed code (`emailCode`).
 - **Passwordless sign-in** (0.11.0): `requestLoginCode`, `loginWithCode`, `loginWithToken`. Off by default; `passwordless: { signUp?, ttlMs? }`. One code per
   address, a cooldown, the same answer for known and unknown emails, mailbox proof confirms the account and wipes a squatter's password, the first sign-in can
   create an account (`signUp`) without burning the code when documents are missing. The `login-code` email exists in 5 languages.
@@ -93,7 +98,7 @@ length limits), `X-Device-Id`/`X-Device-Name` passed into the request context.
 ## Ports
 
 `UserStore`, `PasswordHasher`, `SessionIssuer`, `SocialVerifier`, `LoginThrottleStore`, `UserDataExporter`, `AccountDeletionHook`, `PasswordBreachChecker`,
-`SocialTokenStore`, `AppleAuthClient`, `AuthEventSink`, `LegalStore`, `LegalAdminStore`, `ConsentStore`, `BotCheck`, `InvitationStore`, `InvitationHandler`, `NudgeStore`,
+`SocialTokenStore`, `AppleAuthClient`, `AuthEventSink`, `LegalStore`, `LegalAdminStore`, `ConsentStore`, `BotCheck`, `TwoFactorStore`, `InvitationStore`, `InvitationHandler`, `NudgeStore`,
 `UnverifiedUserSource`, `TokenStore`, `SessionStore`, `LoginAuditStore`, `MailPort`, `RateLimitStore`.
 
 ## Ready adapters
@@ -165,6 +170,6 @@ the client, like the Flutter kit, translates by itself. `errorMessage(reason, ov
 
 - The rate limit and cooldown are in process memory by default (several instances need a shared rate-limit store).
 - The project writes `UserStore`: each has its own users table. There are no Prisma stores.
-- There is no 2FA or passkeys yet. The project sets up the schedule for `purgeDueDeletions` (for example, `@nestjs/schedule`).
+- There are no passkeys yet; 2FA is TOTP and recovery codes only (no SMS). The project sets up the schedule for `purgeDueDeletions` (for example, `@nestjs/schedule`).
 - The CI file is only local, not pushed (the `gh` token lacks the `workflow` scope).
 - There has been no external security audit.

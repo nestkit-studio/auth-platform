@@ -10,7 +10,11 @@ export type MailTemplate =
   | 'password-changed'
   | 'invitation'
   | 'verify-reminder'
-  | 'login-code';
+  | 'login-code'
+  | 'two-factor-enabled'
+  | 'two-factor-disabled'
+  | 'recovery-code-used'
+  | 'reauth-code';
 
 export interface MailMessage {
   to: string;

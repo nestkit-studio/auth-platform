@@ -1,5 +1,6 @@
 import 'reflect-metadata';
-import { Body, Controller, Get, HttpCode, INestApplication, Module, Post } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import { Body, Controller, Get, HttpCode, INestApplication, Module, Post, Query } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AuthService } from '../auth/auth.service';
 import { AuthHttpModule } from '../http/auth-http.module';
@@ -9,6 +10,8 @@ import { ConsentService } from '../consent/consent.service';
 import { LegalService } from '../legal/legal.service';
 import { LegalDocumentRecord } from '../ports/legal-store';
 import { SessionService } from '../sessions/session.service';
+import { base32Decode, stepOf, totpAt } from '../two-factor/totp';
+import { TwoFactorService } from '../two-factor/two-factor.service';
 import { OneTimeTokenService } from '../tokens/one-time-token.service';
 import {
   fakeHasher,
@@ -18,6 +21,7 @@ import {
   MemorySessionStore,
   MemoryThrottleStore,
   MemoryTokenStore,
+  MemoryTwoFactorStore,
   MemoryUserStore,
 } from './memory';
 
@@ -90,6 +94,12 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
       throttle: new MemoryThrottleStore(),
       legal,
       audit: new MemoryAuditStore(),
+      twoFactor: new TwoFactorService(new MemoryTwoFactorStore(), {
+        issuer: 'Contract',
+        encryptionKey: randomBytes(32).toString('base64'),
+        recoveryPepper: 'contract-recovery',
+        now: () => new Date(Date.now() + clockOffsetMs),
+      }),
       tokens: new OneTimeTokenService(new MemoryTokenStore(), { pepper: 'contract-pepper' }),
     },
     {
@@ -114,6 +124,12 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
     @HttpCode(204)
     advance(@Body() b: { ms: number }) {
       clockOffsetMs += Number(b.ms) || 0;
+    }
+
+    /** Код TOTP для секрета з налаштування: так клієнтський тест проходить другий фактор. */
+    @Get('totp')
+    totp(@Query('secret') secret: string, @Query('offset') offset?: string) {
+      return { code: totpAt(base32Decode(secret), stepOf(new Date(Date.now() + clockOffsetMs)) + Number(offset ?? 0)) };
     }
 
     @Post('purge')

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { ConsentService, consentSubject } from '../consent/consent.service';
 import { LegalService } from '../legal/legal.service';
 import {
@@ -18,6 +19,7 @@ import {
   UserStore,
 } from '../ports/auth-ports';
 import { LoginAuditStore, LoginMethod, RequestContext } from '../ports/login-audit-store';
+import { TwoFactorError, TwoFactorService, TwoFactorSetup } from '../two-factor/two-factor.service';
 import { BotAction, BotCheck } from '../ports/bot-check';
 import { MailPort } from '../ports/mail-port';
 import { OneTimeTokenError, OneTimeTokenService } from '../tokens/one-time-token.service';
@@ -45,6 +47,10 @@ export type AuthErrorReason =
   | 'last_login_method'
   | 'captcha_required'
   | 'captcha_failed'
+  | 'two_factor_required'
+  | 'two_factor_enabled'
+  | 'two_factor_not_started'
+  | 'two_factor_not_enabled'
   | 'not_found';
 
 /** Без HTTP: адаптер проєкту мапить причину на статус (див. docs/CONTRACT.md). */
@@ -53,6 +59,8 @@ export class AuthError extends Error {
     readonly reason: AuthErrorReason,
     /** Через скільки секунд можна повторити (блокування входу, cooldown). Йде в `Retry-After`. */
     readonly retryAfterSeconds?: number,
+    /** Для `two_factor_required` при входе: одноразовий токен, з яким клієнт надішле код (`completeTwoFactor`). */
+    readonly challenge?: string,
   ) {
     super(`Auth error: ${reason}`);
   }
@@ -101,6 +109,8 @@ export interface AuthServiceOptions {
    * входом (потрібні `acceptedVersions`, якщо підключено legal); без нього код отримують лише наявні акаунти.
    */
   passwordless?: false | { signUp?: boolean; ttlMs?: number };
+  /** Скільки секунд клієнт має, щоб ввести код після першого фактора. За замовчуванням 5 хвилин. */
+  twoFactorChallengeTtlMs?: number;
   now?: () => Date;
 }
 
@@ -127,6 +137,8 @@ export interface AuthDeps {
   socialTokens?: SocialTokenStore;
   /** Перевірка captcha для дій з `botProtection`. */
   bots?: BotCheck;
+  /** Другий фактор (TOTP і резервні коди). Без нього 2FA недоступний. */
+  twoFactor?: TwoFactorService;
 }
 
 export interface PublicUser {
@@ -160,6 +172,10 @@ export interface DeletionResult {
 /** Підтвердження особи для дій над акаунтом. */
 export interface ReauthProof {
   password?: string;
+  /** Для акаунта без пароля й без Google/Apple (вхід кодом): код із листа `requestReauthCode`. */
+  emailCode?: string;
+  /** Код другого фактора або резервний код: обов'язковий, якщо в акаунта ввімкнено 2FA. */
+  twoFactorCode?: string;
   social?: { provider: SocialProvider; idToken: string; nonce?: string };
 }
 
@@ -167,6 +183,8 @@ const VERIFY = 'verify-email';
 const RESET = 'reset-password';
 const RESET_EXCHANGED = 'reset-password-exchanged';
 const LOGIN_CODE = 'login-code';
+const TWO_FACTOR = 'two-factor';
+const REAUTH = 'reauth';
 const CHANGE_EMAIL = 'change-email';
 const DEFAULT_LOCALE = 'en';
 
@@ -199,6 +217,7 @@ export class AuthService {
       requireReauthForExport: false,
       botProtection: [],
       passwordless: false,
+      twoFactorChallengeTtlMs: 5 * 60_000,
       now: () => new Date(),
       ...options,
     };
@@ -288,6 +307,14 @@ export class AuthService {
   private async startSession(user: AuthUser, method: LoginMethod, ctx: RequestContext): Promise<AuthSession> {
     if (this.erased(user)) throw new AuthError('invalid_credentials'); // строк минув, стирання ще не пройшло
     if (!user.emailVerifiedAt && !this.o.allowUnverifiedLogin) throw new AuthError('email_not_verified');
+    await this.gate(user, method);
+    return this.finishSession(user, method, ctx);
+  }
+
+  /** Те, що відбувається після всіх перевірок, зокрема другого фактора. Відновлення видалення лише тут: його не можна робити до 2FA. */
+  private async finishSession(user: AuthUser, method: LoginMethod, ctx: RequestContext): Promise<AuthSession> {
+    if (this.erased(user)) throw new AuthError('invalid_credentials');
+    if (!user.emailVerifiedAt && !this.o.allowUnverifiedLogin) throw new AuthError('email_not_verified');
     const restored = await this.restoreIfScheduled(user);
     await this.afterLogin(user, method, ctx);
     return this.withRestore(await this.d.sessions.issue(user, ctx), restored);
@@ -340,6 +367,155 @@ export class AuthService {
     // Наявному акаунту токен спалюємо одразу й остаточно: другий паралельний запит із тим самим токеном не пройде.
     if (!creating) await this.consume(() => this.d.tokens.verifyToken(LOGIN_CODE, token));
     return this.finishPasswordless(email, user, input, ctx, creating ? () => this.d.tokens.discard(email, LOGIN_CODE) : undefined);
+  }
+
+  /** Якщо в акаунта ввімкнено 2FA, видає одноразовий виклик і кидає `two_factor_required` з ним. Сесію без другого фактора не видаємо. */
+  private async gate(user: AuthUser, method: LoginMethod): Promise<void> {
+    if (!this.d.twoFactor || !(await this.d.twoFactor.isEnabled(user.id))) return;
+    // Окремий subject на кожен виклик: два одночасні входи з різних пристроїв не скасовують один одного.
+    const subject = `${user.id}|${method}|${randomBytes(8).toString('hex')}`;
+    const challenge = await this.d.tokens.issueToken(subject, TWO_FACTOR, { ttlMs: this.o.twoFactorChallengeTtlMs });
+    throw new AuthError('two_factor_required', undefined, challenge);
+  }
+
+  /** Крок 2 входу з 2FA: виклик + код (TOTP або резервний) → сесія. */
+  async completeTwoFactor(challenge: string, code: string, ctx: RequestContext = {}): Promise<AuthSession> {
+    if (!this.d.twoFactor) throw new AuthError('not_found');
+    const subject = await this.consume(() => this.d.tokens.verifyToken(TWO_FACTOR, challenge, true));
+    const [userId, method] = subject.split('|') as [string, LoginMethod];
+    const user = await this.d.users.findById(userId);
+    if (!user || this.erased(user)) throw new AuthError('invalid_code');
+    await this.verifySecondFactor(user, code, ctx);
+    // Виклик спалюємо лише після правильного коду, а паралельний запит із тим самим викликом уже не пройде.
+    await this.consume(() => this.d.tokens.verifyToken(TWO_FACTOR, challenge));
+    return this.finishSession(user, method, ctx);
+  }
+
+  /** Перевіряє другий фактор з лічильником невдач і блокуванням. Повертає, що саме підійшло. */
+  private async verifySecondFactor(user: AuthUser, code: string, ctx: RequestContext = {}): Promise<'totp' | 'recovery'> {
+    const key = `2fa:${user.id}`;
+    const now = this.o.now();
+    const lock = await this.d.throttle.get(key);
+    if (lock.lockedUntil && lock.lockedUntil > now) throw new AuthError('account_locked', secondsUntil(lock.lockedUntil, now));
+    const kind = await this.d.twoFactor!.verify(user.id, code);
+    if (!kind) {
+      await this.emit({ type: 'two_factor_failed', userId: user.id, email: user.email, ip: ctx.ip });
+      const next = await this.d.throttle.recordFailure(key, this.o.maxLoginFailures, this.o.lockMs, now);
+      if (next.lockedUntil && next.lockedUntil > now) {
+        await this.emit({ type: 'account_locked', userId: user.id, email: user.email, ip: ctx.ip });
+        throw new AuthError('account_locked', secondsUntil(next.lockedUntil, now));
+      }
+      throw new AuthError('invalid_code');
+    }
+    await this.d.throttle.reset(key);
+    if (kind === 'recovery') {
+      await this.emit({ type: 'recovery_code_used', userId: user.id, email: user.email, ip: ctx.ip });
+      this.defer(() =>
+        this.d.mail.send({
+          to: user.email,
+          template: 'recovery-code-used',
+          locale: user.locale,
+          params: { ip: ctx.ip, at: this.o.now().toISOString() },
+        }),
+      );
+    }
+    return kind;
+  }
+
+  async twoFactorStatus(userId: string): Promise<{ enabled: boolean; recoveryCodesLeft: number }> {
+    if (!this.d.twoFactor) throw new AuthError('not_found');
+    return this.d.twoFactor.status(userId);
+  }
+
+  /**
+   * Починає налаштування: секрет і `otpauth://`-посилання для QR. Потрібне підтвердження особи, інакше вкрадена сесія
+   * ввімкнула б 2FA і замкнула власника поза акаунтом.
+   */
+  async beginTwoFactorSetup(userId: string, proof: ReauthProof | string = {}): Promise<TwoFactorSetup> {
+    const tf = this.d.twoFactor ?? this.noTwoFactor();
+    const user = await this.mustFindById(userId);
+    await this.assertPrimaryProof(user, typeof proof === 'string' ? { password: proof } : proof);
+    return this.twoFactorCall(() => tf.beginSetup(userId, user.email));
+  }
+
+  /** Вмикає 2FA першим правильним кодом і повертає резервні коди (показати один раз). */
+  async enableTwoFactor(userId: string, code: string, ctx: RequestContext = {}): Promise<string[]> {
+    const tf = this.d.twoFactor ?? this.noTwoFactor();
+    const user = await this.mustFindById(userId);
+    const key = `2fa:${userId}`;
+    const now = this.o.now();
+    const lock = await this.d.throttle.get(key);
+    if (lock.lockedUntil && lock.lockedUntil > now) throw new AuthError('account_locked', secondsUntil(lock.lockedUntil, now));
+    let codes: string[];
+    try {
+      codes = await tf.enable(userId, code);
+    } catch (e) {
+      if (e instanceof TwoFactorError && e.reason === 'invalid_code') {
+        const next = await this.d.throttle.recordFailure(key, this.o.maxLoginFailures, this.o.lockMs, now);
+        if (next.lockedUntil && next.lockedUntil > now) throw new AuthError('account_locked', secondsUntil(next.lockedUntil, now));
+      }
+      return this.twoFactorCall(() => Promise.reject(e));
+    }
+    await this.d.throttle.reset(key);
+    await this.emit({ type: 'two_factor_enabled', userId, email: user.email, ip: ctx.ip });
+    this.defer(() => this.d.mail.send({ to: user.email, template: 'two-factor-enabled', locale: user.locale, params: {} }));
+    return codes;
+  }
+
+  /** Вимикає 2FA. Потрібні підтвердження особи й сам другий фактор. */
+  async disableTwoFactor(userId: string, proof: ReauthProof | string = {}, ctx: RequestContext = {}): Promise<void> {
+    const tf = this.d.twoFactor ?? this.noTwoFactor();
+    const user = await this.mustFindById(userId);
+    if (!(await tf.isEnabled(userId))) throw new AuthError('two_factor_not_enabled');
+    await this.assertReauth(user, typeof proof === 'string' ? { password: proof } : proof);
+    await tf.disable(userId);
+    await this.emit({ type: 'two_factor_disabled', userId, email: user.email, ip: ctx.ip });
+    this.defer(() => this.d.mail.send({ to: user.email, template: 'two-factor-disabled', locale: user.locale, params: {} }));
+  }
+
+  /** Нові резервні коди (старі перестають діяти). Потрібні підтвердження особи й код другого фактора. */
+  async regenerateRecoveryCodes(userId: string, proof: ReauthProof | string = {}): Promise<string[]> {
+    const tf = this.d.twoFactor ?? this.noTwoFactor();
+    const user = await this.mustFindById(userId);
+    if (!(await tf.isEnabled(userId))) throw new AuthError('two_factor_not_enabled');
+    await this.assertReauth(user, typeof proof === 'string' ? { password: proof } : proof);
+    return this.twoFactorCall(() => tf.regenerateRecovery(userId));
+  }
+
+  /**
+   * Для акаунта без пароля: надсилає код, яким підтверджується небезпечна дія (видалення, зміна пошти, пароль, вимкнення 2FA).
+   * Акаунту з паролем код не потрібен: він підтверджує дію паролем.
+   */
+  async requestReauthCode(userId: string, ctx: RequestContext = {}): Promise<void> {
+    await this.assertHuman('passwordless', ctx);
+    const user = await this.mustFindById(userId);
+    if (user.passwordHash) throw new AuthError('not_found');
+    if (await this.coolingDown(user.id, REAUTH)) return;
+    const code = await this.d.tokens.issueCode(user.id, REAUTH, { ttlMs: 10 * 60_000 });
+    await this.d.mail.send({ to: user.email, template: 'reauth-code', locale: user.locale, params: { code } });
+  }
+
+  private noTwoFactor(): never {
+    throw new AuthError('not_found');
+  }
+
+  private async twoFactorCall<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (e) {
+      if (e instanceof TwoFactorError) {
+        throw new AuthError(
+          e.reason === 'already_enabled'
+            ? 'two_factor_enabled'
+            : e.reason === 'not_started'
+              ? 'two_factor_not_started'
+              : e.reason === 'not_enabled'
+                ? 'two_factor_not_enabled'
+                : 'invalid_code',
+        );
+      }
+      throw e;
+    }
   }
 
   private passwordlessOptions(): { signUp?: boolean; ttlMs?: number } {
@@ -489,9 +665,11 @@ export class AuthService {
     const linked = await this.d.users.findByIdentity(provider, profile.providerUserId);
     if (linked) {
       if (this.erased(linked)) throw new AuthError('not_found');
+      // Код Apple одноразовий і приходить лише в цьому запиті: зберігаємо його до перевірки другого фактора.
+      await this.storeAppleToken(linked.id, provider, opts.authorizationCode);
+      await this.gate(linked, provider);
       const restored = await this.restoreIfScheduled(linked);
       await this.afterLogin(linked, provider, opts);
-      await this.storeAppleToken(linked.id, provider, opts.authorizationCode);
       return this.withRestore(await this.d.sessions.issue(linked, opts), restored);
     }
 
@@ -508,9 +686,10 @@ export class AuthService {
       }
       await this.d.users.linkIdentity(existing.id, provider, profile.providerUserId);
       await this.emit({ type: 'social_linked', userId: existing.id, email, method: provider, ip: opts.ip });
+      await this.storeAppleToken(existing.id, provider, opts.authorizationCode);
+      await this.gate(existing, provider);
       const restored = await this.restoreIfScheduled(existing);
       await this.afterLogin(existing, provider, opts);
-      await this.storeAppleToken(existing.id, provider, opts.authorizationCode);
       return this.withRestore(await this.d.sessions.issue(existing, opts), restored);
     }
 
@@ -773,6 +952,7 @@ export class AuthService {
   private async erase(user: AuthUser): Promise<void> {
     for (const hook of this.d.deletionHooks ?? []) await hook.beforeDelete(user.id);
     await this.revokeAppleToken(user.id);
+    await this.d.twoFactor?.eraseUser(user.id);
     await this.d.consents?.erase(consentSubject.user(user.id));
     await this.d.sessions.revokeAll(user.id);
     await this.d.users.delete(user.id);
@@ -797,11 +977,24 @@ export class AuthService {
     return restored ? { ...session, deletionCancelled: true } : session;
   }
 
+  /** Підтвердження особи: перший фактор (пароль, id-токен чи код із листа) і, якщо ввімкнено, другий. */
   private async assertReauth(user: AuthUser, proof: ReauthProof): Promise<void> {
+    await this.assertPrimaryProof(user, proof);
+    if (!this.d.twoFactor || !(await this.d.twoFactor.isEnabled(user.id))) return;
+    if (!proof.twoFactorCode) throw new AuthError('two_factor_required');
+    await this.verifySecondFactor(user, proof.twoFactorCode);
+  }
+
+  private async assertPrimaryProof(user: AuthUser, proof: ReauthProof): Promise<void> {
     if (user.passwordHash) {
       if (!proof.password || !(await this.d.hasher.verify(proof.password, user.passwordHash))) {
         throw new AuthError('wrong_password');
       }
+      return;
+    }
+    // Акаунт без пароля: свіжий код із пошти доводить, що людина досі має доступ до адреси.
+    if (proof.emailCode) {
+      await this.consume(() => this.d.tokens.verifyCode(user.id, REAUTH, proof.emailCode!));
       return;
     }
     if (!this.o.requireReauthForPasswordless) return;

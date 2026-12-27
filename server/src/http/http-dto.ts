@@ -80,6 +80,10 @@ export class SocialProofBody {
 export class ReauthBody {
   @IsOptional() @IsString() @MaxLength(PASSWORD_MAX) password?: string;
   @IsOptional() @ValidateNested() @Type(() => SocialProofBody) social?: SocialProofBody;
+  /** Код із листа `POST /me/reauth-code`: для акаунта без пароля. */
+  @IsOptional() @IsString() @Length(4, 10) emailCode?: string;
+  /** Код другого фактора або резервний (`ABCDE-FGHJK`): обов'язковий, якщо в акаунта ввімкнено 2FA. */
+  @IsOptional() @IsString() @Length(6, 16) twoFactorCode?: string;
 }
 
 export class ChangeEmailBody extends ReauthBody {
@@ -126,6 +130,8 @@ export class LegalCreateBody extends LegalDraftBody {
 export class SetPasswordBody {
   @IsString() @MaxLength(PASSWORD_MAX) newPassword!: string;
   @IsOptional() @ValidateNested() @Type(() => SocialProofBody) social?: SocialProofBody;
+  @IsOptional() @IsString() @Length(4, 10) emailCode?: string;
+  @IsOptional() @IsString() @Length(6, 16) twoFactorCode?: string;
 }
 
 export class ConsentChoicesBody {
@@ -143,4 +149,12 @@ export class LoginCodeVerifyBody {
   @IsOptional() @IsString() @MaxLength(256) token?: string;
   @IsOptional() @IsString() @MaxLength(10) locale?: string;
   @IsOptional() @IsObject() acceptedVersions?: Record<string, number>;
+}
+
+export class TwoFactorLoginBody {
+  @IsString() @IsNotEmpty() @MaxLength(256) challenge!: string;
+  @IsString() @Length(6, 16) code!: string;
+}
+export class TwoFactorEnableBody {
+  @IsString() @Length(6, 8) code!: string;
 }

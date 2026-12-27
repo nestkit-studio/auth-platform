@@ -8,6 +8,7 @@ import {
   TypeOrmConsentStore,
   TypeOrmInvitationStore,
   TypeOrmNudgeStore,
+  TypeOrmTwoFactorStore,
   TypeOrmLegalStore,
   TypeOrmLoginAuditStore,
   TypeOrmLoginThrottleStore,
@@ -222,5 +223,35 @@ describe('TypeORM stores (sql.js)', () => {
     await store.claim('u2', 'a', t0, 1, hour);
     await store.eraseUser('u2');
     expect(await store.list('u2')).toEqual([]);
+  });
+  it('two-factor store: replace on setup, activate once, one winner per step and per recovery code, erase', async () => {
+    const store = new TypeOrmTwoFactorStore(ds);
+    const at = new Date('2026-01-01T10:00:00Z');
+    await store.save({ userId: 'u1', secret: 'enc', enabledAt: null, lastStep: null, createdAt: at });
+    expect(await store.activate('u1', at, 100)).toBe(true);
+    expect(await store.activate('u1', at, 101)).toBe(false);
+    expect((await store.get('u1'))!.lastStep).toBe(100);
+
+    const steps = await Promise.all([store.claimStep('u1', 101), store.claimStep('u1', 101), store.claimStep('u1', 101)]);
+    expect(steps.filter(Boolean)).toHaveLength(1);
+    expect(await store.claimStep('u1', 101)).toBe(false);
+    expect(await store.claimStep('u1', 99)).toBe(false);
+
+    await store.saveRecovery('u1', ['a', 'b', 'c']);
+    expect(await store.countRecovery('u1')).toBe(3);
+    const used = await Promise.all([store.consumeRecovery('u1', 'a'), store.consumeRecovery('u1', 'a')]);
+    expect(used.filter(Boolean)).toHaveLength(1);
+    expect(await store.consumeRecovery('u1', 'zzz')).toBe(false);
+    expect(await store.countRecovery('u1')).toBe(2);
+
+    // A new setup throws away the old secret and every old recovery code.
+    await store.save({ userId: 'u1', secret: 'enc2', enabledAt: null, lastStep: null, createdAt: at });
+    expect(await store.countRecovery('u1')).toBe(0);
+    expect((await store.get('u1'))!.secret).toBe('enc2');
+
+    await store.saveRecovery('u1', ['x']);
+    await store.delete('u1');
+    expect(await store.get('u1')).toBeNull();
+    expect(await store.countRecovery('u1')).toBe(0);
   });
 });

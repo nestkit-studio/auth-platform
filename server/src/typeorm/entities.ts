@@ -109,6 +109,18 @@ export interface NudgeRowShape {
   lastSentAt: Date;
 }
 
+export interface TwoFactorRowShape {
+  userId: string;
+  secret: string;
+  enabledAt: Date | null;
+  lastStep: number | null;
+  createdAt: Date;
+}
+export interface RecoveryCodeRowShape {
+  userId: string;
+  hash: string;
+}
+
 /** Імена, за якими стори беруть репозиторії. */
 export const ENTITY = {
   token: 'AuthCoreToken',
@@ -122,6 +134,8 @@ export const ENTITY = {
   consentLog: 'AuthCoreConsentLog',
   invitation: 'AuthCoreInvitation',
   nudge: 'AuthCoreNudge',
+  twoFactor: 'AuthCoreTwoFactor',
+  recoveryCode: 'AuthCoreRecoveryCode',
 } as const;
 
 export interface AuthCoreEntityOptions {
@@ -298,6 +312,25 @@ export function createAuthCoreEntities(options: AuthCoreEntityOptions = {}): Ent
         kind: { type: String, primary: true, length: 64 },
         count: { type: Number, default: 0 },
         lastSentAt: date(),
+      },
+    }),
+    new EntitySchema<TwoFactorRowShape>({
+      name: ENTITY.twoFactor,
+      tableName: 'auth_core_two_factor',
+      columns: {
+        userId: { type: String, primary: true, length: 64 },
+        secret: { type: 'text' },
+        enabledAt: date(true),
+        lastStep: { type: Number, nullable: true },
+        createdAt: date(),
+      },
+    }),
+    new EntitySchema<RecoveryCodeRowShape>({
+      name: ENTITY.recoveryCode,
+      tableName: 'auth_core_recovery_codes',
+      columns: {
+        userId: { type: String, primary: true, length: 64 },
+        hash: { type: String, primary: true, length: 64 },
       },
     }),
   ];

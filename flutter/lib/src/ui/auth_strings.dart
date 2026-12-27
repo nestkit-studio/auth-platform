@@ -84,6 +84,22 @@ abstract class AuthStrings {
   String get setPasswordButton;
   String get unlinkButton;
   String get fallbackNotice;
+  String get twoFactorTitle;
+  String get twoFactorChallengeIntro;
+  String get twoFactorCodeLabel;
+  String get twoFactorSetupIntro;
+  String get twoFactorSecretLabel;
+  String get twoFactorEnableButton;
+  String get twoFactorDisableButton;
+  String get twoFactorOnLabel;
+  String get recoveryCodesTitle;
+  String get recoveryCodesWarning;
+  String get recoveryCodesSavedButton;
+  String get regenerateCodesButton;
+  String get sendReauthCodeButton;
+
+  /// "Recovery codes left: {n}"
+  String recoveryCodesLeft(int n);
   String get passwordlessTitle;
   String get signInWithCodeButton;
   String get loginCodeSent;
@@ -241,6 +257,34 @@ class MapAuthStrings extends AuthStrings {
   @override
   String get fallbackNotice => _('fallbackNotice');
   @override
+  String get twoFactorTitle => _('twoFactorTitle');
+  @override
+  String get twoFactorChallengeIntro => _('twoFactorChallengeIntro');
+  @override
+  String get twoFactorCodeLabel => _('twoFactorCodeLabel');
+  @override
+  String get twoFactorSetupIntro => _('twoFactorSetupIntro');
+  @override
+  String get twoFactorSecretLabel => _('twoFactorSecretLabel');
+  @override
+  String get twoFactorEnableButton => _('twoFactorEnableButton');
+  @override
+  String get twoFactorDisableButton => _('twoFactorDisableButton');
+  @override
+  String get twoFactorOnLabel => _('twoFactorOnLabel');
+  @override
+  String get recoveryCodesTitle => _('recoveryCodesTitle');
+  @override
+  String get recoveryCodesWarning => _('recoveryCodesWarning');
+  @override
+  String get recoveryCodesSavedButton => _('recoveryCodesSavedButton');
+  @override
+  String get regenerateCodesButton => _('regenerateCodesButton');
+  @override
+  String get sendReauthCodeButton => _('sendReauthCodeButton');
+  @override
+  String recoveryCodesLeft(int n) => _('recoveryCodesLeftLabel').replaceAll('{n}', '$n');
+  @override
   String get passwordlessTitle => _('passwordlessTitle');
   @override
   String get signInWithCodeButton => _('signInWithCodeButton');
@@ -357,6 +401,21 @@ const _en = <String, String>{
   'setPasswordButton': 'Set a password',
   'unlinkButton': 'Disconnect',
   'fallbackNotice': 'This document is not available in your language yet.',
+  'twoFactorTitle': 'Two-step sign-in',
+  'twoFactorChallengeIntro': 'Enter the code from your authenticator app, or a recovery code.',
+  'twoFactorCodeLabel': 'Authenticator or recovery code',
+  'twoFactorSetupIntro': 'Scan the QR code or enter the key in your authenticator app, then type the code it shows.',
+  'twoFactorSecretLabel': 'Setup key',
+  'twoFactorEnableButton': 'Turn on',
+  'twoFactorDisableButton': 'Turn off',
+  'twoFactorOnLabel': 'Two-step sign-in is on',
+  'recoveryCodesTitle': 'Recovery codes',
+  'recoveryCodesWarning': 'Save these codes somewhere safe. Each works once, and they are shown only now.',
+  'recoveryCodesSavedButton': 'I saved them',
+  'regenerateCodesButton': 'New recovery codes',
+  'recoveryCodesLeftLabel': 'Recovery codes left: {n}',
+  'sendReauthCodeButton': 'Send me a code',
+  'error.twoFactorRequired': 'Enter the code from your authenticator app.',
   'passwordlessTitle': 'Sign in with a code',
   'signInWithCodeButton': 'Sign in with an email code',
   'loginCodeSent': 'If this address can sign in, we sent a code to it.',
@@ -456,6 +515,21 @@ const _uk = <String, String>{
   'setPasswordButton': 'Задати пароль',
   'unlinkButton': 'Від’єднати',
   'fallbackNotice': 'Цей документ ще не доступний вашою мовою.',
+  'twoFactorTitle': 'Двоетапний вхід',
+  'twoFactorChallengeIntro': 'Введіть код із застосунку-автентифікатора або резервний код.',
+  'twoFactorCodeLabel': 'Код автентифікатора або резервний код',
+  'twoFactorSetupIntro': 'Скануйте QR-код або введіть ключ у застосунку-автентифікаторі, потім введіть код, який він покаже.',
+  'twoFactorSecretLabel': 'Ключ налаштування',
+  'twoFactorEnableButton': 'Увімкнути',
+  'twoFactorDisableButton': 'Вимкнути',
+  'twoFactorOnLabel': 'Двоетапний вхід увімкнено',
+  'recoveryCodesTitle': 'Резервні коди',
+  'recoveryCodesWarning': 'Збережіть ці коди в безпечному місці. Кожен діє один раз і показується лише зараз.',
+  'recoveryCodesSavedButton': 'Я зберіг(ла) їх',
+  'regenerateCodesButton': 'Нові резервні коди',
+  'recoveryCodesLeftLabel': 'Лишилось резервних кодів: {n}',
+  'sendReauthCodeButton': 'Надіслати мені код',
+  'error.twoFactorRequired': 'Введіть код із застосунку-автентифікатора.',
   'passwordlessTitle': 'Вхід за кодом',
   'signInWithCodeButton': 'Увійти за кодом з пошти',
   'loginCodeSent': 'Якщо ця адреса може увійти, ми надіслали на неї код.',
@@ -555,6 +629,21 @@ const _pl = <String, String>{
   'setPasswordButton': 'Ustaw hasło',
   'unlinkButton': 'Odłącz',
   'fallbackNotice': 'Ten dokument nie jest jeszcze dostępny w twoim języku.',
+  'twoFactorTitle': 'Logowanie dwuetapowe',
+  'twoFactorChallengeIntro': 'Wpisz kod z aplikacji uwierzytelniającej lub kod zapasowy.',
+  'twoFactorCodeLabel': 'Kod z aplikacji lub zapasowy',
+  'twoFactorSetupIntro': 'Zeskanuj kod QR lub wpisz klucz w aplikacji uwierzytelniającej, a potem wpisz wyświetlony kod.',
+  'twoFactorSecretLabel': 'Klucz konfiguracji',
+  'twoFactorEnableButton': 'Włącz',
+  'twoFactorDisableButton': 'Wyłącz',
+  'twoFactorOnLabel': 'Logowanie dwuetapowe jest włączone',
+  'recoveryCodesTitle': 'Kody zapasowe',
+  'recoveryCodesWarning': 'Zapisz te kody w bezpiecznym miejscu. Każdy działa raz i są pokazane tylko teraz.',
+  'recoveryCodesSavedButton': 'Zapisałem(-am) je',
+  'regenerateCodesButton': 'Nowe kody zapasowe',
+  'recoveryCodesLeftLabel': 'Pozostało kodów zapasowych: {n}',
+  'sendReauthCodeButton': 'Wyślij mi kod',
+  'error.twoFactorRequired': 'Wpisz kod z aplikacji uwierzytelniającej.',
   'passwordlessTitle': 'Logowanie kodem',
   'signInWithCodeButton': 'Zaloguj się kodem z e-maila',
   'loginCodeSent': 'Jeśli ten adres może się zalogować, wysłaliśmy na niego kod.',
@@ -654,6 +743,21 @@ const _de = <String, String>{
   'setPasswordButton': 'Passwort festlegen',
   'unlinkButton': 'Trennen',
   'fallbackNotice': 'Dieses Dokument ist in deiner Sprache noch nicht verfügbar.',
+  'twoFactorTitle': 'Anmeldung in zwei Schritten',
+  'twoFactorChallengeIntro': 'Gib den Code aus deiner Authenticator-App oder einen Wiederherstellungscode ein.',
+  'twoFactorCodeLabel': 'Authenticator- oder Wiederherstellungscode',
+  'twoFactorSetupIntro': 'Scanne den QR-Code oder gib den Schlüssel in deiner Authenticator-App ein und tippe dann den angezeigten Code ein.',
+  'twoFactorSecretLabel': 'Einrichtungsschlüssel',
+  'twoFactorEnableButton': 'Aktivieren',
+  'twoFactorDisableButton': 'Deaktivieren',
+  'twoFactorOnLabel': 'Anmeldung in zwei Schritten ist aktiv',
+  'recoveryCodesTitle': 'Wiederherstellungscodes',
+  'recoveryCodesWarning': 'Bewahre diese Codes sicher auf. Jeder gilt nur einmal und wird nur jetzt angezeigt.',
+  'recoveryCodesSavedButton': 'Ich habe sie gespeichert',
+  'regenerateCodesButton': 'Neue Wiederherstellungscodes',
+  'recoveryCodesLeftLabel': 'Verbleibende Wiederherstellungscodes: {n}',
+  'sendReauthCodeButton': 'Code senden',
+  'error.twoFactorRequired': 'Gib den Code aus deiner Authenticator-App ein.',
   'passwordlessTitle': 'Mit Code anmelden',
   'signInWithCodeButton': 'Mit E-Mail-Code anmelden',
   'loginCodeSent': 'Wenn sich diese Adresse anmelden kann, haben wir ihr einen Code geschickt.',
@@ -753,6 +857,21 @@ const _cs = <String, String>{
   'setPasswordButton': 'Nastavit heslo',
   'unlinkButton': 'Odpojit',
   'fallbackNotice': 'Tento dokument zatím není ve vašem jazyce.',
+  'twoFactorTitle': 'Dvoufázové přihlášení',
+  'twoFactorChallengeIntro': 'Zadejte kód z ověřovací aplikace nebo záložní kód.',
+  'twoFactorCodeLabel': 'Kód z aplikace nebo záložní kód',
+  'twoFactorSetupIntro': 'Naskenujte QR kód nebo zadejte klíč v ověřovací aplikaci a pak opište zobrazený kód.',
+  'twoFactorSecretLabel': 'Klíč k nastavení',
+  'twoFactorEnableButton': 'Zapnout',
+  'twoFactorDisableButton': 'Vypnout',
+  'twoFactorOnLabel': 'Dvoufázové přihlášení je zapnuto',
+  'recoveryCodesTitle': 'Záložní kódy',
+  'recoveryCodesWarning': 'Uložte tyto kódy na bezpečné místo. Každý platí jednou a zobrazují se jen nyní.',
+  'recoveryCodesSavedButton': 'Uložil(a) jsem je',
+  'regenerateCodesButton': 'Nové záložní kódy',
+  'recoveryCodesLeftLabel': 'Zbývá záložních kódů: {n}',
+  'sendReauthCodeButton': 'Poslat kód',
+  'error.twoFactorRequired': 'Zadejte kód z ověřovací aplikace.',
   'passwordlessTitle': 'Přihlášení kódem',
   'signInWithCodeButton': 'Přihlásit se kódem z e-mailu',
   'loginCodeSent': 'Pokud se tato adresa může přihlásit, poslali jsme na ni kód.',

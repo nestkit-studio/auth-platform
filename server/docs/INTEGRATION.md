@@ -253,6 +253,25 @@ new AuthService(deps, {
   requests with one code both succeed.
 - Passwordless accounts have `passwordHash: null`: they can later add a password (`setPassword`) like social ones.
 
+### Two-step sign-in (0.11.0)
+
+```ts
+const twoFactor = new TwoFactorService(new TypeOrmTwoFactorStore(ds), {
+  issuer: 'My App',                                         // shown in the authenticator app
+  encryptionKey: cfg.getOrThrow('TWO_FACTOR_KEY'),          // 32 bytes, base64: openssl rand -base64 32
+  recoveryPepper: cfg.getOrThrow('TWO_FACTOR_RECOVERY_PEPPER'),
+});
+new AuthService({ ...deps, twoFactor }, { verification: 'code', twoFactorChallengeTtlMs: 5 * 60_000 });
+```
+
+- Add `TypeOrmTwoFactorStore` and the tables `auth_core_two_factor` and `auth_core_recovery_codes` (in `migrations/postgres.sql`).
+- Losing `TWO_FACTOR_KEY` locks every enrolled user out, and changing it does too: keep it in a secret manager and rotate with a migration, not by replacing the value.
+- Your clients must understand `401 { reason: 'two_factor_required', challenge }` on every first-factor route and call `POST /auth/2fa`. The Flutter kit does.
+- A secret stored with `userId` as context cannot be moved to another user's row; decryption fails loudly.
+- Map `AccountDeletionHook`: nothing to add, `AuthService` erases the second factor with the account.
+- Support: a user who lost the phone and the recovery codes needs a manual reset: call `twoFactor.disable(userId)` after you verified them by other means, and log it.
+- Do not log `challenge` values or codes; the kit keeps the challenge out of exception text.
+
 ### Bot protection (0.10.0)
 
 ```ts

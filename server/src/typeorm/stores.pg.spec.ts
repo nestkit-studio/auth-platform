@@ -3,7 +3,7 @@ import { DataSource } from 'typeorm';
 import { SessionService } from '../sessions/session.service';
 import { OneTimeTokenService } from '../tokens/one-time-token.service';
 import { createAuthCoreEntities } from './entities';
-import { TypeOrmConsentStore, TypeOrmInvitationStore, TypeOrmLegalStore, TypeOrmNudgeStore, TypeOrmLoginThrottleStore, TypeOrmSessionStore, TypeOrmSocialTokenStore, TypeOrmTokenStore } from './stores';
+import { TypeOrmConsentStore, TypeOrmInvitationStore, TypeOrmLegalStore, TypeOrmNudgeStore, TypeOrmTwoFactorStore, TypeOrmLoginThrottleStore, TypeOrmSessionStore, TypeOrmSocialTokenStore, TypeOrmTokenStore } from './stores';
 
 /**
  * Справжній Postgres. Запуск:
@@ -118,5 +118,14 @@ d('TypeORM stores on Postgres', () => {
     const store = new TypeOrmNudgeStore(ds);
     const won = await Promise.all(Array.from({ length: 20 }, () => store.claim('n1', 'verify-email', new Date(), 1, 3_600_000)));
     expect(won.filter(Boolean)).toHaveLength(1);
+  });
+  it('twenty parallel uses of one TOTP step and one recovery code let one through', async () => {
+    const store = new TypeOrmTwoFactorStore(ds);
+    await store.save({ userId: 'tf1', secret: 'enc', enabledAt: new Date(), lastStep: 10, createdAt: new Date() });
+    const steps = await Promise.all(Array.from({ length: 20 }, () => store.claimStep('tf1', 11)));
+    expect(steps.filter(Boolean)).toHaveLength(1);
+    await store.saveRecovery('tf1', ['h1']);
+    const codes = await Promise.all(Array.from({ length: 20 }, () => store.consumeRecovery('tf1', 'h1')));
+    expect(codes.filter(Boolean)).toHaveLength(1);
   });
 });

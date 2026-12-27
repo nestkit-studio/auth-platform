@@ -32,6 +32,7 @@ All are `ChangeNotifier`s with the state `FlowStatus` + `AuthErrorCode`, safe af
 | `TermsReacceptController` | What to accept again, accept, decline; during the grace period `canPostpone`/`postpone` ("later"), `blocking`, `requiredBy`, what changed |
 | `ConsentController` | Consent by category (analytics, ads, marketing): a draft in the screen, `save`, `acceptAll`, `rejectAll`, `isAllowed`, moving it after sign-in (`claimAfterSignIn`) |
 | `PasswordlessController` | Sign-in with an emailed code or link: email → code, a resend cooldown, `signInWithToken`; screen `PasswordlessScreen` |
+| `TwoFactorChallengeController`, `TwoFactorSetupController` | Second step of a sign-in (authenticator or recovery code) and turning two-step sign-in on/off, recovery codes, emailed proof for accounts without a password; screens `TwoFactorChallengeScreen`, `TwoFactorSetupScreen` (QR via your own `qrBuilder`) |
 | `InvitationsController` | Invitations received (`mine`) and sent (`sent`): accept, decline, cancel, invite |
 
 Helpers: `AuthNonce.generate()`, `AuthValidators`, `SocialIdToken`, `AppleCredential`, `SocialProof`, `AccountProfile`, `SessionInfo`, `LoginRecord`,
@@ -40,10 +41,10 @@ Helpers: `AuthNonce.generate()`, `AuthValidators`, `SocialIdToken`, `AppleCreden
 ## Ports
 
 Backend: `VerificationBackend`, `PasswordResetBackend`, `LegalBackend`, `CredentialsBackend`, `SocialBackend`, `AccountBackend`, `SessionsBackend`,
-`ConsentBackend`, `InvitationsBackend`, `PasswordlessBackend`. Platform: `SocialCredentialSource`, `BiometricAuthenticator`, `BiometricPreferenceStore`. The app implements only
+`ConsentBackend`, `InvitationsBackend`, `PasswordlessBackend`, `TwoFactorBackend`. Platform: `SocialCredentialSource`, `BiometricAuthenticator`, `BiometricPreferenceStore`. The app implements only
 what it needs. Errors travel as `AuthKitException(AuthErrorCode)`: `network`, `invalidCode`, `expiredCode`, `rateLimited`, `unauthorized`, `validation`,
 `notFound`, `conflict`, `emailNotVerified`, `termsRequired`, `reauthRequired`, `passwordBreached`, `lastLoginMethod`, `invitationClosed`,
-`invitationExpired`, `alreadyMember`, `forbidden`, `captchaRequired`, `captchaFailed`, `unknown`.
+`invitationExpired`, `alreadyMember`, `forbidden`, `captchaRequired`, `captchaFailed`, `twoFactorRequired`, `unknown`.
 
 ## Screens and looks
 
@@ -76,7 +77,7 @@ gets the SHA-256 of the nonce, the backend the raw value, and `authorizationCode
 
 ## Tests
 
-- `auth_kit`: 118 (controllers, screens, translations, widget tests).
+- `auth_kit`: 135 (controllers, screens, translations, widget tests).
 - `auth_kit_dio`: 32 plus 14 end-to-end against a live `auth-core` server (12 + 2: consents, sign-in methods, lockout with `Retry-After`, grace-period
   deletion, export; skipped without `AUTH_KIT_E2E_URL` and `AUTH_KIT_E2E_GRACE_URL`). Invitations have no end-to-end scenario yet.
 - `auth_kit_platform`: 2.

@@ -45,6 +45,8 @@ import {
   ReauthBody,
   ResetPasswordBody,
   SetPasswordBody,
+  TwoFactorEnableBody,
+  TwoFactorLoginBody,
   SocialBody,
   UpdateProfileBody,
   VerifyEmailBody,
@@ -79,7 +81,7 @@ function versionsOrThrow(v: unknown): Record<string, number> | undefined {
 }
 
 function proofOf(body: ReauthBody): ReauthProof {
-  return { password: body.password, social: body.social };
+  return { password: body.password, social: body.social, emailCode: body.emailCode, twoFactorCode: body.twoFactorCode };
 }
 
 @Controller('auth')
@@ -125,6 +127,14 @@ export class AuthController {
     if (b.token && !b.email && !b.code) return this.auth.loginWithToken(b.token, input, contextOf(req));
     if (b.email && b.code && !b.token) return this.auth.loginWithCode(b.email, b.code, input, contextOf(req));
     throw new BadRequestException({ reason: 'validation' });
+  }
+
+  /** Крок 2 входу з 2FA: `challenge` із відповіді `two_factor_required` і код. */
+  @Post('2fa')
+  @RateLimit('verify')
+  @HttpCode(200)
+  twoFactor(@Body() b: TwoFactorLoginBody, @Req() req: AuthenticatedRequest) {
+    return this.auth.completeTwoFactor(b.challenge, b.code, contextOf(req));
   }
 
   @Post('verify-email')
@@ -255,6 +265,49 @@ export class MeController {
     return this.auth.exportData(a.userId, proofOf(b));
   }
 
+  @Get('2fa')
+  twoFactorStatus(@CurrentAuth() a: AccessClaims) {
+    return this.auth.twoFactorStatus(a.userId);
+  }
+
+  /** Секрет і `otpauth://` для QR. Потрібне підтвердження особи (пароль, id-токен чи код із листа). */
+  @Post('2fa/setup')
+  @RateLimit('sensitive')
+  @HttpCode(200)
+  twoFactorSetup(@CurrentAuth() a: AccessClaims, @Body() b: ReauthBody) {
+    return this.auth.beginTwoFactorSetup(a.userId, proofOf(b));
+  }
+
+  /** Вмикає 2FA першим кодом і віддає резервні коди (лише тут і лише раз). */
+  @Post('2fa/enable')
+  @RateLimit('sensitive')
+  @HttpCode(200)
+  async twoFactorEnable(@CurrentAuth() a: AccessClaims, @Body() b: TwoFactorEnableBody, @Req() req: AuthenticatedRequest) {
+    return { recoveryCodes: await this.auth.enableTwoFactor(a.userId, b.code, contextOf(req)) };
+  }
+
+  @Delete('2fa')
+  @RateLimit('sensitive')
+  @HttpCode(204)
+  async twoFactorDisable(@CurrentAuth() a: AccessClaims, @Body() b: ReauthBody, @Req() req: AuthenticatedRequest): Promise<void> {
+    await this.auth.disableTwoFactor(a.userId, proofOf(b), contextOf(req));
+  }
+
+  @Post('2fa/recovery-codes')
+  @RateLimit('sensitive')
+  @HttpCode(200)
+  async twoFactorRecovery(@CurrentAuth() a: AccessClaims, @Body() b: ReauthBody) {
+    return { recoveryCodes: await this.auth.regenerateRecoveryCodes(a.userId, proofOf(b)) };
+  }
+
+  /** Для акаунта без пароля: код на пошту, яким підтверджують небезпечні дії. */
+  @Post('reauth-code')
+  @RateLimit('passwordless')
+  @HttpCode(204)
+  async reauthCode(@CurrentAuth() a: AccessClaims, @Req() req: AuthenticatedRequest): Promise<void> {
+    await this.auth.requestReauthCode(a.userId, contextOf(req));
+  }
+
   @Get('sessions')
   async sessions(@CurrentAuth() a: AccessClaims) {
     return (await this.jwt.sessions.list(a.userId, a.sid)).map((s) => ({
@@ -313,7 +366,7 @@ export class MeController {
   @RateLimit('sensitive')
   @HttpCode(200)
   setPassword(@CurrentAuth() a: AccessClaims, @Body() b: SetPasswordBody, @Req() req: AuthenticatedRequest) {
-    return this.auth.setPassword(a.userId, b.newPassword, { social: b.social }, contextOf(req));
+    return this.auth.setPassword(a.userId, b.newPassword, { social: b.social, emailCode: b.emailCode, twoFactorCode: b.twoFactorCode }, contextOf(req));
   }
 
   @Delete('identities/:provider')

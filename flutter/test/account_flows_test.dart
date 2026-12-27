@@ -56,14 +56,14 @@ class FakeAccountBackend
   }
 
   @override
-  Future<DateTime?> deleteAccount({String? password, SocialProof? social}) async {
-    calls.add('delete:$password:${social?.idToken}');
+  Future<DateTime?> deleteAccount({String? password, SocialProof? social, String? emailCode, String? twoFactorCode}) async {
+    calls.add('delete:$password:${social?.idToken}${emailCode == null ? '' : ':email=$emailCode'}${twoFactorCode == null ? '' : ':2fa=$twoFactorCode'}');
     _maybeFail();
     return scheduledFor;
   }
 
   @override
-  Future<Map<String, dynamic>> exportData({String? password, SocialProof? social}) async {
+  Future<Map<String, dynamic>> exportData({String? password, SocialProof? social, String? emailCode, String? twoFactorCode}) async {
     calls.add('export:$password');
     _maybeFail();
     return {'user': 'u1'};
@@ -83,7 +83,7 @@ class FakeAccountBackend
   }
 
   @override
-  Future<void> requestEmailChange({required String email, String? password, SocialProof? social}) async {
+  Future<void> requestEmailChange({required String email, String? password, SocialProof? social, String? emailCode, String? twoFactorCode}) async {
     calls.add('emailReq:$email:$password:${social?.idToken}');
     _maybeFail();
   }
@@ -95,14 +95,14 @@ class FakeAccountBackend
   }
 
   @override
-  Future<void> setPassword({required String newPassword, required SocialProof social}) async {
-    calls.add('setPassword:$newPassword:${social.idToken}');
+  Future<void> setPassword({required String newPassword, SocialProof? social, String? emailCode, String? twoFactorCode}) async {
+    calls.add('setPassword:$newPassword:${social?.idToken}');
     _maybeFail();
     passwordless = false;
   }
 
   @override
-  Future<void> unlinkProvider(String provider, {String? password, SocialProof? social}) async {
+  Future<void> unlinkProvider(String provider, {String? password, SocialProof? social, String? emailCode, String? twoFactorCode}) async {
     calls.add('unlink:$provider:$password:${social?.idToken}');
     _maybeFail();
     providers = [for (final p in providers) if (p != provider) p];

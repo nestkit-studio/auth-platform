@@ -47,11 +47,18 @@ AuthKitException mapDioError(Object error) {
     'invitation_forbidden' || 'forbidden' => AuthErrorCode.forbidden,
     'captcha_required' => AuthErrorCode.captchaRequired,
     'captcha_failed' => AuthErrorCode.captchaFailed,
+    'two_factor_required' => AuthErrorCode.twoFactorRequired,
+    'two_factor_enabled' || 'two_factor_not_enabled' => AuthErrorCode.conflict,
+    'two_factor_not_started' => AuthErrorCode.validation,
     'invitation_limit' => AuthErrorCode.rateLimited,
     'unknown_scope' => AuthErrorCode.validation,
     _ => null,
   };
-  if (byReason != null) return AuthKitException(byReason, cause: safe, retryAfter: retry);
+  if (byReason != null) {
+    // The challenge belongs to the exception's data, not to its text: `toString` never shows it.
+    final challenge = byReason == AuthErrorCode.twoFactorRequired && data is Map ? data['challenge'] : null;
+    return AuthKitException(byReason, cause: safe, retryAfter: retry, data: challenge is String ? challenge : null);
+  }
 
   return AuthKitException(
     switch (error.response?.statusCode) {

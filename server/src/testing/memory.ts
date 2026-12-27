@@ -8,6 +8,7 @@ import {
   UserStore,
 } from '../ports/auth-ports';
 import { ConsentChoice, ConsentLogEntry, ConsentStore } from '../ports/consent-store';
+import { TwoFactorRecord, TwoFactorStore } from '../ports/two-factor-store';
 import { BotCheck } from '../ports/bot-check';
 import { InvitationRecord, InvitationScope, InvitationStore, UpsertInvitation } from '../ports/invitation-store';
 import { NudgeClaim, NudgeStore } from '../ports/nudge-store';
@@ -320,5 +321,44 @@ export class MemoryBotCheck implements BotCheck {
   async verify(i: { token: string | undefined; action: string }) {
     this.calls.push({ action: i.action, token: i.token });
     return i.token === 'human';
+  }
+}
+
+export class MemoryTwoFactorStore implements TwoFactorStore {
+  records = new Map<string, TwoFactorRecord>();
+  recovery = new Map<string, Set<string>>();
+  async get(userId: string) {
+    const r = this.records.get(userId);
+    return r ? { ...r } : null;
+  }
+  async save(r: TwoFactorRecord) {
+    this.records.set(r.userId, { ...r });
+    this.recovery.delete(r.userId);
+  }
+  async activate(userId: string, at: Date, step: number) {
+    const r = this.records.get(userId);
+    if (!r || r.enabledAt) return false;
+    r.enabledAt = at;
+    r.lastStep = step;
+    return true;
+  }
+  async claimStep(userId: string, step: number) {
+    const r = this.records.get(userId);
+    if (!r || (r.lastStep !== null && r.lastStep >= step)) return false;
+    r.lastStep = step;
+    return true;
+  }
+  async saveRecovery(userId: string, hashes: string[]) {
+    this.recovery.set(userId, new Set(hashes));
+  }
+  async consumeRecovery(userId: string, hash: string) {
+    return this.recovery.get(userId)?.delete(hash) ?? false;
+  }
+  async countRecovery(userId: string) {
+    return this.recovery.get(userId)?.size ?? 0;
+  }
+  async delete(userId: string) {
+    this.records.delete(userId);
+    this.recovery.delete(userId);
   }
 }

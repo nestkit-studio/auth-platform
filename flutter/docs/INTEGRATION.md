@@ -300,7 +300,32 @@ PasswordlessScreen(
 it never reveals whether an account exists. If the backend answers `termsRequired` for a new account, show the documents and call `submitCode` again with the
 same code and `acceptedVersions`: the code is not burned by that refusal. Put a "sign in with a code" button (`strings.signInWithCodeButton`) on the sign-in screen.
 
-## 9d. Human check (captcha) (0.10.0)
+## 9d. Two-step sign-in (0.11.0)
+
+```dart
+// 1. Any sign-in can stop with a challenge. Show the second step with it:
+LoginScreen(controller: kit.login(), onTwoFactorRequired: (challenge) => context.push('/2fa', extra: challenge), ...)
+SocialButtons(controller: social, onTwoFactorRequired: (challenge) => context.push('/2fa', extra: challenge), ...)
+PasswordlessScreen(controller: kit.passwordless(), onTwoFactorRequired: ..., ...)
+
+TwoFactorChallengeScreen(controller: kit.twoFactorChallenge(challenge), strings: s, onSuccess: () => context.go('/home'))
+
+// 2. Turning it on or off (settings):
+TwoFactorSetupScreen(
+  controller: kit.twoFactorSetup(),
+  hasPassword: profile.hasPassword,          // without a password: a Google/Apple proof or an emailed code
+  socialSource: source,
+  qrBuilder: (context, uri) => QrImageView(data: uri),   // your QR package; the kit adds no dependency
+)
+```
+
+The challenge is a secret for a few minutes: pass it in memory (route extra), never in a URL or a log. After the second step the session is stored exactly as for a normal sign-in.
+`AccountScreen` shows an "Authenticator or recovery code" field by itself when the account has 2FA (`AccountController` needs `twoFactor:`: `kit.account()` does that) and sends the code with delete,
+export, email change, set password and unlink. An account without a password and without Google/Apple gets a "Send me a code" button and an emailed-code field.
+**Breaking for custom backends:** `AccountBackend.deleteAccount`, `exportData`, `requestEmailChange`, `setPassword` and `unlinkProvider` gained optional `emailCode` and `twoFactorCode`
+(and `setPassword`'s `social` became optional); implementers must accept them. `DioAuthBackend` already does.
+
+## 9e. Human check (captcha) (0.10.0)
 
 If the backend turns on `botProtection`, give the config a function that shows your captcha widget and returns its token (or `null`):
 

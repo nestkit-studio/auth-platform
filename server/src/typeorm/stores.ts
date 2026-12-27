@@ -4,6 +4,7 @@ import { DataSource, IsNull, MoreThan } from 'typeorm';
 import { AcceptanceMeta, ConsentRecord, LegalAdminStore, LegalDocumentRecord, LegalStore } from '../ports/legal-store';
 import { ConsentChoice, ConsentLogEntry, ConsentStore } from '../ports/consent-store';
 import { LockState, LoginThrottleStore, SocialProvider, SocialTokenStore } from '../ports/auth-ports';
+import { TwoFactorRecord, TwoFactorStore } from '../ports/two-factor-store';
 import { NudgeClaim, NudgeStore } from '../ports/nudge-store';
 import { InvitationRecord, InvitationScope, InvitationStatus, InvitationStore, UpsertInvitation } from '../ports/invitation-store';
 import { LoginAuditStore, LoginEvent } from '../ports/login-audit-store';
@@ -15,6 +16,8 @@ import {
   ENTITY,
   InvitationRowShape,
   NudgeRowShape,
+  RecoveryCodeRowShape,
+  TwoFactorRowShape,
   LegalConsentRowShape,
   LegalDocumentRowShape,
   LoginEventRowShape,
@@ -458,5 +461,70 @@ export class TypeOrmNudgeStore implements NudgeStore {
 
   async eraseUser(userId: string): Promise<void> {
     await this.repo.delete({ userId });
+  }
+}
+
+@Injectable()
+export class TypeOrmTwoFactorStore implements TwoFactorStore {
+  constructor(private readonly ds: DataSource) {}
+
+  private get records() {
+    return this.ds.getRepository<TwoFactorRowShape>(ENTITY.twoFactor);
+  }
+  private get codes() {
+    return this.ds.getRepository<RecoveryCodeRowShape>(ENTITY.recoveryCode);
+  }
+
+  async get(userId: string): Promise<TwoFactorRecord | null> {
+    return (await this.records.findOneBy({ userId })) ?? null;
+  }
+
+  async save(r: TwoFactorRecord): Promise<void> {
+    await this.ds.transaction(async (m) => {
+      await m.getRepository<RecoveryCodeRowShape>(ENTITY.recoveryCode).delete({ userId: r.userId });
+      await m.getRepository<TwoFactorRowShape>(ENTITY.twoFactor).delete({ userId: r.userId });
+      await m.getRepository<TwoFactorRowShape>(ENTITY.twoFactor).insert({ ...r } as never);
+    });
+  }
+
+  async activate(userId: string, at: Date, step: number): Promise<boolean> {
+    const res = await this.records.update({ userId, enabledAt: IsNull() }, { enabledAt: at, lastStep: step });
+    return res.affected === 1;
+  }
+
+  async claimStep(userId: string, step: number): Promise<boolean> {
+    // Умова в самому UPDATE: з двох одночасних запитів із тим самим кодом виграє один.
+    const res = await this.records
+      .createQueryBuilder()
+      .update()
+      .set({ lastStep: step })
+      .where('userId = :userId', { userId })
+      .andWhere('(lastStep IS NULL OR lastStep < :step)', { step })
+      .execute();
+    return res.affected === 1;
+  }
+
+  async saveRecovery(userId: string, hashes: string[]): Promise<void> {
+    await this.ds.transaction(async (m) => {
+      const repo = m.getRepository<RecoveryCodeRowShape>(ENTITY.recoveryCode);
+      await repo.delete({ userId });
+      if (hashes.length) await repo.insert(hashes.map((hash) => ({ userId, hash })) as never);
+    });
+  }
+
+  async consumeRecovery(userId: string, hash: string): Promise<boolean> {
+    const res = await this.codes.delete({ userId, hash });
+    return (res.affected ?? 0) > 0;
+  }
+
+  countRecovery(userId: string): Promise<number> {
+    return this.codes.countBy({ userId });
+  }
+
+  async delete(userId: string): Promise<void> {
+    await this.ds.transaction(async (m) => {
+      await m.getRepository<RecoveryCodeRowShape>(ENTITY.recoveryCode).delete({ userId });
+      await m.getRepository<TwoFactorRowShape>(ENTITY.twoFactor).delete({ userId });
+    });
   }
 }

@@ -22,3 +22,6 @@ export * from './nudges/nudge.service';
 export * from './nudges/verify-email-rule';
 export * from './ports/nudge-store';
 export * from './ports/bot-check';
+export * from './ports/two-factor-store';
+export * from './two-factor/two-factor.service';
+export * from './two-factor/totp';

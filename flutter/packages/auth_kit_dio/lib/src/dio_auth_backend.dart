@@ -27,7 +27,8 @@ class DioAuthBackend
         SessionsBackend,
         ConsentBackend,
         InvitationsBackend,
-        PasswordlessBackend {
+        PasswordlessBackend,
+        TwoFactorBackend {
   DioAuthBackend({
     required this.dio,
     required this.storage,
@@ -235,6 +236,15 @@ class DioAuthBackend
       _call(() => dio.post<dynamic>(_e.path('acceptTerms'), data: {'versions': versionsByType}));
 
   // AccountBackend
+  /// What a sensitive request carries to prove it is the owner: any of a password, a fresh id token, an emailed code and
+  /// a second-factor code.
+  Map<String, Object> _reauth({String? password, SocialProof? social, String? emailCode, String? twoFactorCode}) => {
+        'password': ?password,
+        'social': ?_proof(social),
+        'emailCode': ?emailCode,
+        'twoFactorCode': ?twoFactorCode,
+      };
+
   Map<String, Object>? _proof(SocialProof? p) => p == null
       ? null
       : {'provider': p.provider.name, 'idToken': p.idToken, 'nonce': ?p.nonce};
@@ -255,24 +265,24 @@ class DioAuthBackend
       _call(() async => _profile((await dio.patch<dynamic>(_e.path('me'), data: {'locale': locale})).data as Map));
 
   @override
-  Future<void> requestEmailChange({required String email, String? password, SocialProof? social}) =>
-      _call(() => dio.post<dynamic>(_e.path('changeEmail'), data: {'email': email, 'password': ?password, 'social': ?_proof(social)}));
+  Future<void> requestEmailChange({required String email, String? password, SocialProof? social, String? emailCode, String? twoFactorCode}) => _call(() =>
+      dio.post<dynamic>(_e.path('changeEmail'), data: {'email': email, ..._reauth(password: password, social: social, emailCode: emailCode, twoFactorCode: twoFactorCode)}));
 
   @override
   Future<void> confirmEmailChange({required String email, required String code}) =>
       _call(() => dio.post<dynamic>(_e.path('confirmEmail'), data: {'email': email, 'code': code}));
 
   @override
-  Future<DateTime?> deleteAccount({String? password, SocialProof? social}) => _call(() async {
-        final res = await dio.delete<dynamic>(_e.path('me'), data: {'password': ?password, 'social': ?_proof(social)});
+  Future<DateTime?> deleteAccount({String? password, SocialProof? social, String? emailCode, String? twoFactorCode}) => _call(() async {
+        final res = await dio.delete<dynamic>(_e.path('me'), data: _reauth(password: password, social: social, emailCode: emailCode, twoFactorCode: twoFactorCode));
         await storage.clear(); // the server revoked every session either way
         final at = res.data is Map ? (res.data as Map)['scheduledFor'] : null;
         return at is String ? DateTime.parse(at) : null;
       });
 
   @override
-  Future<Map<String, dynamic>> exportData({String? password, SocialProof? social}) => _call(() async {
-        final res = await dio.post<dynamic>(_e.path('export'), data: {'password': ?password, 'social': ?_proof(social)});
+  Future<Map<String, dynamic>> exportData({String? password, SocialProof? social, String? emailCode, String? twoFactorCode}) => _call(() async {
+        final res = await dio.post<dynamic>(_e.path('export'), data: _reauth(password: password, social: social, emailCode: emailCode, twoFactorCode: twoFactorCode));
         return Map<String, dynamic>.from(res.data as Map);
       });
 
@@ -342,14 +352,15 @@ class DioAuthBackend
       });
 
   @override
-  Future<void> setPassword({required String newPassword, required SocialProof social}) => _call(() async {
-        final res = await dio.post<dynamic>(_e.path('setPassword'), data: {'newPassword': newPassword, 'social': _proof(social)});
+  Future<void> setPassword({required String newPassword, SocialProof? social, String? emailCode, String? twoFactorCode}) => _call(() async {
+        final res = await dio.post<dynamic>(_e.path('setPassword'), data: {'newPassword': newPassword, ..._reauth(social: social, emailCode: emailCode, twoFactorCode: twoFactorCode)});
         if (res.data is Map && (res.data as Map)['accessToken'] != null) await _saveSession(res);
       });
 
   @override
-  Future<void> unlinkProvider(String provider, {String? password, SocialProof? social}) =>
-      _call(() => dio.delete<dynamic>(_e.path('identity', {'provider': provider}), data: {'password': ?password, 'social': ?_proof(social)}));
+  Future<void> unlinkProvider(String provider, {String? password, SocialProof? social, String? emailCode, String? twoFactorCode}) =>
+      _call(() => dio.delete<dynamic>(_e.path('identity', {'provider': provider}),
+          data: _reauth(password: password, social: social, emailCode: emailCode, twoFactorCode: twoFactorCode)));
 
   // ConsentBackend
   List<ConsentState> _consents(Object? data) => [
@@ -384,6 +395,44 @@ class DioAuthBackend
             ConsentLogEntry(category: h['category'] as String, granted: h['granted'] as bool, at: DateTime.parse(h['at'] as String)),
         ];
       });
+
+  // TwoFactorBackend
+  @override
+  Future<void> completeTwoFactor(String challenge, String code) =>
+      _call(() async => _saveSession(await dio.post<dynamic>(_e.path('twoFactorLogin'), data: {'challenge': challenge, 'code': code})));
+
+  @override
+  Future<TwoFactorStatus> getTwoFactorStatus() => _call(() async {
+        final d = (await dio.get<dynamic>(_e.path('twoFactor'))).data as Map;
+        return TwoFactorStatus(enabled: d['enabled'] as bool, recoveryCodesLeft: (d['recoveryCodesLeft'] as num).toInt());
+      });
+
+  @override
+  Future<TwoFactorSetup> beginTwoFactorSetup({String? password, SocialProof? social, String? emailCode}) => _call(() async {
+        final d = (await dio.post<dynamic>(_e.path('twoFactorSetup'), data: _reauth(password: password, social: social, emailCode: emailCode))).data as Map;
+        return TwoFactorSetup(secret: d['secret'] as String, otpauthUri: d['otpauthUri'] as String);
+      });
+
+  @override
+  Future<List<String>> enableTwoFactor(String code) => _call(() async {
+        final d = (await dio.post<dynamic>(_e.path('twoFactorEnable'), data: {'code': code})).data as Map;
+        return [for (final c in d['recoveryCodes'] as List) c as String];
+      });
+
+  @override
+  Future<void> disableTwoFactor({String? password, SocialProof? social, String? emailCode, required String twoFactorCode}) => _call(() =>
+      dio.delete<dynamic>(_e.path('twoFactor'), data: _reauth(password: password, social: social, emailCode: emailCode, twoFactorCode: twoFactorCode)));
+
+  @override
+  Future<List<String>> regenerateRecoveryCodes({String? password, SocialProof? social, String? emailCode, required String twoFactorCode}) => _call(() async {
+        final d = (await dio.post<dynamic>(_e.path('twoFactorRecovery'),
+                data: _reauth(password: password, social: social, emailCode: emailCode, twoFactorCode: twoFactorCode)))
+            .data as Map;
+        return [for (final c in d['recoveryCodes'] as List) c as String];
+      });
+
+  @override
+  Future<void> requestReauthCode() => _call(() async => dio.post<dynamic>(_e.path('reauthCode'), options: await _human('passwordless')));
 
   // PasswordlessBackend
   @override

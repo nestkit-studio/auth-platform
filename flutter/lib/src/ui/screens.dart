@@ -50,6 +50,7 @@ class LoginScreen extends StatefulWidget {
     this.onSuccess,
     this.onForgotPassword,
     this.onRegister,
+    this.onTwoFactorRequired,
     this.extras = const [],
   });
 
@@ -59,6 +60,9 @@ class LoginScreen extends StatefulWidget {
   final VoidCallback? onSuccess;
   final VoidCallback? onForgotPassword;
   final VoidCallback? onRegister;
+
+  /// The account has two-step sign-in: show `TwoFactorChallengeScreen` with this challenge.
+  final void Function(String challenge)? onTwoFactorRequired;
 
   /// Extra widgets under the form, e.g. social buttons.
   final List<Widget> extras;
@@ -81,6 +85,8 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _submit() async {
     if (await widget.controller.submit(email: _email.text, password: _password.text)) {
       widget.onSuccess?.call();
+    } else if (widget.controller.twoFactorChallenge case final challenge?) {
+      widget.onTwoFactorRequired?.call(challenge);
     }
   }
 
@@ -117,7 +123,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   textInputAction: TextInputAction.done,
                   showLabel: s.showPassword,
                   hideLabel: s.hidePassword),
-              ?_errorOf(c, widget.controller, s, slots),
+              if (widget.controller.twoFactorChallenge == null || widget.onTwoFactorRequired == null) ?_errorOf(c, widget.controller, s, slots),
               slots.primaryButton(c, label: s.loginButton, onPressed: _submit, loading: widget.controller.isLoading),
               if (widget.onForgotPassword != null)
                 slots.secondaryButton(c, label: s.forgotPassword, onPressed: widget.onForgotPassword),
@@ -389,6 +395,7 @@ class PasswordlessScreen extends StatefulWidget {
     this.strings = const EnglishAuthStrings(),
     this.slots = const AuthSlots(),
     this.onSuccess,
+    this.onTwoFactorRequired,
     this.locale,
     this.acceptedVersions,
   });
@@ -397,6 +404,9 @@ class PasswordlessScreen extends StatefulWidget {
   final AuthStrings strings;
   final AuthSlots slots;
   final VoidCallback? onSuccess;
+
+  /// The account has two-step sign-in: show `TwoFactorChallengeScreen` with this challenge.
+  final void Function(String challenge)? onTwoFactorRequired;
 
   /// Sent with the request so a new account gets the right language.
   final String? locale;
@@ -425,6 +435,8 @@ class _PasswordlessScreenState extends State<PasswordlessScreen> {
       await c.requestCode(_email.text, locale: widget.locale);
     } else if (await c.submitCode(_code.text, acceptedVersions: widget.acceptedVersions, locale: widget.locale)) {
       widget.onSuccess?.call();
+    } else if (c.twoFactorChallenge case final challenge?) {
+      widget.onTwoFactorRequired?.call(challenge);
     }
   }
 

@@ -31,6 +31,10 @@ export const AUTH_ERROR_STATUS: Record<AuthErrorReason, number> = {
   last_login_method: 409,
   captcha_required: 400,
   captcha_failed: 400,
+  two_factor_required: 401,
+  two_factor_enabled: 409,
+  two_factor_not_started: 400,
+  two_factor_not_enabled: 409,
 };
 
 export const INVITATION_ERROR_STATUS: Record<InvitationErrorReason, number> = {
@@ -69,7 +73,10 @@ export class AuthExceptionFilter implements ExceptionFilter {
 
     if (error instanceof AuthError) {
       if (error.retryAfterSeconds !== undefined) res.setHeader?.('Retry-After', error.retryAfterSeconds);
-      return send(AUTH_ERROR_STATUS[error.reason], error.reason, error.retryAfterSeconds !== undefined ? { retryAfter: error.retryAfterSeconds } : {});
+      return send(AUTH_ERROR_STATUS[error.reason], error.reason, {
+        ...(error.retryAfterSeconds !== undefined ? { retryAfter: error.retryAfterSeconds } : {}),
+        ...(error.challenge !== undefined ? { challenge: error.challenge } : {}),
+      });
     }
     if (error instanceof InvitationError) {
       if (error.retryAfterSeconds !== undefined) res.setHeader?.('Retry-After', error.retryAfterSeconds);

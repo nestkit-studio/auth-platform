@@ -3,6 +3,7 @@ import '../models/consent.dart';
 import '../models/invitation.dart';
 import '../models/legal.dart';
 import '../models/session_info.dart';
+import '../models/two_factor.dart';
 
 /// Backend ports. An app implements only the ones it uses; adapters throw
 /// `AuthKitException` for every failure.
@@ -65,26 +66,29 @@ abstract interface class AccountBackend {
 
   /// A password account sends [password], a social one a fresh [social] proof.
   /// Returns the date the account will be erased, or null when it is gone already.
-  Future<DateTime?> deleteAccount({String? password, SocialProof? social});
+  ///
+  /// [emailCode] (see [TwoFactorBackend.requestReauthCode]) stands in for the password on an account that has neither a password nor Google/Apple.
+  /// [twoFactorCode] is a code of the second factor or a recovery code: required when the account has two-step sign-in.
+  Future<DateTime?> deleteAccount({String? password, SocialProof? social, String? emailCode, String? twoFactorCode});
 
   /// [password] or [social] only when the backend requires re-authentication for exports.
-  Future<Map<String, dynamic>> exportData({String? password, SocialProof? social});
+  Future<Map<String, dynamic>> exportData({String? password, SocialProof? social, String? emailCode, String? twoFactorCode});
 
   /// Only the language today; it decides the language of emails.
   Future<AccountProfile> updateLocale(String locale);
 
   /// Asks the backend to email a code to the new address.
-  Future<void> requestEmailChange({required String email, String? password, SocialProof? social});
+  Future<void> requestEmailChange({required String email, String? password, SocialProof? social, String? emailCode, String? twoFactorCode});
 
   Future<void> confirmEmailChange({required String email, required String code});
 
   Future<LoginMethods> getLoginMethods();
 
   /// For an account that signed up with Google/Apple and has no password yet; needs a fresh [social] proof.
-  Future<void> setPassword({required String newPassword, required SocialProof social});
+  Future<void> setPassword({required String newPassword, SocialProof? social, String? emailCode, String? twoFactorCode});
 
   /// [provider] is 'google' or 'apple'; send [password] or a fresh [social] proof.
-  Future<void> unlinkProvider(String provider, {String? password, SocialProof? social});
+  Future<void> unlinkProvider(String provider, {String? password, SocialProof? social, String? emailCode, String? twoFactorCode});
 }
 
 /// Devices and sign-in history. `logout` ends the current device only.
@@ -163,4 +167,25 @@ abstract interface class PasswordlessBackend {
   Future<void> loginWithCode(String email, String code, {Map<String, int>? acceptedVersions, String? locale});
 
   Future<void> loginWithToken(String token, {Map<String, int>? acceptedVersions, String? locale});
+}
+
+/// Two-step sign-in (an authenticator app code, or a recovery code) and the reauth code for accounts without a password.
+abstract interface class TwoFactorBackend {
+  /// Second step of a sign-in that answered `twoFactorRequired`: [challenge] and the code give a session.
+  Future<void> completeTwoFactor(String challenge, String code);
+
+  Future<TwoFactorStatus> getTwoFactorStatus();
+
+  /// Starts the setup and returns the secret. Needs proof of identity (password, fresh id token or emailed code).
+  Future<TwoFactorSetup> beginTwoFactorSetup({String? password, SocialProof? social, String? emailCode});
+
+  /// Turns it on with the first code and returns the recovery codes. They are shown once.
+  Future<List<String>> enableTwoFactor(String code);
+
+  Future<void> disableTwoFactor({String? password, SocialProof? social, String? emailCode, required String twoFactorCode});
+
+  Future<List<String>> regenerateRecoveryCodes({String? password, SocialProof? social, String? emailCode, required String twoFactorCode});
+
+  /// Emails a code that proves identity for an account without a password.
+  Future<void> requestReauthCode();
 }

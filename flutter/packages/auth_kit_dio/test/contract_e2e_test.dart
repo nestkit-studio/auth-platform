@@ -250,6 +250,60 @@ void main() {
     expect(await mailsTo(ghost), isNotEmpty); // sign-up is on in this server, so a code is sent
   });
 
+  test('14. two-step sign-in: set up, sign in with a challenge, recovery code, sensitive action needs the code', () async {
+    final tfMail = 'tf${DateTime.now().microsecondsSinceEpoch}@example.com';
+    final st = MemorySessionStorage();
+    final c = client(st, device: 'tf-phone');
+    await c.register(email: tfMail, password: password, acceptedVersions: {'terms': 1});
+    await c.verifyEmailWithCode(tfMail, await lastCode(tfMail, 'verify-email'));
+
+    Future<String> totp(String secret, [int offset = 0]) async {
+      final r = await Dio(BaseOptions(baseUrl: url)).get<Map>('/__test/totp', queryParameters: {'secret': secret, 'offset': offset});
+      return r.data!['code'] as String;
+    }
+
+    // Setup needs proof of identity: a wrong password is refused and nothing is switched on.
+    expect((await failure(() => c.beginTwoFactorSetup(password: 'wrong-password-1'))).code, AuthErrorCode.unauthorized);
+    final setup = await c.beginTwoFactorSetup(password: password);
+    expect(setup.otpauthUri, startsWith('otpauth://totp/'));
+    expect((await failure(() => c.enableTwoFactor('000000'))).code, AuthErrorCode.invalidCode);
+    final recovery = await c.enableTwoFactor(await totp(setup.secret));
+    expect(recovery, hasLength(10));
+    expect((await c.getTwoFactorStatus()).enabled, isTrue);
+
+    // A password alone no longer opens a session: the sign-in ends with a challenge.
+    await c.logout();
+    final stopped = await failure(() => c.login(tfMail, password));
+    expect(stopped.code, AuthErrorCode.twoFactorRequired);
+    final challenge = stopped.data as String;
+    expect(stopped.toString(), isNot(contains(challenge)));
+    expect(await st.read(), isNull);
+    expect((await failure(() => c.completeTwoFactor(challenge, '000000'))).code, AuthErrorCode.invalidCode);
+    await c.completeTwoFactor(challenge, await totp(setup.secret, 1)); // the next step: the one used to enable is spent
+    expect(await st.read(), isNotNull);
+    final again = await totp(setup.secret, 1);
+    expect((await failure(() => c.completeTwoFactor(challenge, again))).code, AuthErrorCode.invalidCode); // challenge is one-time
+
+    // A recovery code works once.
+    await c.logout();
+    final second = (await failure(() => c.login(tfMail, password))).data as String;
+    await c.completeTwoFactor(second, recovery[0]);
+    await c.logout();
+    final third = (await failure(() => c.login(tfMail, password))).data as String;
+    expect((await failure(() => c.completeTwoFactor(third, recovery[0]))).code, AuthErrorCode.invalidCode);
+    await c.completeTwoFactor(third, recovery[1]);
+
+    // Sensitive actions need the second factor on top of the password.
+    expect((await failure(() => c.deleteAccount(password: password))).code, AuthErrorCode.twoFactorRequired);
+    expect((await failure(() => c.deleteAccount(password: password, twoFactorCode: '000000'))).code, AuthErrorCode.invalidCode);
+    expect((await failure(() => c.disableTwoFactor(password: password, twoFactorCode: '000000'))).code, AuthErrorCode.invalidCode);
+    await c.disableTwoFactor(password: password, twoFactorCode: recovery[2]);
+    expect((await c.getTwoFactorStatus()).enabled, isFalse);
+    await c.logout();
+    await c.login(tfMail, password); // a password signs in again once it is off
+    expect(await st.read(), isNotNull);
+  });
+
   test('9. errors never echo what was sent', () async {
     final e = await failure(() => api.login('someone@example.com', 'super-secret-value'));
     expect(e.toString(), isNot(contains('super-secret-value')));

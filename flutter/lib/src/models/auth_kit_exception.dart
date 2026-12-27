@@ -32,17 +32,25 @@ enum AuthErrorCode {
   /// The backend wants a human check (captcha) and got no token, or the token was refused.
   captchaRequired,
   captchaFailed,
+
+  /// The account has two-step sign-in: the first factor was right and a code is needed. The sign-in controllers keep
+  /// the one-time challenge in `twoFactorChallenge`; send it with the code to `TwoFactorChallengeController`.
+  /// On a sensitive action (delete, email change) it means "add `twoFactorCode`".
+  twoFactorRequired,
   unknown,
 }
 
 class AuthKitException implements Exception {
-  const AuthKitException(this.code, {this.cause, this.retryAfter});
+  const AuthKitException(this.code, {this.cause, this.retryAfter, this.data});
 
   final AuthErrorCode code;
   final Object? cause;
 
   /// How long to wait before trying again (locked account, rate limit, resend cooldown).
   final Duration? retryAfter;
+
+  /// Extra payload that belongs to the code: the two-factor challenge for `twoFactorRequired`.
+  final Object? data;
 
   @override
   String toString() => 'AuthKitException($code${cause == null ? '' : ', $cause'})';

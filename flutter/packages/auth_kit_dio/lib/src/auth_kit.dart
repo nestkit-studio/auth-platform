@@ -156,7 +156,12 @@ class AuthKit {
   TermsReacceptController termsReaccept({void Function()? onDeclined, void Function()? onPostponed}) =>
       TermsReacceptController(backend: backend, onDeclined: onDeclined, onPostponed: onPostponed);
 
-  AccountController account() => AccountController(backend: backend);
+  AccountController account() => AccountController(backend: backend, twoFactor: backend);
+
+  /// Second step of a sign-in that answered `twoFactorRequired`: pass the challenge from the sign-in controller.
+  TwoFactorChallengeController twoFactorChallenge(String challenge) => TwoFactorChallengeController(backend: backend, challenge: challenge);
+
+  TwoFactorSetupController twoFactorSetup() => TwoFactorSetupController(backend: backend);
 
   SessionsController sessions() => SessionsController(backend: backend, minPasswordLength: config.minPasswordLength);
 

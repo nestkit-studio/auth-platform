@@ -9,6 +9,7 @@ abstract class FlowController extends ChangeNotifier {
   FlowStatus _status = FlowStatus.idle;
   AuthErrorCode? _error;
   Duration? _retryAfter;
+  Object? _errorData;
   bool _disposed = false;
 
   FlowStatus get status => _status;
@@ -16,6 +17,13 @@ abstract class FlowController extends ChangeNotifier {
 
   /// Set with `rateLimited` and similar errors: show a countdown or disable the button.
   Duration? get retryAfter => _retryAfter;
+
+  /// Payload of the last error (see `AuthKitException.data`).
+  Object? get errorData => _errorData;
+
+  /// Set when a sign-in stopped because the account needs a second factor: pass it, with the code, to
+  /// `TwoFactorChallengeController`.
+  String? get twoFactorChallenge => _error == AuthErrorCode.twoFactorRequired && _errorData is String ? _errorData as String : null;
   bool get isLoading => _status == FlowStatus.loading;
 
   /// Runs [action], mapping any failure to [AuthErrorCode]. Returns whether it
@@ -26,6 +34,7 @@ abstract class FlowController extends ChangeNotifier {
     _status = FlowStatus.loading;
     _error = null;
     _retryAfter = null;
+    _errorData = null;
     notify();
     try {
       await action();
@@ -34,6 +43,7 @@ abstract class FlowController extends ChangeNotifier {
       return true;
     } on AuthKitException catch (e) {
       _retryAfter = e.retryAfter;
+      _errorData = e.data;
       _fail(e.code);
     } catch (_) {
       _fail(AuthErrorCode.unknown);

@@ -7,6 +7,10 @@ interface Strings {
   verify: { subject: string; code: string; link: string };
   verifyReminder: { subject: string; code: string; link: string };
   loginCode: { subject: string; code: string; link: string };
+  reauthCode: { subject: string; code: string; link: string };
+  twoFactorOn: { subject: string; body: string };
+  twoFactorOff: { subject: string; body: string };
+  recoveryUsed: { subject: string; body: string };
   reset: { subject: string; code: string; link: string };
   confirmNew: { subject: string; code: string; link: string };
   changed: { subject: string; body: string };
@@ -24,6 +28,10 @@ const S: Record<MailLocale, Strings> = {
     verify: { subject: 'Confirm your email', code: 'Your confirmation code:', link: 'Open this link to confirm your email:' },
     verifyReminder: { subject: 'Please confirm your email', code: 'You have not confirmed your email yet. Your new code:', link: 'You have not confirmed your email yet. Open this link:' },
     loginCode: { subject: 'Your sign-in code', code: 'Your code to sign in:', link: 'Open this link to sign in:' },
+    reauthCode: { subject: 'Confirm it is you', code: 'Your code to confirm this action:', link: 'Open this link to confirm this action:' },
+    twoFactorOn: { subject: 'Two-step sign-in is on', body: 'Two-step sign-in was turned on for your account. If this was not you, reset your password and contact support right away.' },
+    twoFactorOff: { subject: 'Two-step sign-in is off', body: 'Two-step sign-in was turned off for your account. If this was not you, reset your password and contact support right away.' },
+    recoveryUsed: { subject: 'A recovery code was used', body: 'A recovery code was used to sign in to your account. {ip}{at}If this was not you, reset your password and turn two-step sign-in off and on again.' },
     reset: { subject: 'Reset your password', code: 'Your password reset code:', link: 'Open this link to reset your password:' },
     confirmNew: { subject: 'Confirm your new email', code: 'Code to confirm your new email address:', link: 'Open this link to confirm your new email address:' },
     changed: { subject: 'Your email was changed', body: 'The email of your account was changed to {newEmail}. If this was not you, contact support right away.' },
@@ -39,6 +47,10 @@ const S: Record<MailLocale, Strings> = {
     verify: { subject: 'Підтвердіть пошту', code: 'Ваш код підтвердження:', link: 'Відкрийте посилання, щоб підтвердити пошту:' },
     verifyReminder: { subject: 'Підтвердіть пошту, будь ласка', code: 'Ви ще не підтвердили пошту. Ваш новий код:', link: 'Ви ще не підтвердили пошту. Відкрийте посилання:' },
     loginCode: { subject: 'Код для входу', code: 'Ваш код для входу:', link: 'Відкрийте посилання, щоб увійти:' },
+    reauthCode: { subject: 'Підтвердіть, що це ви', code: 'Ваш код для підтвердження дії:', link: 'Відкрийте посилання, щоб підтвердити дію:' },
+    twoFactorOn: { subject: 'Двоетапний вхід увімкнено', body: 'Двоетапний вхід увімкнено для вашого акаунта. Якщо це були не ви, негайно скиньте пароль і напишіть у підтримку.' },
+    twoFactorOff: { subject: 'Двоетапний вхід вимкнено', body: 'Двоетапний вхід вимкнено для вашого акаунта. Якщо це були не ви, негайно скиньте пароль і напишіть у підтримку.' },
+    recoveryUsed: { subject: 'Використано резервний код', body: 'Для входу в акаунт використано резервний код. {ip}{at}Якщо це були не ви, скиньте пароль і перевстановіть двоетапний вхід.' },
     reset: { subject: 'Скидання пароля', code: 'Ваш код для скидання пароля:', link: 'Відкрийте посилання, щоб скинути пароль:' },
     confirmNew: { subject: 'Підтвердіть нову пошту', code: 'Код для підтвердження нової адреси:', link: 'Відкрийте посилання, щоб підтвердити нову адресу:' },
     changed: { subject: 'Вашу пошту змінено', body: 'Пошту вашого акаунта змінено на {newEmail}. Якщо це були не ви, негайно напишіть у підтримку.' },
@@ -54,6 +66,10 @@ const S: Record<MailLocale, Strings> = {
     verify: { subject: 'Potwierdź adres e-mail', code: 'Twój kod potwierdzający:', link: 'Otwórz link, aby potwierdzić adres e-mail:' },
     verifyReminder: { subject: 'Potwierdź adres e-mail', code: 'Nie potwierdzono jeszcze adresu e-mail. Twój nowy kod:', link: 'Nie potwierdzono jeszcze adresu e-mail. Otwórz link:' },
     loginCode: { subject: 'Kod logowania', code: 'Twój kod do logowania:', link: 'Otwórz link, aby się zalogować:' },
+    reauthCode: { subject: 'Potwierdź, że to ty', code: 'Twój kod potwierdzający to działanie:', link: 'Otwórz link, aby potwierdzić to działanie:' },
+    twoFactorOn: { subject: 'Logowanie dwuetapowe włączone', body: 'Logowanie dwuetapowe zostało włączone dla twojego konta. Jeśli to nie ty, natychmiast zresetuj hasło i skontaktuj się z pomocą.' },
+    twoFactorOff: { subject: 'Logowanie dwuetapowe wyłączone', body: 'Logowanie dwuetapowe zostało wyłączone dla twojego konta. Jeśli to nie ty, natychmiast zresetuj hasło i skontaktuj się z pomocą.' },
+    recoveryUsed: { subject: 'Użyto kodu zapasowego', body: 'Do zalogowania na twoje konto użyto kodu zapasowego. {ip}{at}Jeśli to nie ty, zresetuj hasło i skonfiguruj logowanie dwuetapowe od nowa.' },
     reset: { subject: 'Resetowanie hasła', code: 'Twój kod do resetowania hasła:', link: 'Otwórz link, aby zresetować hasło:' },
     confirmNew: { subject: 'Potwierdź nowy adres e-mail', code: 'Kod potwierdzający nowy adres e-mail:', link: 'Otwórz link, aby potwierdzić nowy adres e-mail:' },
     changed: { subject: 'Twój adres e-mail został zmieniony', body: 'Adres e-mail konta zmieniono na {newEmail}. Jeśli to nie ty, natychmiast skontaktuj się z pomocą.' },
@@ -69,6 +85,10 @@ const S: Record<MailLocale, Strings> = {
     verify: { subject: 'E-Mail-Adresse bestätigen', code: 'Dein Bestätigungscode:', link: 'Öffne diesen Link, um deine E-Mail-Adresse zu bestätigen:' },
     verifyReminder: { subject: 'Bitte bestätige deine E-Mail-Adresse', code: 'Du hast deine E-Mail-Adresse noch nicht bestätigt. Dein neuer Code:', link: 'Du hast deine E-Mail-Adresse noch nicht bestätigt. Öffne diesen Link:' },
     loginCode: { subject: 'Dein Anmeldecode', code: 'Dein Code zur Anmeldung:', link: 'Öffne diesen Link, um dich anzumelden:' },
+    reauthCode: { subject: 'Bestätige, dass du es bist', code: 'Dein Code zur Bestätigung dieser Aktion:', link: 'Öffne diesen Link, um diese Aktion zu bestätigen:' },
+    twoFactorOn: { subject: 'Zwei-Schritte-Anmeldung aktiviert', body: 'Für dein Konto wurde die Zwei-Schritte-Anmeldung aktiviert. Wenn du das nicht warst, setze sofort dein Passwort zurück und wende dich an den Support.' },
+    twoFactorOff: { subject: 'Zwei-Schritte-Anmeldung deaktiviert', body: 'Für dein Konto wurde die Zwei-Schritte-Anmeldung deaktiviert. Wenn du das nicht warst, setze sofort dein Passwort zurück und wende dich an den Support.' },
+    recoveryUsed: { subject: 'Ein Wiederherstellungscode wurde verwendet', body: 'Zur Anmeldung wurde ein Wiederherstellungscode verwendet. {ip}{at}Wenn du das nicht warst, setze dein Passwort zurück und richte die Zwei-Schritte-Anmeldung neu ein.' },
     reset: { subject: 'Passwort zurücksetzen', code: 'Dein Code zum Zurücksetzen des Passworts:', link: 'Öffne diesen Link, um dein Passwort zurückzusetzen:' },
     confirmNew: { subject: 'Neue E-Mail-Adresse bestätigen', code: 'Code zur Bestätigung deiner neuen E-Mail-Adresse:', link: 'Öffne diesen Link, um deine neue E-Mail-Adresse zu bestätigen:' },
     changed: { subject: 'Deine E-Mail-Adresse wurde geändert', body: 'Die E-Mail-Adresse deines Kontos wurde auf {newEmail} geändert. Wenn du das nicht warst, wende dich sofort an den Support.' },
@@ -84,6 +104,10 @@ const S: Record<MailLocale, Strings> = {
     verify: { subject: 'Potvrďte e-mail', code: 'Váš potvrzovací kód:', link: 'Otevřete odkaz a potvrďte e-mail:' },
     verifyReminder: { subject: 'Potvrďte prosím svůj e-mail', code: 'Svůj e-mail jste ještě nepotvrdili. Váš nový kód:', link: 'Svůj e-mail jste ještě nepotvrdili. Otevřete odkaz:' },
     loginCode: { subject: 'Přihlašovací kód', code: 'Váš kód pro přihlášení:', link: 'Otevřete odkaz a přihlaste se:' },
+    reauthCode: { subject: 'Potvrďte, že jste to vy', code: 'Váš kód pro potvrzení této akce:', link: 'Otevřete odkaz a potvrďte tuto akci:' },
+    twoFactorOn: { subject: 'Dvoufázové přihlášení zapnuto', body: 'Pro váš účet bylo zapnuto dvoufázové přihlášení. Pokud jste to nebyli vy, ihned obnovte heslo a kontaktujte podporu.' },
+    twoFactorOff: { subject: 'Dvoufázové přihlášení vypnuto', body: 'Pro váš účet bylo vypnuto dvoufázové přihlášení. Pokud jste to nebyli vy, ihned obnovte heslo a kontaktujte podporu.' },
+    recoveryUsed: { subject: 'Byl použit záložní kód', body: 'K přihlášení byl použit záložní kód. {ip}{at}Pokud jste to nebyli vy, obnovte heslo a nastavte dvoufázové přihlášení znovu.' },
     reset: { subject: 'Obnovení hesla', code: 'Váš kód pro obnovení hesla:', link: 'Otevřete odkaz a obnovte heslo:' },
     confirmNew: { subject: 'Potvrďte nový e-mail', code: 'Kód pro potvrzení nové e-mailové adresy:', link: 'Otevřete odkaz a potvrďte novou e-mailovou adresu:' },
     changed: { subject: 'Váš e-mail byl změněn', body: 'E-mail vašeho účtu byl změněn na {newEmail}. Pokud jste to nebyli vy, okamžitě kontaktujte podporu.' },
@@ -156,6 +180,21 @@ export function renderAuthMail(template: MailTemplate, locale: string, params: M
       break;
     case 'login-code':
       withSecret(s.loginCode);
+      break;
+    case 'reauth-code':
+      withSecret(s.reauthCode);
+      break;
+    case 'two-factor-enabled':
+      subject = s.twoFactorOn.subject;
+      lines.push(s.twoFactorOn.body);
+      break;
+    case 'two-factor-disabled':
+      subject = s.twoFactorOff.subject;
+      lines.push(s.twoFactorOff.body);
+      break;
+    case 'recovery-code-used':
+      subject = s.recoveryUsed.subject;
+      lines.push(fill(s.recoveryUsed.body));
       break;
     case 'reset-password':
       withSecret(s.reset);
