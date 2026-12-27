@@ -1,1 +1,6 @@
 include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  # The sub-packages are separate packages with their own pubspec and analysis; analyse them from their own folder.
+  exclude:
+    - packages/**
