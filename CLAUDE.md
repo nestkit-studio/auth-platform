@@ -1,14 +1,14 @@
 # CLAUDE.md
 
-Monorepo `auth-platform`: `server/` (NestJS, package `auth-core`) and `flutter/` (packages `auth_kit*`). Each part has its own rules in
-`server/CLAUDE.md` and `flutter/CLAUDE.md`. The contract between them: `server/docs/CONTRACT.md`.
+Monorepo `auth-platform`: `server/` (NestJS, package `auth-core`), `flutter/` (packages `auth_kit*`) and `web/` (TypeScript, package `auth-client`). Each part has its own rules in
+`server/CLAUDE.md`, `flutter/CLAUDE.md` and `web/CLAUDE.md`. The contract between them: `server/docs/CONTRACT.md`.
 
 ## Git
 
 - The default branch is `main`.
 - Commit messages in English, with no AI attribution (no co-author trailer, no "Generated with Claude Code" line).
 - Do not touch any working project that uses these packages: migrate only on a direct command.
-- A contract change goes in one commit: the server, the client, `CONTRACT.md` and the end-to-end tests together.
+- A contract change goes in one commit: the server, both clients (Flutter and web), `CONTRACT.md` and the end-to-end tests together.
 
 ## Language
 

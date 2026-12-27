@@ -37,6 +37,8 @@ The full list: `FEATURES.md`. In short:
 - **Sessions:** refresh with rotation and theft detection, devices, immediate sign-out, the sign-in journal, a "new device" email.
 - **Legal:** blocks, in force from a date, material/non-material changes, a deadline to accept, admin, a public HTML page, the consent log, re-acceptance.
 - **Consent by category** with moving it after sign-in.
+- **Passwordless sign-in, two-step sign-in (TOTP + recovery codes), bot protection (captcha), a lock on guessing short codes.**
+- **A TypeScript client for the web** (`web/`, `auth-client`): sign-in, refresh, two-step, legal, consents, invitations.
 - **Invitations by email** (`InvitationService`, a handler per object type) and **reminders** (`NudgeService`, an email-confirmation rule).
 - **Data:** grace-period deletion with restore by signing in, data export, `purgeDueDeletions`.
 - **Security:** a password policy with a breach check, rate limits, identical responses, re-authentication, events without secrets.
@@ -49,11 +51,11 @@ The full list: `FEATURES.md`. In short:
 1. **Integration into the projects** (see below).
 2. **Prisma adapters** for project A (tokens, sessions, consents, legal).
 3. **An OpenAPI schema of the contract** and a conformance suite for any backend (Laravel).
-4. **A TS client for the web** (Nuxt): refresh, safe storage, the same errors.
-5. **Passwordless sign-in** (code or link), **bot protection** (a `BotCheck` port), **2FA/passkeys**.
+4. **Passkeys** (WebAuthn) as a first or second factor. An **OpenAPI** description would let the TS and Dart clients be generated and checked against it.
+5. **An Nuxt module or composables** on top of `auth-client` (reactive session state, route guards).
 6. **Age check and parental consent** (for children's apps).
 7. **Rate limit on a shared store** (Redis) for several instances.
-8. **CI** (needs the `workflow` scope on the `gh` token), an example app.
+8. An example app; an external security review.
 
 ## Connecting the projects
 

@@ -30,7 +30,7 @@ Updated 2026-12-27. The overall plan, the contract and the differences between p
 1. **Integration into projects B and C** (Riverpod adapters, routing), B first.
 2. **An example app** in the repo.
 3. **Polish:** golden tests of the screens, accessibility (Semantics), an end-to-end scenario for invitations.
-4. **A TS client for the web** (Nuxt) next to the Dart client, the same contract.
+4. ~~A TS client for the web~~: done, `../../web` (`auth-client`).
 5. **Optional:** `request_signing` (HMAC) as a Dio interceptor.
 
 ## Connecting to the projects

@@ -6,6 +6,7 @@ sessions, legal documents and consents, account deletion and data export, invita
 | Folder | What | Package |
 |---|---|---|
 | [`server/`](server/README.md) | NestJS, ORM-agnostic (ports and adapters). Contract: [`server/docs/CONTRACT.md`](server/docs/CONTRACT.md) | `auth-core` |
+| [`web/`](web/README.md) | Dependency-free TypeScript client for browsers and Node: sign-in, refresh, two-step sign-in, legal, consents, invitations | `auth-client` |
 | [`flutter/`](flutter/README.md) | Headless controllers, ready-made skinnable screens, a Dio adapter, platform plugins | `auth_kit`, `auth_kit_dio`, `auth_kit_platform` |
 
 One version for the whole repo (`scripts/release.sh X.Y.Z`, tag `vX.Y.Z`).
@@ -17,6 +18,11 @@ The repo is private: CI and Docker need access (a PAT or a deploy key).
 ```bash
 # NestJS (pnpm-workspace.yaml needs: allowBuilds: { auth-core: true })
 pnpm add "github:nestkit-studio/auth-platform#v0.10.2&path:/server"
+```
+
+```bash
+# Web (pnpm-workspace.yaml needs: allowBuilds: { auth-client: true })
+pnpm add "github:nestkit-studio/auth-platform#v0.10.2&path:/web"
 ```
 
 ```yaml
@@ -37,6 +43,7 @@ What is already there: `server/docs/FEATURES.md`, `flutter/docs/FEATURES.md`. Pl
 cd server && pnpm install && pnpm test && pnpm build
 PORT=4010 ACCESS_TTL=2 node dist/testing/contract-server.js &                 # a real server on in-memory stores
 PORT=4011 DELETION_GRACE_MS=2592000000 node dist/testing/contract-server.js &
+cd ../web && AUTH_CLIENT_E2E_URL=http://127.0.0.1:4010 pnpm test   # includes end-to-end tests
 cd ../flutter && flutter test && cd packages/auth_kit_dio \
   && AUTH_KIT_E2E_URL=http://127.0.0.1:4010 AUTH_KIT_E2E_GRACE_URL=http://127.0.0.1:4011 flutter test
 ```

@@ -40,3 +40,20 @@ jobs:
           cd ../flutter/packages/auth_kit_dio
           flutter pub get && flutter analyze
           AUTH_KIT_E2E_URL=http://127.0.0.1:4010 AUTH_KIT_E2E_GRACE_URL=http://127.0.0.1:4011 flutter test
+  web:
+    runs-on: ubuntu-latest
+    needs: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 11 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: "server/pnpm-lock.yaml\nweb/pnpm-lock.yaml" }
+      - run: cd server && pnpm install --frozen-lockfile && pnpm build
+      - run: cd web && pnpm install --frozen-lockfile && pnpm test
+      - run: |
+          cd server
+          PORT=4010 ACCESS_TTL=2 node dist/testing/contract-server.js &
+          sleep 3
+          cd ../web
+          AUTH_CLIENT_E2E_URL=http://127.0.0.1:4010 pnpm test
