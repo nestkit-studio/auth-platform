@@ -18,7 +18,7 @@ through the ready adapters in the subpaths below).
 | `auth-platform/mail` | Email templates, `TemplatedMailPort`, `ResendTransport`, `NodemailerTransport` |
 | `auth-platform` (two-factor) | `TwoFactorService`, `TwoFactorStore`, TOTP helpers (`totpAt`, `matchTotp`, `otpauthUri`) |
 | `auth-platform/bots` | Captcha checks: `TurnstileBotCheck`, `HcaptchaBotCheck`, `RecaptchaBotCheck` (v2 and v3) |
-| `auth-platform/testing` | In-memory ports and `startContractServer` for tests |
+| `auth-platform/testing` | In-memory ports for tests. The live contract server is a script: `node node_modules/auth-platform/dist/server/testing/contract-server.js` |
 
 Peer dependencies: `@nestjs/common`, `@nestjs/core`, `class-validator`, `class-transformer`. Optional: `typeorm`, `jose`, `bcrypt`/`bcryptjs`, `argon2`.
 
