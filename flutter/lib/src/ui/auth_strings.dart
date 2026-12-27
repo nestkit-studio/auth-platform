@@ -83,6 +83,9 @@ abstract class AuthStrings {
   String get setPasswordButton;
   String get unlinkButton;
   String get fallbackNotice;
+  String get legalFooterAgreement;
+  String get verifyBannerMessage;
+  String get verifyBannerSent;
 
   /// "Please accept by {date}."
   String reacceptDeadline(DateTime date);
@@ -232,6 +235,12 @@ class MapAuthStrings extends AuthStrings {
   @override
   String get fallbackNotice => _('fallbackNotice');
   @override
+  String get legalFooterAgreement => _('legalFooterAgreement');
+  @override
+  String get verifyBannerMessage => _('verifyBannerMessage');
+  @override
+  String get verifyBannerSent => _('verifyBannerSent');
+  @override
   String reacceptDeadline(DateTime date) =>
       _('reacceptDeadline').replaceAll('{date}', date.toLocal().toIso8601String().split('T').first);
   @override
@@ -334,7 +343,14 @@ const _en = <String, String>{
   'setPasswordButton': 'Set a password',
   'unlinkButton': 'Disconnect',
   'fallbackNotice': 'This document is not available in your language yet.',
+  'legalFooterAgreement': 'By continuing you agree to:',
+  'verifyBannerMessage': 'Please confirm your email address.',
+  'verifyBannerSent': 'We sent you a new message.',
   'error.lastLoginMethod': 'This is your only way to sign in. Set a password first.',
+  'error.invitationClosed': 'This invitation is no longer valid.',
+  'error.invitationExpired': 'This invitation has expired.',
+  'error.alreadyMember': 'This person is already a member.',
+  'error.forbidden': 'You do not have access to this.',
 };
 
 const _uk = <String, String>{
@@ -419,7 +435,14 @@ const _uk = <String, String>{
   'setPasswordButton': 'Задати пароль',
   'unlinkButton': 'Від’єднати',
   'fallbackNotice': 'Цей документ ще не доступний вашою мовою.',
+  'legalFooterAgreement': 'Продовжуючи, ви погоджуєтесь з:',
+  'verifyBannerMessage': 'Підтвердіть адресу електронної пошти.',
+  'verifyBannerSent': 'Ми надіслали вам новий лист.',
   'error.lastLoginMethod': 'Це ваш єдиний спосіб входу. Спершу задайте пароль.',
+  'error.invitationClosed': 'Це запрошення вже недійсне.',
+  'error.invitationExpired': 'Строк запрошення минув.',
+  'error.alreadyMember': 'Ця людина вже є учасником.',
+  'error.forbidden': 'У вас немає доступу до цього.',
 };
 
 const _pl = <String, String>{
@@ -504,7 +527,14 @@ const _pl = <String, String>{
   'setPasswordButton': 'Ustaw hasło',
   'unlinkButton': 'Odłącz',
   'fallbackNotice': 'Ten dokument nie jest jeszcze dostępny w twoim języku.',
+  'legalFooterAgreement': 'Kontynuując, akceptujesz:',
+  'verifyBannerMessage': 'Potwierdź swój adres e-mail.',
+  'verifyBannerSent': 'Wysłaliśmy nowy e-mail.',
   'error.lastLoginMethod': 'To twój jedyny sposób logowania. Najpierw ustaw hasło.',
+  'error.invitationClosed': 'To zaproszenie jest już nieważne.',
+  'error.invitationExpired': 'To zaproszenie wygasło.',
+  'error.alreadyMember': 'Ta osoba jest już członkiem.',
+  'error.forbidden': 'Nie masz do tego dostępu.',
 };
 
 const _de = <String, String>{
@@ -589,7 +619,14 @@ const _de = <String, String>{
   'setPasswordButton': 'Passwort festlegen',
   'unlinkButton': 'Trennen',
   'fallbackNotice': 'Dieses Dokument ist in deiner Sprache noch nicht verfügbar.',
+  'legalFooterAgreement': 'Mit dem Fortfahren stimmst du zu:',
+  'verifyBannerMessage': 'Bitte bestätige deine E-Mail-Adresse.',
+  'verifyBannerSent': 'Wir haben dir eine neue E-Mail geschickt.',
   'error.lastLoginMethod': 'Das ist deine einzige Anmeldemethode. Lege zuerst ein Passwort fest.',
+  'error.invitationClosed': 'Diese Einladung ist nicht mehr gültig.',
+  'error.invitationExpired': 'Diese Einladung ist abgelaufen.',
+  'error.alreadyMember': 'Diese Person ist bereits Mitglied.',
+  'error.forbidden': 'Du hast darauf keinen Zugriff.',
 };
 
 const _cs = <String, String>{
@@ -674,7 +711,14 @@ const _cs = <String, String>{
   'setPasswordButton': 'Nastavit heslo',
   'unlinkButton': 'Odpojit',
   'fallbackNotice': 'Tento dokument zatím není ve vašem jazyce.',
+  'legalFooterAgreement': 'Pokračováním souhlasíte s:',
+  'verifyBannerMessage': 'Potvrďte prosím svou e-mailovou adresu.',
+  'verifyBannerSent': 'Poslali jsme vám nový e-mail.',
   'error.lastLoginMethod': 'Toto je váš jediný způsob přihlášení. Nejprve nastavte heslo.',
+  'error.invitationClosed': 'Tato pozvánka už neplatí.',
+  'error.invitationExpired': 'Platnost pozvánky vypršela.',
+  'error.alreadyMember': 'Tato osoba už je členem.',
+  'error.forbidden': 'K tomu nemáte přístup.',
 };
 
 /// Every string key the screens use (the English table is complete by definition, a test keeps the others in step).

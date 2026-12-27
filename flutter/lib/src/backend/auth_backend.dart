@@ -1,5 +1,6 @@
 import '../models/account.dart';
 import '../models/consent.dart';
+import '../models/invitation.dart';
 import '../models/legal.dart';
 import '../models/session_info.dart';
 
@@ -137,4 +138,19 @@ abstract interface class ConsentBackend {
   Future<List<ConsentLogEntry>> consentHistory();
 
   Future<List<ConsentState>> claimDeviceChoices();
+}
+
+/// Invitations to join a home, family or team, sent and received.
+abstract interface class InvitationsBackend {
+  Future<Invitation> create({required String scopeType, required String scopeId, required String email, required String role});
+
+  Future<List<Invitation>> listForScope({required String scopeType, required String scopeId});
+
+  Future<void> cancel(String id);
+
+  Future<List<Invitation>> listMine();
+
+  Future<void> accept(String id);
+
+  Future<void> decline(String id);
 }

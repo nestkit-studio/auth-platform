@@ -3,7 +3,7 @@
 Оновлено 2026-12-27. Загальний план, контракт і розбіжності між проєктами:
 `../../auth-core/docs/PLAN.md`. Тут лише Flutter-частина.
 
-## Зроблено (0.6.1)
+## Зроблено (0.7.0)
 
 - Порти: `VerificationBackend`, `PasswordResetBackend`, `LegalBackend`.
 - `FlowController` (статус, код помилки, безпечний `notify` після dispose).
@@ -24,6 +24,7 @@
   коди `termsRequired`/`reauthRequired`/`passwordBreached`, `SocialButtons`, `SecurityScreen`,
   `AccountScreen`, `AuthStrings.forLocale` (en/uk/pl/de/cs), поля пароля з перемикачем і autofill,
   помилки без даних запиту.
+- 0.7.0: `AuthKitConfig` (один конфіг замість обгортки), `LegalFooter`, `VerifyEmailBanner`, `PendingRedirect`, `AuthLinkParser`, `InvitationsController`.
 - 0.6.1: перевизначення рядків за ключем: `AuthStrings.forLocale('uk', overrides: {...})`, ключі в `authStringKeys`.
 - 0.6.0: блоки легалу, «що змінилось» і «Пізніше», згоди за категоріями (`ConsentScreen`), способи входу (пароль для Google/Apple, відв'язування), `retryAfter`, переклади п'ятьма мовами.
 - 0.5.0: пільгове видалення (`scheduledDeletion`, `onDeletionCancelled`), експорт POST-ом із підтвердженням особи.

@@ -14,14 +14,74 @@
 ```yaml
 dependencies:
   auth_kit:
-    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.6.1 }
+    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.7.0 }
   auth_kit_dio:
-    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.6.1, path: packages/auth_kit_dio }
+    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.7.0, path: packages/auth_kit_dio }
   auth_kit_platform:        # лише якщо потрібні біометрія, Google/Apple, secure storage
-    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.6.1, path: packages/auth_kit_platform }
+    git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.7.0, path: packages/auth_kit_platform }
 ```
 
 **Усі три `ref` мають бути однаковими**, інакше `pub` не зрозуміє залежностей. Оновлюйте разом.
+
+## 1a. Один конфіг замість обгортки (0.7.0)
+
+Якщо бекенд іде за контрактом `auth-core`, окремий шар до нього писати не треба: усе налаштовується в одному `AuthKitConfig`.
+
+```dart
+final kit = AuthKitConfig(
+  baseUrl: 'https://api.example.com',            // разом із префіксом API, якщо він є
+  storage: SecureSessionStorage(),
+  device: DeviceInfo(id: await installId(), name: deviceName),
+  endpoints: const AuthEndpoints(prefix: '/api/v1', overrides: {'acceptTerms': '/api/v1/me/terms'}),
+  headers: {'X-Api-Key': apiKey},                // іде з кожним запитом
+  configureDio: (dio) => dio.interceptors.add(HmacSigner(secret)),   // що проєкт додає до кожного запиту
+  stringOverrides: {'loginTitle': 'З поверненням'},
+  minPasswordLength: 10,
+  oauthScheme: 'myapp',                          // лише якщо є вхід через браузер
+  legalTypes: ['terms', 'privacy', 'eula'],      // що показує футер під логіном
+  onSessionExpired: () => router.go('/login'),
+  onDeletionCancelled: () => showSnack(...),
+).build();
+
+kit.login();  kit.register();  kit.verifyEmailByCode(email);  kit.resendVerification(email);
+kit.resetPassword();  kit.social(source);  kit.legal();  kit.termsReaccept();  kit.account();
+kit.sessions();  kit.consents();  kit.anonymousConsents();  kit.invitations();
+kit.strings('uk');  kit.links.parse(uri);  kit.pendingRedirect;
+```
+
+Кожен метод повертає новий контролер: покладіть його у свій state (Provider/Riverpod) як у розділі 3. `kit.backend` лишається
+доступним, якщо потрібен один із портів напряму. Свій `Dio` передайте в `dio:`, тоді `baseUrl`, `headers` і таймаути ваші.
+Назви шляхів у `AuthEndpoints.defaults`. Тіла запитів і відповідей фіксовані контрактом: якщо бекенд відрізняється формою, а не
+шляхом, потрібен власний `*Backend`.
+
+## 1b. Футер політик, банер пошти, повернення після входу (0.7.0)
+
+```dart
+// Під формою входу й реєстрації:
+LegalFooter(
+  strings: kit.strings(lang),
+  links: kit.legalFooterLinks(labels: {'terms': 'Умови', 'privacy': 'Конфіденційність'}, onOpen: (type) => context.push('/legal/$type')),
+  extra: const MedicalDisclaimer(),            // свій блок за потреби
+)
+
+// Над контентом, поки пошта не підтверджена:
+VerifyEmailBanner(controller: kit.resendVerification(profile.email), verified: profile.emailVerified, strings: kit.strings(lang))
+
+// Куди повернути після входу. Тримайте один екземпляр над роутером (його підміна при логіні не стирає значення):
+kit.pendingRedirect.set(state.uri.toString());   // перед переходом на /login; чужі URL (https://, //host) ігноруються
+router.go(kit.pendingRedirect.take() ?? '/home'); // після входу, рівно один раз
+
+// Deep links:
+switch (kit.links.parse(uri)) {
+  EmailTokenLink(kind: EmailTokenKind.verifyEmail, :final token) => open verify screen with LinkVerify(token: token),
+  EmailTokenLink(kind: EmailTokenKind.resetPassword, :final token) => ResetPasswordController()..startWithToken(token),
+  OAuthCallback(isSuccess: true, :final accessToken, :final refreshToken) => save tokens,
+  OAuthCallback(:final error) => show error,
+  null => hand over to the router,
+}
+```
+
+Токени OAuth-колбека читаються лише з фрагмента (`#access_token=`), з query їх не приймаємо: так вони не потрапляють у логи.
 
 ## 2. Бекенд-клієнт
 
@@ -209,6 +269,21 @@ true, не пускайте далі, поки користувач не при�
 провайдера (бекенд не дасть лишити акаунт без жодного способу входу: помилка `lastLoginMethod`).
 
 **Блокування входу.** `FlowController.retryAfter` дає тривалість для зворотного відліку; екрани показують її самі.
+
+## 9b. Запрошення (0.7.0)
+
+```dart
+final inv = kit.invitations();
+await inv.loadMine();                                   // що мені надіслали: inv.mine
+await inv.accept(id);  await inv.decline(id);
+await inv.invite(scopeType: 'home', scopeId: homeId, email: email, role: 'member');
+await inv.loadSent(scopeType: 'home', scopeId: homeId); // надіслані: inv.sent (є expired)
+await inv.cancel(id);
+```
+
+Екрана в пакеті немає: список запрошень у кожного застосунку свій. Помилки: `invitationClosed`, `invitationExpired`,
+`alreadyMember`, `forbidden`, `rateLimited` (ліміт на добу) мають тексти п'ятьма мовами. `Invitation.emailSent == false`
+не помилка: запрошення чинне й видне адресату в застосунку.
 
 ## 10. Тести
 

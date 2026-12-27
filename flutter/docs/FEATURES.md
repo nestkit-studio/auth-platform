@@ -1,6 +1,6 @@
 # auth_kit: що вже є
 
-Стан на 2026-12-27, версія 0.6.1. Це довідник «що пакети вміють зараз». План і незроблене: `PLAN.md`.
+Стан на 2026-12-27, версія 0.7.0. Це довідник «що пакети вміють зараз». План і незроблене: `PLAN.md`.
 Бекенд-пара: `auth-core` (контракт у його `docs/CONTRACT.md`).
 
 Три Flutter-пакети в одному репо. Підпакети залежать від `auth_kit` за git-тегом, версії ведуться разом
@@ -96,6 +96,16 @@
   До входу згоди ведуться за пристроєм (`AnonymousConsentBackend`), після входу переносяться (`claimAfterSignIn`).
 - `AuthKitException.retryAfter` і `FlowController.retryAfter`: екрани показують «Спробуйте через N с» після блокування чи ліміту.
 - Нові коди: `lastLoginMethod`. Нові рядки перекладені на п'ять мов.
+
+## Конфіг, футер, банер, посилання, запрошення (0.7.0)
+
+- **`AuthKitConfig` → `AuthKit`** (`auth_kit_dio`): адреса, шляхи (`AuthEndpoints`: префікс і перевизначення окремих маршрутів), заголовки,
+  хук для `Dio`, тексти, довжина пароля, схема OAuth, типи документів футера. `build()` дає фабрики всіх контролерів, `strings`, `links`, `pendingRedirect`.
+- **`LegalFooter`** («Продовжуючи, ви погоджуєтесь з: …» і посилання), **`VerifyEmailBanner`** + `ResendVerificationController` (пауза між листами).
+- **`PendingRedirect`** (повернення після входу, лише шляхи всередині застосунку) і **`AuthLinkParser`** (`EmailTokenLink` для підтвердження пошти й
+  скидання пароля, `OAuthCallback` для колбека з браузера; токени лише з фрагмента).
+- **`InvitationsController`** + порт `InvitationsBackend`: отримані й надіслані запрошення, прийняти/відхилити/скасувати; помилки
+  `invitationClosed`, `invitationExpired`, `alreadyMember`, `forbidden`.
 
 ## Відомі межі
 

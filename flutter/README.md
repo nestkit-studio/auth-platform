@@ -81,7 +81,7 @@ LoginScreen(
 
 ```yaml
 auth_kit_dio:
-  git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.6.1, path: packages/auth_kit_dio }
+  git: { url: https://github.com/nestkit-studio/auth-kit.git, ref: v0.7.0, path: packages/auth_kit_dio }
 ```
 
 ## Підключення (приклад для Riverpod)
@@ -105,7 +105,7 @@ dependencies:
   auth_kit:
     git:
       url: https://github.com/nestkit-studio/auth-kit.git
-      ref: v0.6.1
+      ref: v0.7.0
 ```
 
 Репо приватне: у CI потрібен доступ (PAT або deploy key).

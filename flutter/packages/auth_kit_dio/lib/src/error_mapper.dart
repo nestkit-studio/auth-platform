@@ -40,7 +40,13 @@ AuthKitException mapDioError(Object error) {
     'email_not_verified' => AuthErrorCode.emailNotVerified,
     'weak_password' || 'email_unchanged' || 'unsupported_locale' || 'social_email_unverified' =>
       AuthErrorCode.validation,
-    'not_found' => AuthErrorCode.notFound,
+    'not_found' || 'invitation_not_found' => AuthErrorCode.notFound,
+    'invitation_closed' => AuthErrorCode.invitationClosed,
+    'invitation_expired' => AuthErrorCode.invitationExpired,
+    'already_member' => AuthErrorCode.alreadyMember,
+    'invitation_forbidden' || 'forbidden' => AuthErrorCode.forbidden,
+    'invitation_limit' => AuthErrorCode.rateLimited,
+    'unknown_scope' => AuthErrorCode.validation,
     _ => null,
   };
   if (byReason != null) return AuthKitException(byReason, cause: safe, retryAfter: retry);
