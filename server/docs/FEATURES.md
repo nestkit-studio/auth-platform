@@ -1,164 +1,161 @@
-# auth-core: що вже є
+# auth-core: what is already there
 
-Стан на 2026-12-27, версія 0.9.0 (монорепо `auth-platform`, одна версія з `flutter/`). Це довідник «що пакет вміє зараз». План і те, що ще не зроблено,
-дивись у `PLAN.md`, контракт ендпоінтів у `CONTRACT.md`.
+State on 2026-12-27, version 0.9.0 (monorepo `auth-platform`, one version with `flutter/`). A reference of "what the package can do now". For the plan and
+what is not done yet, see `PLAN.md`; for the endpoint contract, `CONTRACT.md`.
 
-NestJS-пакет без залежності від ORM. Усе, що торкається БД, пошти чи сесій, іде через порти, які
-реалізує проєкт (або готові адаптери з підшляхів нижче).
+A NestJS package with no ORM dependency. Anything that touches the database, mail or sessions goes through ports that the project implements (or
+through the ready adapters in the subpaths below).
 
-## Підшляхи імпорту
+## Import subpaths
 
-| Імпорт | Що всередині |
+| Import | What is inside |
 |---|---|
-| `auth-core` | `AuthService`, `LegalService`, `LegalAdminService`, `ConsentService`, `OneTimeTokenService`, `SessionService`, `AuthCoreModule`, DTO, помилки, тексти помилок, рендер легалу, усі порти |
-| `auth-core/http` | Контролери (`/auth`, `/me`, `/legal`, `/consents`, за бажанням `/admin/legal`), `JwtSessionIssuer`, guard, фільтр помилок, тексти помилок, rate limit |
-| `auth-core/typeorm` | Схеми таблиць і стори під TypeORM (токени, throttle, сесії, журнал входів, legal і його адмінка, згоди, токени провайдерів) |
+| `auth-core` | `AuthService`, `LegalService`, `LegalAdminService`, `ConsentService`, `InvitationService`, `NudgeService`, `OneTimeTokenService`, `SessionService`, `AuthCoreModule`, DTOs, errors, error texts, the legal renderer, all ports |
+| `auth-core/http` | Controllers (`/auth`, `/me`, `/legal`, `/consents`, optionally `/admin/legal` and `/invitations`), `JwtSessionIssuer`, the guard, the error filter, error texts, rate limits |
+| `auth-core/typeorm` | Table schemas and TypeORM stores (tokens, throttle, sessions, sign-in journal, legal and its admin, consents, provider tokens, invitations, reminders) |
 | `auth-core/hashers` | `BcryptHasher`, `Argon2Hasher`, `LegacyAwareHasher`, `HibpBreachChecker` |
 | `auth-core/social` | `GoogleVerifier`, `AppleVerifier`, `AppleOAuthClient`, `EncryptingSocialTokenStore` |
-| `auth-core/mail` | Шаблони листів, `TemplatedMailPort`, `ResendTransport`, `NodemailerTransport` |
-| `auth-core/testing` | In-memory порти й `startContractServer` для тестів |
+| `auth-core/mail` | Email templates, `TemplatedMailPort`, `ResendTransport`, `NodemailerTransport` |
+| `auth-core/testing` | In-memory ports and `startContractServer` for tests |
 
-Peer-залежності: `@nestjs/common`, `@nestjs/core`, `class-validator`, `class-transformer`. Необов'язкові:
-`typeorm`, `jose`, `bcrypt`/`bcryptjs`, `argon2`.
+Peer dependencies: `@nestjs/common`, `@nestjs/core`, `class-validator`, `class-transformer`. Optional: `typeorm`, `jose`, `bcrypt`/`bcryptjs`, `argon2`.
 
 ## AuthService
 
-Реєстрація, вхід, підтвердження пошти, пароль, соціальний вхід, дані акаунта.
+Registration, sign-in, email confirmation, password, social sign-in, account data.
 
-| Метод | Що робить |
+| Method | What it does |
 |---|---|
-| `register` | Перевіряє пароль, згоду на документи, створює користувача, шле код або лінк. Опція `hideRegisteredEmails` не видає, що пошта зайнята |
-| `login` | Lockout за email, однаковий час для відсутнього користувача, журнал, лист «новий пристрій», видача сесії |
-| `verifyEmailWithCode` / `verifyEmailWithToken` | Режим «код» і режим «лінк», повертає сесію |
-| `resendVerification`, `forgotPassword` | Відповідають одразу, відправка й cooldown у фоні, не видають, чи є email |
-| `verifyResetCode` → `resetPassword` | Код → короткий `resetToken` → новий пароль; скидає всі сесії |
-| `changePassword` | Перевіряє поточний, скидає інші сесії, повертає нову сесію |
-| `socialLogin` | Google/Apple, nonce, об'єднання лише за підтвердженою поштою, згода для нового акаунта, обмін коду Apple |
-| `requestEmailChange` → `confirmEmailChange` | Код на нову адресу, лист-сповіщення на стару, потрібне підтвердження особи |
-| `me`, `updateProfile` | Профіль без хешу, зміна мови з перевіркою списку |
-| `exportData` | JSON `auth-core.export/1`: профіль, провайдери, історія згод, історія входів, дані проєкту; без хешів і токенів; опційно з підтвердженням особи |
-| `deleteAccount` | Пароль або свіжий id-токен; з `deletionGraceMs` лише планує стирання (сесії скасовано, лист з датою), без нього стирає одразу |
-| `purgeDueDeletions` | Стирає акаунти, у яких вийшов строк: хуки чистки, відкликання токена Apple, ізоляція збоїв, ліміт пачки. Запускати за розкладом |
-| `setPassword`, `loginMethods`, `unlinkProvider` | Пароль для акаунта Google/Apple, способи входу, відв'язування провайдера без втрати останнього способу входу |
-| `recentLogins`, `logout`, `logoutAll` | Історія входів, вихід з пристрою чи звідусіль |
-| `idle` | Чекає фонових завдань (для тестів і graceful shutdown) |
+| `register` | Checks the password and consent to documents, creates the user, sends a code or link. The `hideRegisteredEmails` option does not reveal that an email is taken |
+| `login` | Lockout per email, the same timing for a missing user, the journal, a "new device" email, issuing a session |
+| `verifyEmailWithCode` / `verifyEmailWithToken` | "Code" mode and "link" mode; returns a session |
+| `resendVerification`, `forgotPassword` | Answer at once, sending and cooldown happen in the background, do not reveal whether the email exists |
+| `verifyResetCode` → `resetPassword` | Code → a short `resetToken` → a new password; revokes all sessions |
+| `changePassword` | Checks the current one, revokes other sessions, returns a new session |
+| `socialLogin` | Google/Apple, nonce, linking only on a verified email, consent for a new account, Apple code exchange |
+| `requestEmailChange` → `confirmEmailChange` | A code to the new address, a notice to the old one, identity proof required |
+| `me`, `updateProfile` | A profile without the hash, a language change checked against the list |
+| `exportData` | JSON `auth-core.export/1`: profile, providers, consent history, sign-in history, project data; no hashes or tokens; optionally with identity proof |
+| `deleteAccount` | The password or a fresh id token; with `deletionGraceMs` it only schedules the erasure (sessions revoked, an email with the date), without it erases at once |
+| `purgeDueDeletions` | Erases accounts whose time is up: cleanup hooks, Apple token revocation, failure isolation, a batch limit. Run it on a schedule |
+| `setPassword`, `loginMethods`, `unlinkProvider` | A password for a Google/Apple account, the sign-in methods, unlinking a provider without losing the last way to sign in |
+| `sendVerificationReminder` | A separate "you have not confirmed your email" message with a fresh code or link; used by `NudgeService` |
+| `recentLogins`, `logout`, `logoutAll` | Sign-in history, sign out of a device or everywhere |
+| `idle` | Waits for background tasks (for tests and graceful shutdown) |
 
-Опції: режим верифікації (`code`/`link`), TTL, cooldown, ліміти спроб і тривалість блокування, мінімум
-і максимум пароля, список мов, вхід без підтвердженої пошти, `requireReauthForPasswordless`, `deletionGraceMs`,
-`requireReauthForExport`, `hideRegisteredEmails`.
+Options: verification mode (`code`/`link`), TTLs, cooldown, attempt limits and lock duration, minimum and maximum password length, the language list,
+sign-in without a confirmed email, `requireReauthForPasswordless`, `deletionGraceMs`, `requireReauthForExport`, `hideRegisteredEmails`.
 
-## Інші сервіси
+## Other services
 
-- **`OneTimeTokenService`**: цифрові коди й токени для лінків, у БД лише HMAC-хеш із pepper, TTL, ліміт
-  спроб, видалення після перевірки, час видачі для cooldown.
-- **`SessionService`**: refresh-токени з ротацією, скасування «родини» при повторному використанні,
-  вікно `reuseGraceMs` для подвійного запиту, список пристроїв, вихід з одного/інших/усіх, `isActive`.
-- **`LegalService`**: чинні документи (з `effectiveDate`), читання з запасною мовою `en`, «що прийняти знову» з урахуванням
-  суттєвості, строку й блокування, прийняття лише поточної версії, `missingRequired` для реєстрації.
-- **`LegalAdminService`**: огляд, версії, чернетка → публікація, хук `onPublished`.
-- **`ConsentService`**: згоди за категоріями, журнал, перенос вибору з пристрою в акаунт.
-- **`InvitationService`** (0.8.0): запрошення людини за email в об'єкт проєкту (дім, сім'я, команда). Строк, одноразовість, ліміт на добу,
-  один лист на адресу в об'єкті, відповідь лише від адресата з підтвердженою поштою, відкат у `pending`, якщо приєднання не вдалося,
-  недійсність запрошення, коли той, хто запросив, втратив право. Усе доменне дає `InvitationHandler` на кожен `scopeType`.
-- **`NudgeService`** (0.8.0): нагадування про незавершені кроки. Правила (`NudgeRule`) обирають кандидатів і надсилають, сервіс веде
-  ліміт повторів, паузу, одне нагадування на людину за запуск, відкат при збої й відсів тих, хто не погодився (`allow`). Готове правило
-  `verifyEmailRule`: свіжий код чи посилання в окремому листі `verify-reminder`. Запуск з cron проєкту: `await nudges.run()`.
-- **`AuthCoreModule`**: `forRoot` / `forRootAsync` збирає `LegalService` і `OneTimeTokenService` над стораами проєкту.
+- **`OneTimeTokenService`**: numeric codes and tokens for links; the database holds only an HMAC hash with a pepper; TTL, an attempt limit, deleted after
+  checking, the issue time for the cooldown.
+- **`SessionService`**: refresh tokens with rotation, revoking the "family" on reuse, a `reuseGraceMs` window for a double request, a device list, sign out of
+  one/other/all, `isActive`.
+- **`LegalService`**: in-force documents (from `effectiveDate`), reading with a fallback language `en`, "what to accept again" taking materiality, deadline
+  and blocking into account, accepting only the current version, `missingRequired` for registration.
+- **`LegalAdminService`**: overview, versions, draft → publish, an `onPublished` hook.
+- **`ConsentService`**: consent by category, the log, moving a choice from a device into the account.
+- **`InvitationService`** (0.8.0): inviting a person by email to a project object (a home, family, team). Expiry, single use, a per-day limit, one email per
+  address per scope, an answer only from the addressee with a confirmed email, a rollback to `pending` if joining failed, the invitation becoming void
+  when the inviter lost the right. Everything domain-specific comes from an `InvitationHandler` per `scopeType`.
+- **`NudgeService`** (0.8.0): reminders for unfinished steps. Rules (`NudgeRule`) pick candidates and send; the service keeps the repeat limit, the pause,
+  one reminder per person per run, rollback on failure, and filters out those who did not agree (`allow`). A ready rule, `verifyEmailRule`: a fresh code
+  or link in a separate `verify-reminder` email. Run from the project's cron: `await nudges.run()`.
+- **`AuthCoreModule`**: `forRoot` / `forRootAsync` builds `LegalService` and `OneTimeTokenService` over the project's stores.
 
-## HTTP-шар (`auth-core/http`)
+## HTTP layer (`auth-core/http`)
 
-Підключається через `AuthHttpModule.forRoot({ imports: [...] })`, де імпортований модуль експортує
-`AuthService`, `JwtSessionIssuer` і (за бажанням) `LegalService`.
+Connected through `AuthHttpModule.forRoot({ imports: [...] })`, where the imported module exports `AuthService`, `JwtSessionIssuer` and (optionally) `LegalService`.
 
-| Група | Маршрути |
+| Group | Routes |
 |---|---|
 | `/auth` | `register`, `login`, `verify-email`, `resend-verification`, `forgot-password`, `verify-reset-code`, `reset-password`, `google`, `apple`, `refresh`, `logout`, `logout-all`, `change-password` |
 | `/me` | `GET`, `PATCH`, `DELETE`, `POST export`, `sessions`, `sessions/:familyId`, `sessions/revoke-others`, `logins`, `email`, `email/confirm`, `login-methods`, `password`, `identities/:provider`, `legal-status`, `accept-terms` |
 | `/me/consents` | `GET`, `PUT`, `DELETE`, `history`, `claim` |
-| `/consents` | `GET`, `PUT` до входу за `X-Device-Id` |
-| `/legal` | список, документ за типом й мовою (`format=rich` для блоків), `/:type/page` (HTML) |
-| `/admin/legal` | лише з `legalAdmin.authorize`: огляд, версії, чернетка, публікація, видалення чернетки |
+| `/consents` | `GET`, `PUT` before sign-in by `X-Device-Id` |
+| `/legal` | the list, a document by type and language (`format=rich` for blocks), `/:type/page` (HTML) |
+| `/admin/legal` | only with `legalAdmin.authorize`: overview, versions, draft, publish, delete a draft |
+| `/invitations`, `/me/invitations` | only with `invitations: true`: send, list, cancel, accept, decline |
 
-Також: `JwtSessionIssuer` (access JWT із `sid` + refresh з ротацією, опційна перевірка живої сесії),
-`AccessTokenGuard` і `@CurrentAuth()`, `AuthExceptionFilter` (відповідь `{ reason, retryAfter?, message? }`, 500 без деталей),
-`RateLimitGuard` з правилами за IP, валідація DTO (`whitelist`, ліміти довжин), `X-Device-Id`/`X-Device-Name`
-у контекст запиту.
+Also: `JwtSessionIssuer` (an access JWT with `sid` + a rotating refresh, an optional live-session check), `AccessTokenGuard` and `@CurrentAuth()`,
+`AuthExceptionFilter` (the response `{ reason, retryAfter?, message? }`, a bare 500), `RateLimitGuard` with per-IP rules, DTO validation (`whitelist`,
+length limits), `X-Device-Id`/`X-Device-Name` passed into the request context.
 
-## Порти
+## Ports
 
-`UserStore`, `PasswordHasher`, `SessionIssuer`, `SocialVerifier`, `LoginThrottleStore`, `UserDataExporter`,
-`AccountDeletionHook`, `PasswordBreachChecker`, `SocialTokenStore`, `AppleAuthClient`, `AuthEventSink`,
-`LegalStore`, `LegalAdminStore`, `ConsentStore`, `InvitationStore`, `InvitationHandler`, `NudgeStore`, `UnverifiedUserSource`, `TokenStore`, `SessionStore`, `LoginAuditStore`, `MailPort`, `RateLimitStore`.
+`UserStore`, `PasswordHasher`, `SessionIssuer`, `SocialVerifier`, `LoginThrottleStore`, `UserDataExporter`, `AccountDeletionHook`, `PasswordBreachChecker`,
+`SocialTokenStore`, `AppleAuthClient`, `AuthEventSink`, `LegalStore`, `LegalAdminStore`, `ConsentStore`, `InvitationStore`, `InvitationHandler`, `NudgeStore`,
+`UnverifiedUserSource`, `TokenStore`, `SessionStore`, `LoginAuditStore`, `MailPort`, `RateLimitStore`.
 
-## Готові адаптери
+## Ready adapters
 
-- **TypeORM** (`auth-core/typeorm`): токени, throttle, сесії, журнал входів, документи legal (читання й адмінка), прийняття
-  документів, згоди за категоріями (вибір і журнал), токени провайдерів, запрошення, лічильник нагадувань; схеми з префіксом `auth_core_`, `createAuthCoreEntities({ dateType })`.
-  `migrations/postgres.sql` згенерований зі схем. Перевірено на sql.js і на Postgres 16.
-- **Хешери:** bcrypt (або bcryptjs), argon2, перехід між алгоритмами без скидання паролів.
-- **Google/Apple:** перевірка підпису, issuer, audience, терміну й nonce через `jose`.
-- **Apple:** обмін `authorizationCode`, відкликання refresh-токена, ES256 client secret на 10 хвилин.
-- **Шифрування:** токени провайдерів шифруються AES-256-GCM, прив'язані до `userId:provider`.
-- **Пошта:** шаблони en/uk/pl/de/cs для `verify-email`, `reset-password`, `confirm-new-email`,
-  `email-changed`, `new-device`, `account-exists`, `deletion-scheduled`, `deletion-cancelled`, `password-changed`, `invitation`, `verify-reminder`; екранування HTML, лише http(s)-посилання,
-  захист від CR/LF в адресах; транспорти Resend і nodemailer.
-- **Паролі на витік:** `HibpBreachChecker` за k-anonymity.
+- **TypeORM** (`auth-core/typeorm`): tokens, throttle, sessions, the sign-in journal, legal documents (reading and admin), document acceptance, consent by
+  category (choice and log), provider tokens, invitations, the reminder counter; schemas with the `auth_core_` prefix, `createAuthCoreEntities({ dateType })`.
+  `migrations/postgres.sql` is generated from the schemas. Verified on sql.js and on Postgres 16.
+- **Hashers:** bcrypt (or bcryptjs), argon2, moving between algorithms without resetting passwords.
+- **Google/Apple:** signature, issuer, audience, expiry and nonce checks through `jose`.
+- **Apple:** `authorizationCode` exchange, refresh-token revocation, an ES256 client secret valid for 10 minutes.
+- **Encryption:** provider tokens are encrypted with AES-256-GCM, bound to `userId:provider`.
+- **Mail:** en/uk/pl/de/cs templates for `verify-email`, `reset-password`, `confirm-new-email`, `email-changed`, `new-device`, `account-exists`,
+  `deletion-scheduled`, `deletion-cancelled`, `password-changed`, `invitation`, `verify-reminder`; HTML escaping, http(s) links only, CR/LF protection in
+  addresses; Resend and nodemailer transports.
+- **Breached passwords:** `HibpBreachChecker` by k-anonymity.
 
-## Тести й інструменти
+## Tests and tools
 
-- 188 юніт- та інтеграційних тестів (HTTP наскрізно через supertest) і 7 на справжньому Postgres (`AUTH_CORE_PG_URL`, без змінної пропускаються).
-- `contract-server`: живий HTTP-сервер на in-memory сторах для перевірки клієнтів. Flutter-адаптер
-  проганяє проти нього 14 наскрізних сценаріїв (згоди, способи входу, блокування, сесії, пільгове видалення, експорт).
-- `scripts/gen-sql.js` генерує міграцію Postgres зі схем.
+- 218 unit and integration tests (HTTP end to end through supertest) and 9 on a real Postgres (`AUTH_CORE_PG_URL`; skipped without the variable).
+- `contract-server`: a live HTTP server on in-memory stores for checking clients. The Flutter adapter runs 14 end-to-end scenarios against it (consents,
+  sign-in methods, lockout, sessions, grace-period deletion, export). Invitations and reminders have no end-to-end client scenario yet.
+- `scripts/gen-sql.js` generates the Postgres migration from the schemas.
 
-## Безпекові властивості
+## Security properties
 
-Детальна таблиця загроз і захистів: розділ «Безпека» в `README.md`.
+A detailed table of threats and defences: the "Security" section of `README.md`.
 
-## Легал v2 (0.7.0)
+## Legal v2 (0.7.0)
 
-- Документ складається з розділів і блоків: текст, список, підзаголовок, таблиця, виділення. Старим клієнтам
-  віддається плоский текст (`toPlainParagraphs`), новим `format=rich`.
-- Версія діє з `effectiveDate`: до неї її не видно й не просять приймати (можна публікувати наперед).
-- **Суттєва / несуттєва зміна** (`material`), **строк на прийняття** (`graceDays` + `requiredBy` + `blocking`),
-  **що змінилось** (`changeSummary`).
-- **Адмінка:** `LegalAdminService` (огляд, версії, чернетка, публікація, видалення чернетки, хук `onPublished` для
-  розсилки) і `/admin/legal`, який вмикається лише явно (`legalAdmin.authorize`).
-- **Публічна сторінка** `/legal/:type/page` і `renderLegalPage`/`renderLegalFragment` для вбудовування.
-- **Імпорт з Markdown** (`legalSectionsFromMarkdown`), валідація блоків (`validateSections`).
+- A document is made of sections and blocks: text, a list, a subheading, a table, a highlight. Old clients get flat text (`toPlainParagraphs`), new ones
+  `format=rich`.
+- A version applies from `effectiveDate`: before it, it is not visible and nobody is asked to accept it (you can publish in advance).
+- **Material / non-material change** (`material`), **a deadline to accept** (`graceDays` + `requiredBy` + `blocking`), **what changed** (`changeSummary`).
+- **Admin:** `LegalAdminService` (overview, versions, draft, publish, delete a draft, an `onPublished` hook for notifications) and `/admin/legal`, which is
+  turned on only explicitly (`legalAdmin.authorize`).
+- **A public page** `/legal/:type/page` and `renderLegalPage`/`renderLegalFragment` for embedding.
+- **Markdown import** (`legalSectionsFromMarkdown`), block validation (`validateSections`).
 
-## Згоди за категоріями (0.7.0)
+## Consent by category (0.7.0)
 
-`ConsentService`: категорії (обов'язкові й за вибором), opt-in за замовчуванням, відкликання, журнал змін,
-вибір до входу за пристроєм і перенос в акаунт (`claim`). Входить в експорт даних і стирається з акаунтом.
-`isAllowed(subject, category)` для умовного ввімкнення аналітики й реклами. TypeORM-сховище й міграція.
+`ConsentService`: categories (required and optional), opt-in by default, withdrawal, a change log, a choice before sign-in by device and moving it into the
+account (`claim`). It is part of the data export and is erased with the account. `isAllowed(subject, category)` for conditionally turning analytics and ads
+on. A TypeORM store and a migration.
 
-## Способи входу (0.7.0)
+## Sign-in methods (0.7.0)
 
-`setPassword` для акаунтів Google/Apple, `loginMethods`, `unlinkProvider` (не дозволяє лишити акаунт без входу,
-відкликає токен Apple), лист «пароль змінено» на п'яти мовах, `Retry-After` для блокування входу, cooldown і rate limit.
+`setPassword` for Google/Apple accounts, `loginMethods`, `unlinkProvider` (does not let an account be left without a way in, revokes the Apple token), a
+"password changed" email in five languages, `Retry-After` for sign-in lockout, a cooldown and rate limit.
 
-## Тексти помилок за ключем
+## Error texts by key
 
-Відповідь про помилку несе ключ `reason`. `DEFAULT_ERROR_MESSAGES` (тип `Record<ErrorReason, string>`: нова причина без тексту
-не збереться) містить англійські тексти за цими ключами. `AuthHttpModule.forRoot({ errorMessages: true })` додає `message`;
-`errorMessages: { invalid_credentials: 'Невірна пошта або пароль.' }` перевизначає окремі ключі, решта лишається англійською.
-Без опції `message` не додається: клієнт, як Flutter-кіт, перекладає сам. `errorMessage(reason, overrides)` доступна й окремо.
+An error response carries the `reason` key. `DEFAULT_ERROR_MESSAGES` (the type `Record<ErrorReason, string>`: a new reason without a text will not compile)
+holds English texts under those keys. `AuthHttpModule.forRoot({ errorMessages: true })` adds `message`;
+`errorMessages: { invalid_credentials: 'Wrong email or password.' }` overrides single keys, the rest stay English. Without the option no `message` is added:
+the client, like the Flutter kit, translates by itself. `errorMessage(reason, overrides)` is also available on its own.
 
-## Пільгове видалення й експорт
+## Grace-period deletion and export
 
-- `deletionGraceMs` (0 = стирати одразу). Планування не продовжується повторним запитом. Вхід паролем або через Google/Apple
-  до дати скасовує видалення, повертає `deletionCancelled: true` і шле лист. Після дати вхід закритий, навіть якщо стирання ще не відбулося.
-- Листи `deletion-scheduled` і `deletion-cancelled` на п'яти мовах.
-- `UserStore` отримав `scheduleDeletion`, `cancelDeletion`, `findDueForDeletion`, необов'язковий `listIdentities`;
-  `AuthUser.deletionDueAt`. `LegalStore.listConsents` (реалізований у TypeORM) дає історію згод для експорту.
-- Підтвердження особи для планування те саме, що для видалення одразу (пароль або свіжий id-токен).
-- Верифікація пошти тепер потрапляє в історію входів (метод `verify`).
+- `deletionGraceMs` (0 = erase at once). Scheduling is not extended by a repeated request. Signing in by password or through Google/Apple before the date
+  cancels the deletion, returns `deletionCancelled: true` and sends an email. After the date sign-in is closed even if the erasure has not happened yet.
+- `deletion-scheduled` and `deletion-cancelled` emails in five languages.
+- `UserStore` gained `scheduleDeletion`, `cancelDeletion`, `findDueForDeletion` and an optional `listIdentities`; `AuthUser.deletionDueAt`.
+  `LegalStore.listConsents` (implemented in TypeORM) gives the consent history for the export.
+- Identity proof for scheduling is the same as for deleting at once (a password or a fresh id token).
+- Email verification now appears in the sign-in history (method `verify`).
 
-## Відомі межі
+## Known limits
 
-- Rate limit і cooldown за замовчуванням у пам'яті процесу (для кількох інстансів потрібне спільне сховище для rate limit).
-- `UserStore` пише проєкт: у кожного своя таблиця користувачів. Prisma-стораів немає.
-- Немає 2FA, passkeys, входу без пароля, захисту від ботів. Розклад для `purgeDueDeletions` проєкт налаштовує сам (наприклад, `@nestjs/schedule`).
-- CI-файл лежить локально, не запушений (токен `gh` без scope `workflow`).
-- Зовнішнього аудиту безпеки не було.
+- The rate limit and cooldown are in process memory by default (several instances need a shared rate-limit store).
+- The project writes `UserStore`: each has its own users table. There are no Prisma stores.
+- There is no 2FA, passkeys, passwordless sign-in or bot protection. The project sets up the schedule for `purgeDueDeletions` (for example, `@nestjs/schedule`).
+- The CI file is only local, not pushed (the `gh` token lacks the `workflow` scope).
+- There has been no external security audit.

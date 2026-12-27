@@ -1,49 +1,44 @@
 # auth_kit
 
-Flutter-пакет зі спільними auth- та legal-потоками для наших додатків
-(наших проєктів). Контролери тримають стан і логіку, а UI,
-навігацію, тексти й HTTP-клієнт додаток приносить сам.
+A Flutter package with shared auth and legal flows for our apps. Controllers hold the state and logic; the app brings the UI, navigation, texts and HTTP client.
 
-Бекенд-пара: `../server` (NestJS, пакет `auth-core`).
+Backend counterpart: `../server` (NestJS, package `auth-core`).
 
-> Підключення покроково: [`docs/INTEGRATION.md`](docs/INTEGRATION.md). Повний довідник «що вже є»: [`docs/FEATURES.md`](docs/FEATURES.md). Плани: `docs/PLAN.md`.
+> Step by step: [`docs/INTEGRATION.md`](docs/INTEGRATION.md). Full reference of what exists: [`docs/FEATURES.md`](docs/FEATURES.md). Plans: `docs/PLAN.md`.
 
-## Принципи
+## Principles
 
-- Жодної залежності від `provider`, `flutter_riverpod`, `go_router`, `dio`.
-  Лише `flutter` (`ChangeNotifier`). Додатки на Provider, Riverpod 2 і
-  Riverpod 3 підключають контролер тонким адаптером.
-- Контролери нічого не знають про вигляд. Помилки віддають як
-  `AuthErrorCode`, текст підбирає додаток.
-- Бекенд задається портами (`VerificationBackend`, `PasswordResetBackend`,
-  `LegalBackend`). Додаток реалізує лише потрібні.
-- Навігація через колбеки, не через роутер.
+- No dependency on `provider`, `flutter_riverpod`, `go_router` or `dio`. Only `flutter` (`ChangeNotifier`). Apps on Provider, Riverpod 2 and Riverpod 3
+  connect a controller with a thin adapter.
+- Controllers know nothing about looks. Errors come out as `AuthErrorCode`, and the app picks the text.
+- The backend is defined by ports (`VerificationBackend`, `PasswordResetBackend`, `LegalBackend`, ...). The app implements only the ones it needs.
+- Navigation goes through callbacks, not through a router.
 
-## Що вже є
+## What is there
 
-| Контролер | Призначення |
+| Controller | Purpose |
 |---|---|
-| `VerifyEmailController` | Підтвердження пошти: `CodeVerify` (код) або `LinkVerify` (токен з лінка), cooldown на повторну відправку |
-| `ResetPasswordController` | Email → код → новий пароль, або одразу з токеном із лінка |
-| `LoginController`, `RegisterController` | Валідація полів до запиту (`FieldError`), виклик `CredentialsBackend` |
-| `SocialSignInController` | Google/Apple через `SocialCredentialSource`; закритий вікном вхід не помилка |
-| `BiometricLockController` | Біометричне блокування, grace-період у фоні, вмикання лише після успішного скану |
-| `AccountController` | Профіль, мова, зміна email, експорт даних, видалення акаунта (із пільговим періодом), способи входу (пароль для Google/Apple, відв'язування) |
-| `SessionsController` | Пристрої, історія входів, вихід з одного/інших/усіх, зміна пароля |
-| `ConsentController` | Згоди за категоріями (аналітика, реклама, маркетинг) з екраном `ConsentScreen` |
-| `LegalController` | Список документів і читання одного (блоки: текст, список, підзаголовок, таблиця, виділення) |
-| `TermsReacceptController` | Що треба прийняти знову, «що змінилось», строк і «Пізніше», accept / decline |
+| `VerifyEmailController` | Email confirmation: `CodeVerify` (a code) or `LinkVerify` (a token from a link), a resend cooldown |
+| `ResetPasswordController` | Email → code → new password, or straight away with a token from a link |
+| `LoginController`, `RegisterController` | Field validation before the request (`FieldError`), calling `CredentialsBackend` |
+| `SocialSignInController` | Google/Apple through `SocialCredentialSource`; closing the sheet is not an error |
+| `BiometricLockController` | Biometric lock, a background grace period, turning it on only after a successful scan |
+| `AccountController` | Profile, language, email change, data export, account deletion (with a grace period), sign-in methods (a password for Google/Apple, unlinking) |
+| `SessionsController` | Devices, sign-in history, sign out of one/other/all, password change |
+| `ConsentController` | Consent by category (analytics, ads, marketing) with the `ConsentScreen` screen |
+| `LegalController` | The document list and reading one (blocks: text, list, subheading, table, highlight) |
+| `TermsReacceptController` | What has to be accepted again, "what changed", the deadline and "Later", accept / decline |
+| `InvitationsController` | Invitations received and sent: accept, decline, cancel |
+| `ResendVerificationController` | Behind the "confirm your email" banner |
 
-## Екрани («скелет»)
+## Screens (the "skeleton")
 
-Готові екрани на Material: `LoginScreen`, `RegisterScreen`, `VerifyEmailScreen`,
-`ResetPasswordScreen`, `LegalScreen`, `LegalDocumentView`, `TermsReacceptScreen`,
-`BiometricGate`. Вони беруть контролер і не знають про роутер.
+Ready Material screens: `LoginScreen`, `RegisterScreen`, `VerifyEmailScreen`, `ResetPasswordScreen`, `LegalScreen`, `LegalDocumentView`,
+`TermsReacceptScreen`, `BiometricGate`. They take a controller and know nothing about the router.
 
-- **Тексти:** реалізуйте `AuthStrings` поверх свого `.arb` (запасний
-  `EnglishAuthStrings`).
-- **Вигляд:** `AuthSlots` замінює scaffold, поле, кнопки й показ помилки, логіка не
-  змінюється. Можна взяти лише контролери й намалювати екрани самому.
+- **Texts:** implement `AuthStrings` on top of your own `.arb` (the fallback is `EnglishAuthStrings`).
+- **Looks:** `AuthSlots` replaces the scaffold, field, buttons and the error display; the logic does not change. You can also take only the controllers and
+  draw the screens yourself.
 
 ```dart
 LoginScreen(
@@ -55,28 +50,28 @@ LoginScreen(
 )
 ```
 
-Ще екрани: `SocialButtons`, `SecurityScreen` (пристрої, історія входів, зміна пароля, вихід),
-`AccountScreen` (мова, біометрія, зміна email, експорт, видалення). Переклади en/uk/pl/de/cs:
-`AuthStrings.forLocale('uk')`.
+More screens and widgets: `SocialButtons`, `SecurityScreen` (devices, sign-in history, password change, sign out), `AccountScreen` (language, biometrics,
+email change, export, deletion), `LegalFooter`, `VerifyEmailBanner`. Translations en/uk/pl/de/cs: `AuthStrings.forLocale('uk')`.
 
-## Безпека в клієнті
+## Security on the client
 
-- **Nonce для соціального входу.** `PlatformSocialSource` генерує його через `Random.secure()`, Apple отримує
-  SHA-256, бекенд сире значення. Google 7 приймає nonce лише при `initialize`, тож для нього він необов'язковий.
-- **Видалення акаунта й зміна email без пароля** (Google/Apple) потребують свіжого id-токена
-  (`SocialProof`), бекенд перевіряє, що він належить саме цьому акаунту.
-- **Поля пароля:** прихований текст із перемикачем, без підказок, автовиправлення й навчання клавіатури, з autofill-підказками.
-- **Помилки не несуть даних запиту:** `mapDioError` лишає лише статус і тип (`TransportCause`), тож
-  паролі й токени не потраплять у логи через `toString()`.
-- **Токени** лежать у keystore (`SecureSessionStorage`), refresh один на пачку 401, після відхиленого refresh сесія очищається.
-- **Реакція на `termsRequired`:** новий акаунт через Google/Apple без згоди отримує цю помилку; покажіть
-  документи й повторіть вхід з `acceptedVersions`.
+- **A nonce for social sign-in.** `PlatformSocialSource` generates it with `Random.secure()`; Apple gets the SHA-256, the backend the raw value. Google 7
+  accepts a nonce only at `initialize`, so for it the nonce is optional.
+- **Deleting an account or changing an email without a password** (Google/Apple) needs a fresh id token (`SocialProof`); the backend checks that it belongs
+  to this very account.
+- **Password fields:** hidden text with a toggle, no suggestions, autocorrect or keyboard learning, with autofill hints.
+- **Errors carry no request data:** `mapDioError` keeps only the status and type (`TransportCause`), so passwords and tokens do not reach the logs through
+  `toString()`.
+- **Tokens** live in the keystore (`SecureSessionStorage`); one refresh per burst of 401s; after a rejected refresh the session is cleared.
+- **Handling `termsRequired`:** a new account through Google/Apple without consent gets this error; show the documents and repeat the sign-in with
+  `acceptedVersions`.
+- **Return path after sign-in:** `PendingRedirect` accepts only in-app paths, so a crafted link cannot open an outside URL.
 
-## Пакети поруч
+## Packages alongside
 
-| Пакет | Для чого |
+| Package | What for |
 |---|---|
-| `packages/auth_kit_dio` | `DioAuthBackend`: усі порти поверх Dio за контрактом `auth-core`, refresh з однією спробою на пачку 401, мапер помилок (`reason` з тіла, статус як запасний) |
+| `packages/auth_kit_dio` | `DioAuthBackend`: all the ports on top of Dio per the `auth-core` contract, one refresh attempt per burst of 401s, an error mapper (`reason` from the body, the status as a fallback), and `AuthKitConfig` (one config instead of glue code) |
 | `packages/auth_kit_platform` | `LocalAuthAuthenticator`, `PlatformSocialSource` (Google/Apple), `SecureSessionStorage`, `SecureBiometricPreferenceStore` |
 
 ```yaml
@@ -84,7 +79,7 @@ auth_kit_dio:
   git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.9.0, path: flutter/packages/auth_kit_dio }
 ```
 
-## Підключення (приклад для Riverpod)
+## Wiring (a Riverpod example)
 
 ```dart
 final verifyProvider = ChangeNotifierProvider.autoDispose
@@ -96,9 +91,9 @@ final verifyProvider = ChangeNotifierProvider.autoDispose
 });
 ```
 
-Для Provider це `ChangeNotifierProvider(create: (_) => VerifyEmailController(...))`.
+For Provider it is `ChangeNotifierProvider(create: (_) => VerifyEmailController(...))`.
 
-## Встановлення
+## Install
 
 ```yaml
 dependencies:
@@ -109,19 +104,18 @@ dependencies:
       path: flutter
 ```
 
-Репо приватне: у CI потрібен доступ (PAT або deploy key).
+The repo is private: CI needs access (a PAT or a deploy key).
 
-Плагіни платформи (`google_sign_in`, `sign_in_with_apple`, `local_auth`) kit не
-імпортує. Додаток реалізує `SocialCredentialSource`, `BiometricAuthenticator`
-і `BiometricPreferenceStore` поверх них.
+The kit does not import the platform plugins (`google_sign_in`, `sign_in_with_apple`, `local_auth`). The app implements `SocialCredentialSource`,
+`BiometricAuthenticator` and `BiometricPreferenceStore` on top of them, or takes `auth_kit_platform`.
 
-## Наскрізна перевірка контракту
+## End-to-end contract check
 
-`packages/auth_kit_dio/test/contract_e2e_test.dart` проганяє `DioAuthBackend` проти живого сервера `auth-core`
-(реєстрація, верифікація, прозорий refresh, пристрої, зміна пароля й email, скидання, видалення, 9 сценаріїв).
-Запуск описаний у `server/README.md`. Без змінної `AUTH_KIT_E2E_URL` тест пропускається.
+`packages/auth_kit_dio/test/contract_e2e_test.dart` runs `DioAuthBackend` against a live `auth-core` server (registration, verification, transparent refresh,
+devices, password and email change, reset, deletion, and more: 14 scenarios in total). How to start the server: `server/README.md`. Without the
+`AUTH_KIT_E2E_URL` variable the test is skipped.
 
-## Розробка
+## Development
 
 ```bash
 flutter pub get
@@ -129,4 +123,4 @@ flutter analyze
 flutter test
 ```
 
-План і що далі: `docs/PLAN.md`.
+Plan and what next: `docs/PLAN.md`.

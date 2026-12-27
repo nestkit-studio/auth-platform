@@ -1,26 +1,26 @@
 # auth-platform
 
-Спільні auth- і legal-потоки для наших застосунків: вхід, реєстрація, підтвердження пошти, скидання пароля, Google/Apple,
-біометрія, сесії, політики й згоди, видалення й експорт даних, запрошення, нагадування. Один контракт, дві частини:
+Shared auth and legal flows for our apps: sign-in, registration, email confirmation, password reset, Google/Apple, biometrics,
+sessions, legal documents and consents, account deletion and data export, invitations, reminders. One contract, two parts:
 
-| Папка | Що | Пакет |
+| Folder | What | Package |
 |---|---|---|
-| [`server/`](server/README.md) | NestJS, не залежить від ORM (порти й адаптери). Контракт: [`server/docs/CONTRACT.md`](server/docs/CONTRACT.md) | `auth-core` |
-| [`flutter/`](flutter/README.md) | Контролери без UI, готові екрани з підміною вигляду й текстів, Dio-адаптер, платформні плагіни | `auth_kit`, `auth_kit_dio`, `auth_kit_platform` |
+| [`server/`](server/README.md) | NestJS, ORM-agnostic (ports and adapters). Contract: [`server/docs/CONTRACT.md`](server/docs/CONTRACT.md) | `auth-core` |
+| [`flutter/`](flutter/README.md) | Headless controllers, ready-made skinnable screens, a Dio adapter, platform plugins | `auth_kit`, `auth_kit_dio`, `auth_kit_platform` |
 
-Версія одна на весь репо (`scripts/release.sh X.Y.Z`, тег `vX.Y.Z`).
+One version for the whole repo (`scripts/release.sh X.Y.Z`, tag `vX.Y.Z`).
 
-## Підключення
+## Install
 
-Репо приватне: у CI й Docker потрібен доступ (PAT або deploy key).
+The repo is private: CI and Docker need access (a PAT or a deploy key).
 
 ```bash
-# NestJS (у pnpm-workspace.yaml: allowBuilds: { auth-core: true })
+# NestJS (pnpm-workspace.yaml needs: allowBuilds: { auth-core: true })
 pnpm add "github:nestkit-studio/auth-platform#v0.9.0&path:/server"
 ```
 
 ```yaml
-# Flutter: усі три `ref` однакові
+# Flutter: all three `ref` values must be the same
 dependencies:
   auth_kit:
     git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.9.0, path: flutter }
@@ -28,17 +28,34 @@ dependencies:
     git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.9.0, path: flutter/packages/auth_kit_dio }
 ```
 
-Покроково: [`server/docs/INTEGRATION.md`](server/docs/INTEGRATION.md) і [`flutter/docs/INTEGRATION.md`](flutter/docs/INTEGRATION.md).
-Що вже є: `server/docs/FEATURES.md`, `flutter/docs/FEATURES.md`. Плани: `server/docs/PLAN.md`, `flutter/docs/PLAN.md`.
+Step by step: [`server/docs/INTEGRATION.md`](server/docs/INTEGRATION.md) and [`flutter/docs/INTEGRATION.md`](flutter/docs/INTEGRATION.md).
+What is already there: `server/docs/FEATURES.md`, `flutter/docs/FEATURES.md`. Plans: `server/docs/PLAN.md`, `flutter/docs/PLAN.md`.
 
-## Перевірка обох частин разом
+## Testing both parts together
 
 ```bash
 cd server && pnpm install && pnpm test && pnpm build
-PORT=4010 ACCESS_TTL=2 node dist/testing/contract-server.js &                 # справжній сервер на in-memory сторах
+PORT=4010 ACCESS_TTL=2 node dist/testing/contract-server.js &                 # a real server on in-memory stores
 PORT=4011 DELETION_GRACE_MS=2592000000 node dist/testing/contract-server.js &
 cd ../flutter && flutter test && cd packages/auth_kit_dio \
   && AUTH_KIT_E2E_URL=http://127.0.0.1:4010 AUTH_KIT_E2E_GRACE_URL=http://127.0.0.1:4011 flutter test
 ```
 
-Зміна контракту робиться одним комітом: `server/docs/CONTRACT.md`, сервер, клієнт і наскрізні тести разом.
+A contract change is one commit: `server/docs/CONTRACT.md`, the server, the client and the end-to-end tests together.
+
+## Documentation language
+
+The docs are in English. The Ukrainian summary below is the only Ukrainian text.
+
+---
+
+## Коротко українською
+
+Спільні потоки auth і legal для наших застосунків: вхід, реєстрація, підтвердження пошти, скидання пароля, Google/Apple,
+біометрія, сесії, політики й згоди, видалення й експорт даних, запрошення, нагадування. Репо містить дві частини з одним
+контрактом: `server/` (NestJS, пакет `auth-core`) і `flutter/` (пакети `auth_kit*`). Версія одна на весь репо.
+
+- Підключення: команди вгорі. Репо приватне, збірці потрібен токен (PAT або deploy key).
+- Покроково: `server/docs/INTEGRATION.md` і `flutter/docs/INTEGRATION.md`.
+- Зміна контракту робиться одним комітом разом із сервером, клієнтом і наскрізними тестами.
+- Робочі проєкти не чіпати без прямої команди.

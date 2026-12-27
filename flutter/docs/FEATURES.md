@@ -1,116 +1,113 @@
-# auth_kit: що вже є
+# auth_kit: what is already there
 
-Стан на 2026-12-27, версія 0.9.0 (монорепо `auth-platform`, одна версія з `server/`). Це довідник «що пакети вміють зараз». План і незроблене: `PLAN.md`.
-Бекенд-пара: `server/` (пакет `auth-core`, контракт у `server/docs/CONTRACT.md`).
+State on 2026-12-27, version 0.9.0 (monorepo `auth-platform`, one version with `server/`). A reference of "what the packages can do now". Plan and what is not
+done: `PLAN.md`. Backend counterpart: `server/` (package `auth-core`, the contract in `server/docs/CONTRACT.md`).
 
-Три Flutter-пакети в одному репо. Підпакети залежать від `auth_kit` за git-тегом, версії ведуться разом
-(`scripts/release.sh`).
+Three Flutter packages in one repo. The sub-packages depend on `auth_kit` by git tag, and the versions move together (`scripts/release.sh` in the repo root).
 
-| Пакет | Залежності | Для чого |
+| Package | Dependencies | What for |
 |---|---|---|
-| `auth_kit` | лише `flutter` | Контролери, порти, екрани, переклади |
-| `packages/auth_kit_dio` | `auth_kit`, `dio` | Готовий бекенд на Dio, refresh, мапер помилок |
-| `packages/auth_kit_platform` | `auth_kit`, `auth_kit_dio`, `local_auth`, `google_sign_in`, `sign_in_with_apple`, `flutter_secure_storage`, `crypto` | Обгортки над плагінами платформи |
+| `auth_kit` | `flutter` only | Controllers, ports, screens, translations |
+| `packages/auth_kit_dio` | `auth_kit`, `dio` | A ready Dio backend, refresh, the error mapper, `AuthKitConfig` |
+| `packages/auth_kit_platform` | `auth_kit`, `auth_kit_dio`, `local_auth`, `google_sign_in`, `sign_in_with_apple`, `flutter_secure_storage`, `crypto` | Wrappers around the platform plugins |
 
-`auth_kit` не залежить від `provider`, `riverpod`, `go_router`, `dio`: його можна підключити в проєкт з
-будь-яким state management через тонкий адаптер.
+`auth_kit` does not depend on `provider`, `riverpod`, `go_router` or `dio`: it can be connected to a project with any state management through a thin adapter.
 
-## Контролери (`auth_kit`)
+## Controllers (`auth_kit`)
 
-Усі на `ChangeNotifier`, стан `FlowStatus` + `AuthErrorCode`, безпечні після `dispose`.
+All are `ChangeNotifier`s with the state `FlowStatus` + `AuthErrorCode`, safe after `dispose`.
 
-| Контролер | Що робить |
+| Controller | What it does |
 |---|---|
-| `LoginController` | Перевірка полів до запиту, `FieldError`, вхід |
-| `RegisterController` | Поле за полем: email, довжина пароля, збіг, згода; передає мову й прийняті версії |
-| `VerifyEmailController` | Режими `CodeVerify` і `LinkVerify`, cooldown повторної відправки |
-| `ResetPasswordController` | Email → код → новий пароль, або одразу з токеном із лінка |
-| `SocialSignInController` | Google/Apple, закрите вікно не помилка, повтор із `acceptedVersions` після `termsRequired` |
-| `BiometricLockController` | Блокування, вмикання лише після успішного скану, grace-період у фоні |
-| `AccountController` | Профіль, мова, зміна email, експорт, видалення (пароль або `SocialProof`); `scheduledDeletion` показує дату стирання, якщо є пільговий період; способи входу: `loginMethods`, `setPassword` для акаунта Google/Apple, `unlinkProvider` |
-| `SessionsController` | Пристрої, історія входів, вихід з одного/інших/усіх, зміна пароля |
-| `LegalController` | Список і читання документа (блоки: текст, список, підзаголовок, таблиця, виділення) |
-| `TermsReacceptController` | Що прийняти знову, прийняти, відхилити; під час пільгового періоду `canPostpone`/`postpone` («пізніше»), `blocking`, `requiredBy`, що змінилось |
-| `ConsentController` | Згоди за категоріями (аналітика, реклама, маркетинг): чернетка в екрані, `save`, `acceptAll`, `rejectAll`, `isAllowed`, перенос після входу (`claimAfterSignIn`) |
+| `LoginController` | Field checks before the request, `FieldError`, sign-in |
+| `RegisterController` | Field by field: email, password length, match, consent; passes the language and accepted versions |
+| `VerifyEmailController` | The `CodeVerify` and `LinkVerify` modes, a resend cooldown |
+| `ResendVerificationController` | Behind the "confirm your email" banner: resend with a cooldown |
+| `ResetPasswordController` | Email → code → new password, or straight away with a token from a link |
+| `SocialSignInController` | Google/Apple, a closed sheet is not an error, a retry with `acceptedVersions` after `termsRequired` |
+| `BiometricLockController` | The lock, turning it on only after a successful scan, a background grace period |
+| `AccountController` | Profile, language, email change, export, deletion (a password or `SocialProof`); `scheduledDeletion` shows the erasure date if there is a grace period; sign-in methods: `loginMethods`, `setPassword` for a Google/Apple account, `unlinkProvider` |
+| `SessionsController` | Devices, sign-in history, sign out of one/other/all, password change |
+| `LegalController` | The list and reading a document (blocks: text, list, subheading, table, highlight) |
+| `TermsReacceptController` | What to accept again, accept, decline; during the grace period `canPostpone`/`postpone` ("later"), `blocking`, `requiredBy`, what changed |
+| `ConsentController` | Consent by category (analytics, ads, marketing): a draft in the screen, `save`, `acceptAll`, `rejectAll`, `isAllowed`, moving it after sign-in (`claimAfterSignIn`) |
+| `InvitationsController` | Invitations received (`mine`) and sent (`sent`): accept, decline, cancel, invite |
 
-Допоміжне: `AuthNonce.generate()`, `AuthValidators`, `SocialIdToken`, `AppleCredential`, `SocialProof`,
-`AccountProfile`, `SessionInfo`, `LoginRecord`.
+Helpers: `AuthNonce.generate()`, `AuthValidators`, `SocialIdToken`, `AppleCredential`, `SocialProof`, `AccountProfile`, `SessionInfo`, `LoginRecord`,
+`PendingRedirect`, `AuthLinkParser`.
 
-## Порти
+## Ports
 
-`VerificationBackend`, `PasswordResetBackend`, `LegalBackend`, `CredentialsBackend`, `SocialBackend`,
-`AccountBackend`, `SessionsBackend` (бекенд); `SocialCredentialSource`, `BiometricAuthenticator`,
-`BiometricPreferenceStore` (платформа). Додаток реалізує лише потрібні. Помилки передаються як
-`AuthKitException(AuthErrorCode)`: `network`, `invalidCode`, `expiredCode`, `rateLimited`, `unauthorized`,
-`validation`, `notFound`, `conflict`, `emailNotVerified`, `termsRequired`, `reauthRequired`,
-`passwordBreached`, `unknown`.
+Backend: `VerificationBackend`, `PasswordResetBackend`, `LegalBackend`, `CredentialsBackend`, `SocialBackend`, `AccountBackend`, `SessionsBackend`,
+`ConsentBackend`, `InvitationsBackend`. Platform: `SocialCredentialSource`, `BiometricAuthenticator`, `BiometricPreferenceStore`. The app implements only
+what it needs. Errors travel as `AuthKitException(AuthErrorCode)`: `network`, `invalidCode`, `expiredCode`, `rateLimited`, `unauthorized`, `validation`,
+`notFound`, `conflict`, `emailNotVerified`, `termsRequired`, `reauthRequired`, `passwordBreached`, `lastLoginMethod`, `invitationClosed`,
+`invitationExpired`, `alreadyMember`, `forbidden`, `unknown`.
 
-## Екрани й вигляд
+## Screens and looks
 
-Готові на Material: `LoginScreen`, `RegisterScreen`, `VerifyEmailScreen`, `ResetPasswordScreen`,
-`LegalScreen` + `LegalDocumentView`, `TermsReacceptScreen`, `SocialButtons`, `SecurityScreen`,
-`AccountScreen` (з розділом «Способи входу»), `ConsentScreen`, `BiometricGate`.
+Ready Material screens: `LoginScreen`, `RegisterScreen`, `VerifyEmailScreen`, `ResetPasswordScreen`, `LegalScreen` + `LegalDocumentView`,
+`TermsReacceptScreen`, `SocialButtons`, `SecurityScreen`, `AccountScreen` (with a "Sign-in methods" section), `ConsentScreen`, `BiometricGate`; widgets
+`LegalFooter` and `VerifyEmailBanner`.
 
-- **`AuthSlots`** замінює scaffold, поле, кнопки й показ помилки. Логіка не змінюється.
-- **Перевизначення за ключем:** `AuthStrings.forLocale('uk', overrides: {'error.unauthorized': '...'})`, ключі в `authStringKeys`.
-- **`AuthStrings`**: `AuthStrings.forLocale('uk')` для en/uk/pl/de/cs, запасна English; або власна реалізація
-  поверх свого `.arb`. Тест стежить, щоб у кожній мові були всі ключі.
-- Поля пароля: перемикач показу, без підказок і автовиправлення, `autofillHints`, `AutofillGroup`.
+- **`AuthSlots`** replaces the scaffold, field, buttons and the error display. The logic does not change.
+- **Overrides by key:** `AuthStrings.forLocale('uk', overrides: {'error.unauthorized': '...'})`; the keys are in `authStringKeys`.
+- **`AuthStrings`**: `AuthStrings.forLocale('uk')` for en/uk/pl/de/cs with English as the fallback; or your own implementation on top of your `.arb`. A test
+  checks that every language has every key.
+- Password fields: a show toggle, no suggestions or autocorrect, `autofillHints`, `AutofillGroup`.
 
 ## `auth_kit_dio`
 
-- **`DioAuthBackend`** реалізує всі сім бекенд-портів за контрактом `auth-core`; заголовки `X-Device-Id`
-  і `X-Device-Name`; токени з відповідей кладе в `SessionStorage`.
-- **`AuthRefreshInterceptor`**: bearer-токен, на 401 один refresh на пачку паралельних запитів, повтор
-  запиту один раз, не оновлює при 401 з іншою причиною (наприклад, невірний пароль), очищає сесію й
-  викликає `onSessionExpired`, якщо refresh відхилено.
-- **`mapDioError`**: `reason` з тіла відповіді, статус як запасний варіант; у помилці лишається лише
-  `TransportCause(status, type)`, без тіла, заголовків і URL.
-- `SessionStorage`, `MemorySessionStorage`, `TokenPair`.
+- **`DioAuthBackend`** implements all the backend ports per the `auth-core` contract; the `X-Device-Id` and `X-Device-Name` headers; it puts the tokens from
+  responses into `SessionStorage`.
+- **`AuthRefreshInterceptor`**: the bearer token; on a 401 one refresh per burst of parallel requests, the request is retried once; it does not refresh on a
+  401 with another cause (for example a wrong password); it clears the session and calls `onSessionExpired` if the refresh is rejected.
+- **`mapDioError`**: `reason` from the response body, the status as a fallback; the error keeps only `TransportCause(status, type)`, with no body, headers or URL.
+- **`AuthKitConfig` → `AuthKit`**: one config for the address, paths (`AuthEndpoints`: a prefix and per-route overrides), headers, a `Dio` hook, texts,
+  password length, the OAuth scheme and the footer's document types. `build()` gives a factory for every controller, plus `strings`, `links` and `pendingRedirect`.
+- `SessionStorage`, `MemorySessionStorage`, `TokenPair`, `AnonymousConsentBackend`.
 
 ## `auth_kit_platform`
 
-`LocalAuthAuthenticator` і `SecureBiometricPreferenceStore` (біометрія), `SecureSessionStorage`
-(keystore), `PlatformSocialSource` (Google/Apple; Apple отримує SHA-256 від nonce, бекенд сире значення,
-`authorizationCode` передається для відкликання).
+`LocalAuthAuthenticator` and `SecureBiometricPreferenceStore` (biometrics), `SecureSessionStorage` (keystore), `PlatformSocialSource` (Google/Apple; Apple
+gets the SHA-256 of the nonce, the backend the raw value, and `authorizationCode` is passed for revocation).
 
-## Тести
+## Tests
 
-- `auth_kit`: 95 (контролери, екрани, переклади, віджет-тести).
-- `auth_kit_dio`: 26 + 14 наскрізних проти живого сервера `auth-core` (12 + 2: згоди, способи входу, блокування з `Retry-After`, пільгове видалення, експорт; без `AUTH_KIT_E2E_URL` і `AUTH_KIT_E2E_GRACE_URL` пропускаються).
+- `auth_kit`: 110 (controllers, screens, translations, widget tests).
+- `auth_kit_dio`: 32 plus 14 end-to-end against a live `auth-core` server (12 + 2: consents, sign-in methods, lockout with `Retry-After`, grace-period
+  deletion, export; skipped without `AUTH_KIT_E2E_URL` and `AUTH_KIT_E2E_GRACE_URL`). Invitations have no end-to-end scenario yet.
 - `auth_kit_platform`: 2.
-- `flutter analyze` без зауважень у всіх трьох.
+- `flutter analyze` is clean in all three.
 
-## Видалення й експорт
+## Deletion and export
 
-`deleteAccount` повертає дату остаточного стирання (або `null`, якщо стерто одразу); `AccountScreen.onDeleted(date)`
-передає її додатку, який показує `strings.deletionScheduledMessage(date)`. `DioAuthBackend.onDeletionCancelled`
-спрацьовує, якщо вхід скасував заплановане видалення (`strings.deletionCancelledNotice`). Експорт іде POST-ом,
-бо бекенд може вимагати підтвердження особи; JSON віддається додатку через `onExport`.
+`deleteAccount` returns the date of final erasure (or `null` if erased at once); `AccountScreen.onDeleted(date)` hands it to the app, which shows
+`strings.deletionScheduledMessage(date)`. `DioAuthBackend.onDeletionCancelled` fires if signing in cancelled a scheduled deletion
+(`strings.deletionCancelledNotice`). Export goes by POST because the backend may require identity proof; the JSON is handed to the app through `onExport`.
 
-## Легал v2, згоди, способи входу (0.6.0)
+## Legal v2, consent, sign-in methods (0.6.0)
 
-- `LegalDocumentView` малює всі типи блоків і позначку «ще не перекладено»; старий бекенд без блоків працює (абзаци стають текстом).
-- `TermsReacceptScreen` показує «що змінилось», останню дату прийняття й кнопку «Пізніше», доки строк не минув.
-- `ConsentScreen` і `ConsentController`: за замовчуванням усе вимкнено, «Відхилити все» так само просте, як «Прийняти все».
-  До входу згоди ведуться за пристроєм (`AnonymousConsentBackend`), після входу переносяться (`claimAfterSignIn`).
-- `AuthKitException.retryAfter` і `FlowController.retryAfter`: екрани показують «Спробуйте через N с» після блокування чи ліміту.
-- Нові коди: `lastLoginMethod`. Нові рядки перекладені на п'ять мов.
+- `LegalDocumentView` draws every block type and the "not translated yet" mark; an old backend without blocks works (paragraphs become text).
+- `TermsReacceptScreen` shows "what changed", the acceptance deadline and a "Later" button until the deadline passes.
+- `ConsentScreen` and `ConsentController`: everything is off by default, "Reject all" is as easy as "Accept all". Before sign-in, consent is kept by device
+  (`AnonymousConsentBackend`) and moved after sign-in (`claimAfterSignIn`).
+- `AuthKitException.retryAfter` and `FlowController.retryAfter`: the screens show "Try again in N s" after a lockout or a rate limit.
+- New code: `lastLoginMethod`. New strings are translated into five languages.
 
-## Конфіг, футер, банер, посилання, запрошення (0.7.0)
+## Config, footer, banner, links, invitations (0.7.0)
 
-- **`AuthKitConfig` → `AuthKit`** (`auth_kit_dio`): адреса, шляхи (`AuthEndpoints`: префікс і перевизначення окремих маршрутів), заголовки,
-  хук для `Dio`, тексти, довжина пароля, схема OAuth, типи документів футера. `build()` дає фабрики всіх контролерів, `strings`, `links`, `pendingRedirect`.
-- **`LegalFooter`** («Продовжуючи, ви погоджуєтесь з: …» і посилання), **`VerifyEmailBanner`** + `ResendVerificationController` (пауза між листами).
-- **`PendingRedirect`** (повернення після входу, лише шляхи всередині застосунку) і **`AuthLinkParser`** (`EmailTokenLink` для підтвердження пошти й
-  скидання пароля, `OAuthCallback` для колбека з браузера; токени лише з фрагмента).
-- **`InvitationsController`** + порт `InvitationsBackend`: отримані й надіслані запрошення, прийняти/відхилити/скасувати; помилки
-  `invitationClosed`, `invitationExpired`, `alreadyMember`, `forbidden`.
+- **`AuthKitConfig` → `AuthKit`** (`auth_kit_dio`): the address, paths (`AuthEndpoints`: a prefix and per-route overrides), headers, a `Dio` hook, texts,
+  password length, the OAuth scheme, the footer's document types.
+- **`LegalFooter`** ("By continuing you agree to: …" and links), **`VerifyEmailBanner`** + `ResendVerificationController` (a pause between emails).
+- **`PendingRedirect`** (return after sign-in, in-app paths only) and **`AuthLinkParser`** (`EmailTokenLink` for email confirmation and password reset,
+  `OAuthCallback` for a browser callback; tokens only from the fragment).
+- **`InvitationsController`** + the `InvitationsBackend` port: received and sent invitations, accept/decline/cancel; errors `invitationClosed`,
+  `invitationExpired`, `alreadyMember`, `forbidden`.
 
-## Відомі межі
+## Known limits
 
-- Google, Apple й біометрія не перевірені на справжніх пристроях: лише компіляція й фейки.
-- Немає example-застосунку, голден-тестів, перевірки доступності (Semantics), хелпера для deep link
-  у режимі «лінк».
-- Google 7 приймає nonce лише при `initialize`, тому для Google він необов'язковий.
-- `UserStore`-подібної частини немає: це бекенд-справа.
+- Google, Apple and biometrics have not been tried on real devices: only compilation and fakes.
+- There is no example app, golden tests or accessibility check (Semantics).
+- Google 7 accepts a nonce only at `initialize`, so for Google it is optional.
+- There is no `UserStore`-like part: that is a backend matter.

@@ -1,54 +1,47 @@
-# auth_kit: що зроблено і що далі
+# auth_kit: what is done and what next
 
-Оновлено 2026-12-27. Загальний план, контракт і розбіжності між проєктами:
-`../../server/docs/PLAN.md`. Тут лише Flutter-частина.
+Updated 2026-12-27. The overall plan, the contract and the differences between projects: `../../server/docs/PLAN.md`. This file covers only the Flutter part.
 
-## Зроблено (0.9.0)
+## Done (0.9.0)
 
-- Порти: `VerificationBackend`, `PasswordResetBackend`, `LegalBackend`.
-- `FlowController` (статус, код помилки, безпечний `notify` після dispose).
-- `VerifyEmailController` (код і лінк, cooldown на resend).
-- `ResetPasswordController` (email → код → пароль, або з токеном лінка).
+- Ports: `VerificationBackend`, `PasswordResetBackend`, `LegalBackend`.
+- `FlowController` (status, error code, a `notify` that is safe after dispose).
+- `VerifyEmailController` (code and link, a resend cooldown).
+- `ResetPasswordController` (email → code → password, or with a link token).
 - `LegalController`, `TermsReacceptController`.
-- `LoginController`, `RegisterController`, `SocialSignInController`,
-  `BiometricLockController`, `AccountController` і порти `CredentialsBackend`,
-  `SocialBackend`, `AccountBackend`, `SocialCredentialSource`,
-  `BiometricAuthenticator`, `BiometricPreferenceStore`.
-- `SessionsController` (пристрої, історія входів, зміна пароля, вихід),
-  зміна мови й email в `AccountController`.
-- `AuthStrings` + `AuthSlots` + екрани: Login, Register, VerifyEmail,
-  ResetPassword, Legal, TermsReaccept, BiometricGate.
-- `packages/auth_kit_dio`: `DioAuthBackend`, refresh-інтерцептор, мапер помилок.
+- `LoginController`, `RegisterController`, `SocialSignInController`, `BiometricLockController`, `AccountController` and the ports `CredentialsBackend`,
+  `SocialBackend`, `AccountBackend`, `SocialCredentialSource`, `BiometricAuthenticator`, `BiometricPreferenceStore`.
+- `SessionsController` (devices, sign-in history, password change, sign out), language and email change in `AccountController`.
+- `AuthStrings` + `AuthSlots` + screens: Login, Register, VerifyEmail, ResetPassword, Legal, TermsReaccept, BiometricGate.
+- `packages/auth_kit_dio`: `DioAuthBackend`, the refresh interceptor, the error mapper.
 - `packages/auth_kit_platform`: local_auth, Google/Apple, secure storage.
-- 0.4.0: nonce і `authorizationCode` для Apple, `SocialProof` для видалення й зміни email,
-  коди `termsRequired`/`reauthRequired`/`passwordBreached`, `SocialButtons`, `SecurityScreen`,
-  `AccountScreen`, `AuthStrings.forLocale` (en/uk/pl/de/cs), поля пароля з перемикачем і autofill,
-  помилки без даних запиту.
-- 0.9.0: монорепо `auth-platform`, версія спільна із сервером; Flutter-пакети підключаються з `path: flutter`.
-- 0.7.0: `AuthKitConfig` (один конфіг замість обгортки), `LegalFooter`, `VerifyEmailBanner`, `PendingRedirect`, `AuthLinkParser`, `InvitationsController`.
-- 0.6.1: перевизначення рядків за ключем: `AuthStrings.forLocale('uk', overrides: {...})`, ключі в `authStringKeys`.
-- 0.6.0: блоки легалу, «що змінилось» і «Пізніше», згоди за категоріями (`ConsentScreen`), способи входу (пароль для Google/Apple, відв'язування), `retryAfter`, переклади п'ятьма мовами.
-- 0.5.0: пільгове видалення (`scheduledDeletion`, `onDeletionCancelled`), експорт POST-ом із підтвердженням особи.
-- 95 тестів у ядрі, 26 у dio (+14 наскрізних), 2 у platform; `flutter analyze` чистий.
+- 0.4.0: nonce and `authorizationCode` for Apple, `SocialProof` for deletion and email change, the codes `termsRequired`/`reauthRequired`/`passwordBreached`,
+  `SocialButtons`, `SecurityScreen`, `AccountScreen`, `AuthStrings.forLocale` (en/uk/pl/de/cs), password fields with a toggle and autofill, errors without request data.
+- 0.5.0: grace-period deletion (`scheduledDeletion`, `onDeletionCancelled`), export by POST with identity proof.
+- 0.6.0: legal blocks, "what changed" and "Later", consent by category (`ConsentScreen`), sign-in methods (a password for Google/Apple, unlinking),
+  `retryAfter`, translations in five languages.
+- 0.6.1: string overrides by key: `AuthStrings.forLocale('uk', overrides: {...})`, keys in `authStringKeys`.
+- 0.7.0: `AuthKitConfig` (one config instead of glue code), `LegalFooter`, `VerifyEmailBanner`, `PendingRedirect`, `AuthLinkParser`, `InvitationsController`.
+- 0.9.0: the monorepo `auth-platform`, one version with the server; the Flutter packages are connected with `path: flutter`.
+- 110 tests in the core, 32 in dio (+14 end-to-end), 2 in platform; `flutter analyze` is clean.
 
-## Далі, за порядком
+## Next, in order
 
-1. **Example-застосунок** у репо.
-2. **Допрацювати:** deep link хелпер для режиму «лінк», голден-тести екранів, доступність (Semantics).
-3. **Інтеграція в проєкти B і C** (Riverpod-адаптери, роутинг), B першим.
-4. **TS-клієнт для веба** (Nuxt) поруч із Dart-клієнтом, той самий контракт.
-5. **Опційно:** `request_signing` (HMAC) як інтерцептор для Dio.
+1. **Integration into projects B and C** (Riverpod adapters, routing), B first.
+2. **An example app** in the repo.
+3. **Polish:** golden tests of the screens, accessibility (Semantics), an end-to-end scenario for invitations.
+4. **A TS client for the web** (Nuxt) next to the Dart client, the same contract.
+5. **Optional:** `request_signing` (HMAC) as a Dio interceptor.
 
-## Підключення до проєктів
+## Connecting to the projects
 
-Порядок: проєкт B (Riverpod 2) → проєкт C (Riverpod 3) → проєкт A останнім.
-**Проєкт A поки не чіпати**: це робочий проєкт. Він мігрує лише після того,
-як kit пройде в двох інших і буде окрема команда.
+Order: project B (Riverpod 2) → project C (Riverpod 3) → project A last. **Do not touch project A yet**: it is a working project. It migrates only after
+the kit has gone through the other two and there is a separate command.
 
-## Відкриті питання
+## Open questions
 
-1. Як розповсюджувати: git-залежність, приватний pub чи path у моно-репо?
-2. Чи потрібен `LinkVerify` на мобільних, якщо в додатку нема deep link?
-3. ~~`auth_kit_dio` у цьому ж репо~~: вирішено, лежить у `packages/`.
-4. Які типи документів обов'язкові для reaccept у кожного проєкту?
-5. Чи блокує reaccept застосунок повністю, чи достатньо банера?
+1. ~~How to distribute~~: one private monorepo `nestkit-studio/auth-platform`, a git dependency with `path:`.
+2. Is `LinkVerify` needed on mobile if the app has no deep links? (`AuthLinkParser` now reads the links; the app still has to receive them.)
+3. ~~`auth_kit_dio` in the same repo~~: solved, it lives in `packages/`.
+4. Which document types are required for re-acceptance in each project?
+5. Does re-acceptance block the app entirely, or is a banner enough?

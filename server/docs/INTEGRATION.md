@@ -1,31 +1,31 @@
-# Підключення auth-core до NestJS-проєкту
+# Connecting auth-core to a NestJS project
 
-Покроковий посібник. Що пакет вміє, дивись у `FEATURES.md`, контракт ендпоінтів у `CONTRACT.md`.
-Приклади написані під TypeORM і Postgres; для Prisma логіка та сама, лише свої реалізації портів.
+A step-by-step guide. What the package can do: `FEATURES.md`; the endpoint contract: `CONTRACT.md`.
+The examples are for TypeORM and Postgres; for Prisma the logic is the same, only your port implementations differ.
 
-## 0. Що знадобиться
+## 0. What you need
 
 - NestJS 10+, `class-validator`, `class-transformer`, `@nestjs/core`.
-- Доступ до приватного репо `nestkit-studio/auth-platform` у середовищі збірки (Docker, CI): PAT або deploy key.
-- Для готових адаптерів: `typeorm` ≥ 0.3, `jose` ≥ 5, `bcrypt` або `bcryptjs` (чи `argon2`).
+- Access to the private repo `nestkit-studio/auth-platform` in the build environment (Docker, CI): a PAT or a deploy key.
+- For the ready adapters: `typeorm` ≥ 0.3, `jose` ≥ 5, `bcrypt` or `bcryptjs` (or `argon2`).
 
-## 1. Встановлення
+## 1. Install
 
 ```bash
 pnpm add "github:nestkit-studio/auth-platform#v0.9.0&path:/server" jose bcryptjs
 ```
 
-Пакет збирається під час встановлення (`prepare`). У Docker/CI дайте доступ до приватного репо:
+The package builds on install (`prepare`). In Docker/CI give access to the private repo:
 
 ```bash
 git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
 ```
 
-У `pnpm-workspace.yaml` дозвольте збірку: `allowBuilds: { auth-core: true }`.
+In `pnpm-workspace.yaml` allow the build: `allowBuilds: { auth-core: true }`.
 
-## 2. Таблиці
+## 2. Tables
 
-Додайте схеми пакета у DataSource разом із власними сутностями:
+Add the package's schemas to the DataSource alongside your own entities:
 
 ```ts
 import { createAuthCoreEntities } from 'auth-core/typeorm';
@@ -38,14 +38,13 @@ TypeOrmModule.forRoot({
 });
 ```
 
-Таблиці `auth_core_*` створіть міграцією. Готовий SQL: `node_modules/auth-core/migrations/postgres.sql`
-(скопіюйте в свою міграцію або згенеруйте `typeorm migration:generate`). На MySQL оберіть `dateType: 'datetime'`.
+Create the `auth_core_*` tables with a migration. Ready SQL: `node_modules/auth-core/migrations/postgres.sql` (copy it into your migration or generate
+with `typeorm migration:generate`). On MySQL choose `dateType: 'datetime'`.
 
-## 3. Користувачі: свій `UserStore`
+## 3. Users: your own `UserStore`
 
-Таблиця користувачів у кожного проєкту своя, тому цей порт пишете ви. Додайте до вашої сутності поля
-`passwordHash` (nullable), `emailVerifiedAt` (nullable), `locale`, `deletionDueAt` (nullable, з індексом),
-таблицю чи колонки для прив'язаних провайдерів.
+Every project has its own users table, so you write this port. Add to your entity the fields `passwordHash` (nullable), `emailVerifiedAt` (nullable),
+`locale`, `deletionDueAt` (nullable, indexed), and a table or columns for linked providers.
 
 ```ts
 @Injectable()
@@ -53,7 +52,7 @@ export class TypeOrmUserStore implements UserStore {
   constructor(@InjectRepository(User) private readonly users: Repository<User>,
               @InjectRepository(UserIdentity) private readonly identities: Repository<UserIdentity>) {}
 
-  findByEmail(email: string) { return this.users.findOneBy({ email }); }          // email завжди lowercase
+  findByEmail(email: string) { return this.users.findOneBy({ email }); }          // the email is always lowercase
   findById(id: string) { return this.users.findOneBy({ id }); }
   async findByIdentity(provider: SocialProvider, providerUserId: string) {
     const i = await this.identities.findOne({ where: { provider, providerUserId }, relations: { user: true } });
@@ -78,15 +77,15 @@ export class TypeOrmUserStore implements UserStore {
     return this.users.find({ where: { deletionDueAt: LessThanOrEqual(now) }, take: limit });
   }
   async listIdentities(userId: string) { return this.identities.find({ where: { userId }, select: { provider: true } }); }
-  async delete(id: string) { await this.users.delete(id); }   // або м'яке видалення: рішення проєкту
+  async delete(id: string) { await this.users.delete(id); }   // or a soft delete: the project's call
 }
 ```
 
-Вимоги: унікальний індекс на `email` (lowercase), `findByEmail` не чутливий до регістру через нормалізацію сервісу.
+Requirements: a unique index on `email` (lowercase); `findByEmail` is case-insensitive through the service's normalisation.
 
-## 4. Складання модуля
+## 4. Building the module
 
-Збираєте сервіси в одному модулі й експортуєте три: `AuthService`, `JwtSessionIssuer`, `LegalService`.
+Assemble the services in one module and export three: `AuthService`, `JwtSessionIssuer`, `LegalService`.
 
 ```ts
 @Module({
@@ -113,7 +112,7 @@ export class TypeOrmUserStore implements UserStore {
     },
     {
       provide: AuthService,
-      inject: [/* усі стори й сервіси вище, MailPort, ConfigService */],
+      inject: [/* all the stores and services above, MailPort, ConfigService */],
       useFactory: (...) => new AuthService(
         {
           users, hasher: new BcryptHasher(12), sessions: jwt,
@@ -135,97 +134,94 @@ export class TypeOrmUserStore implements UserStore {
 export class AuthWiringModule {}
 ```
 
-Далі в `AppModule`: `AuthHttpModule.forRoot({ imports: [AuthWiringModule] })`. Контролери `/auth/*`, `/me/*`,
-`/legal/*` з'являються самі.
+Then in `AppModule`: `AuthHttpModule.forRoot({ imports: [AuthWiringModule] })`. The controllers `/auth/*`, `/me/*`, `/legal/*` appear by themselves.
 
-### Пошта
+### Mail
 
 ```ts
 const mail = new TemplatedMailPort(new ResendTransport({ apiKey: cfg.getOrThrow('RESEND_API_KEY') }), 'App <no-reply@example.com>');
-// або: new TemplatedMailPort(new NodemailerTransport(transporter), 'no-reply@example.com')
+// or: new TemplatedMailPort(new NodemailerTransport(transporter), 'no-reply@example.com')
 ```
 
-### Дані користувача й видалення
+### User data and deletion
 
-- `exporter: { export: async (userId) => ({ tasks: await ..., children: await ... }) }` потрапляє в `data` експорту.
-- `deletionHooks: [{ beforeDelete: async (userId) => { /* видалити файли, дітей, завдання */ } }]` виконується
-  безпосередньо перед стиранням акаунта.
-- Із `deletionGraceMs > 0` запустіть чистку за розкладом:
+- `exporter: { export: async (userId) => ({ tasks: await ..., children: await ... }) }` goes into the export's `data`.
+- `deletionHooks: [{ beforeDelete: async (userId) => { /* delete files, children, tasks */ } }]` runs right before the account is erased.
+- With `deletionGraceMs > 0`, run the cleanup on a schedule:
 
 ```ts
 @Cron(CronExpression.EVERY_HOUR)
 purge() { return this.auth.purgeDueDeletions(); }
 ```
 
-### Події
+### Events
 
-`events: { emit: (e) => sentry.addBreadcrumb({ category: 'auth', message: e.type }) }`. У подіях немає паролів,
-токенів і кодів. Корисні: `login_failed`, `account_locked`, `apple_revoke_failed` (повторити відкликання),
-`account_deletion_scheduled`.
+`events: { emit: (e) => sentry.addBreadcrumb({ category: 'auth', message: e.type }) }`. Events carry no passwords, tokens or codes. Useful ones:
+`login_failed`, `account_locked`, `apple_revoke_failed` (retry the revocation), `account_deletion_scheduled`.
 
-### Легал: адмінка, сторінки, згоди (0.7.0)
+### Legal: admin, pages, consent (0.7.0)
 
 ```ts
-// у модулі-обгортці додайте й експортуйте:
+// add and export these in the wiring module:
 { provide: LegalAdminService, inject: [TypeOrmLegalStore],
   useFactory: (store) => new LegalAdminService(store, {
     types: ['terms', 'privacy'], languages: ['uk', 'en', 'pl', 'de', 'cs'],
-    onPublished: (doc) => notifyUsers(doc),          // лист чи пуш «умови оновлено»; збій не скасовує публікацію
+    onPublished: (doc) => notifyUsers(doc),          // an email or push "terms updated"; a failure does not cancel the publication
   }) },
 { provide: ConsentService, inject: [TypeOrmConsentStore],
   useFactory: (store) => new ConsentService(store, { categories: [
     { id: 'essential', required: true }, { id: 'analytics' }, { id: 'ads' }, { id: 'marketing' },
   ] }) },
 
-// і підключіть адмінку:
+// and turn the admin on:
 AuthHttpModule.forRoot({
   imports: [AuthWiringModule],
-  legalAdmin: { authorize: ({ userId }) => admins.has(userId) },   // без цього /admin/legal не існує
+  legalAdmin: { authorize: ({ userId }) => admins.has(userId) },   // without this /admin/legal does not exist
 })
 ```
 
-- `ConsentService` передайте і в `AuthService` (`consents`), тоді згоди потраплять в експорт і зникнуть при видаленні.
-- Тіла документів бувають великі: збільште ліміт JSON, наприклад `app.useBodyParser('json', { limit: '1mb' })`.
-- Публічні сторінки політик: `GET /legal/terms/page?lang=uk`; цей URL вказуйте в Google Play і App Store.
-- Документи в Markdown: `legalSectionsFromMarkdown(md)` дає розділи для `createDraft`.
-- Для способів входу в `UserStore` додайте `listIdentities` і `unlinkIdentity`.
+- Pass `ConsentService` to `AuthService` too (`consents`): then consents go into the export and disappear with the account.
+- Document bodies can be large: raise the JSON limit, for example `app.useBodyParser('json', { limit: '1mb' })`.
+- Public policy pages: `GET /legal/terms/page?lang=uk`; give this URL to Google Play and the App Store.
+- Documents in Markdown: `legalSectionsFromMarkdown(md)` gives sections for `createDraft`.
+- For sign-in methods add `listIdentities` and `unlinkIdentity` to `UserStore`.
 
-### Запрошення (0.8.0)
+### Invitations (0.8.0)
 
-Ядро однакове скрізь, а що означає «дім» чи «сім'я», знає лише ваш обробник. На кожен `scopeType` пишете один `InvitationHandler`:
+The core is the same everywhere, and only your handler knows what a "home" or a "family" means. Write one `InvitationHandler` per `scopeType`:
 
 ```ts
 const homeHandler: InvitationHandler = {
-  scopeName: async ({ id }) => (await homes.findName(id)) ?? null,           // null: дому вже немає
+  scopeName: async ({ id }) => (await homes.findName(id)) ?? null,           // null: the home no longer exists
   canInvite: async (actorId, { id }, role) => members.canManage(id, actorId, role),
   canManage: async (actorId, { id }) => members.isAdmin(id, actorId),
   isMember: async ({ id }, email) => members.hasEmail(id, email),
   inviterStillAllowed: async (i) => !!i.invitedById && members.canManage(i.scopeId, i.invitedById, i.role),
-  join: async (i, userId) => members.add(i.scopeId, userId, i.role),         // кидає, якщо не вдалося: запрошення лишиться чинним
+  join: async (i, userId) => members.add(i.scopeId, userId, i.role),         // throws on failure: the invitation stays valid
 };
 
 { provide: InvitationService, inject: [TypeOrmInvitationStore, USER_STORE, MailPort],
   useFactory: (store, users, mail) => new InvitationService(store, users, {
     handlers: { home: homeHandler }, mail,
-    linkFor: (i) => `https://app.example.com/invite/${i.id}`,   // deep link у застосунок
+    linkFor: (i) => `https://app.example.com/invite/${i.id}`,   // a deep link into the app
   }) },
 
-AuthHttpModule.forRoot({ imports: [AuthWiringModule], invitations: true })   // без цього маршрутів немає
+AuthHttpModule.forRoot({ imports: [AuthWiringModule], invitations: true })   // without this there are no routes
 ```
 
-- Додайте `TypeOrmInvitationStore` у `providers` і таблицю `auth_core_invitations` (є в `migrations/postgres.sql`). Унікальний частковий індекс
-  (`WHERE status = 'pending'`) потрібен: на MySQL його немає, там повторне запрошення при гонці дасть помилку замість оновлення.
-- У `AccountDeletionHook` викличте `invitations.eraseUser(userId, email)`.
-- Запрошений бачить запрошення за поштою акаунта, тож прийняти може лише підтверджена адреса (`requireVerifiedInvitee`).
-- `perDayLimit` (20) і одноразовий лист на добу захищають ваш домен від розсилки спаму через форму запрошення.
-- Ролей `owner` пакет не знає: заборонити їх у запрошеннях має `canInvite`.
+- Add `TypeOrmInvitationStore` to `providers` and the table `auth_core_invitations` (it is in `migrations/postgres.sql`). The unique partial index
+  (`WHERE status = 'pending'`) is needed: MySQL has none, so there a race on a repeated invitation gives an error instead of an update.
+- In your `AccountDeletionHook` call `invitations.eraseUser(userId, email)`.
+- The invitee sees invitations by the account's email, so only a confirmed address can accept (`requireVerifiedInvitee`).
+- `perDayLimit` (20) and the one-email-a-day rule protect your domain from being used to send spam through the invitation form.
+- The package does not know an `owner` role: forbid it in invitations in `canInvite`.
 
-### Нагадування (0.8.0)
+### Reminders (0.8.0)
 
 ```ts
 const nudges = new NudgeService(new TypeOrmNudgeStore(ds), [
   verifyEmailRule({ auth, source: unverifiedUsers, afterMs: 24 * 3600_000, maxSends: 2 }),
-  // власне правило: { kind: 'no-first-task', candidates: (now, limit) => ..., deliver: (c) => push.send(c.userId, ...) }
+  // your own rule: { kind: 'no-first-task', candidates: (now, limit) => ..., deliver: (c) => push.send(c.userId, ...) }
 ], {
   perUserPerRun: 1,
   allow: async (userId, kind) => kind === 'verify-email' || consents.isAllowed(userId, 'marketing'),
@@ -236,81 +232,82 @@ const nudges = new NudgeService(new TypeOrmNudgeStore(ds), [
 runNudges() { return nudges.run(); }
 ```
 
-- `UnverifiedUserSource.findUnverified({ createdAfter, createdBefore }, limit)` пишете ви: `AuthUser` не знає дати реєстрації.
-- Службові листи (підтвердити пошту) ідуть без згоди, усе маркетингового змісту проведіть через `allow`.
-- `run()` можна запускати часто й паралельно: право на відправку бере сховище однією умовною операцією.
-- Передайте `nudges.eraseUser` у `AccountDeletionHook` і `nudges.history` в `exporter`.
+- You write `UnverifiedUserSource.findUnverified({ createdAfter, createdBefore }, limit)`: `AuthUser` does not know the registration date.
+- Service emails (confirm your email) go without consent; route anything marketing-like through `allow`.
+- `run()` can be called often and in parallel: the store takes the right to send with one conditional operation.
+- Pass `nudges.eraseUser` to your `AccountDeletionHook` and `nudges.history` to `exporter`.
+- A rule's `deliver` may return `false` to say nothing needed sending; the slot is given back.
 
-### Тексти помилок
+### Error texts
 
 ```ts
 AuthHttpModule.forRoot({
   imports: [AuthWiringModule],
-  errorMessages: { invalid_credentials: 'Невірна пошта або пароль.' },   // true: лише англійські; не задавати: лише ключі
+  errorMessages: { invalid_credentials: 'Wrong email or password.' },   // true: English only; omit: keys only
 })
 ```
 
-Ключі й англійські тексти: `DEFAULT_ERROR_MESSAGES`. Для веб-клієнта чи Laravel, який не має власних перекладів, цього
-достатньо; Flutter-кіт перекладає сам за ключем.
+Keys and English texts: `DEFAULT_ERROR_MESSAGES`. For a web client or Laravel without its own translations this is enough; the Flutter kit translates
+by key itself.
 
-## 5. Змінні середовища
+## 5. Environment variables
 
-| Змінна | Призначення | Вимога |
+| Variable | Purpose | Requirement |
 |---|---|---|
-| `AUTH_JWT_SECRET` | Підпис access-токенів (HS256) | ≥ 32 байти, випадковий, свій для кожного середовища |
-| `AUTH_TOKEN_PEPPER` | HMAC для кодів і токенів лістів | Випадковий рядок, не міняти без потреби: старі коди стануть недійсними |
-| `AUTH_SESSION_PEPPER` | HMAC для refresh-токенів | Окремий від попереднього; зміна виходить усіх з акаунтів |
-| `GOOGLE_AUDIENCES` | Web client id і інші, чиї токени приймаємо | Через кому |
-| `APPLE_AUDIENCES` | Bundle ID і Service ID | Через кому |
-| `SOCIAL_TOKEN_KEY` | AES-ключ для токенів Apple | 32 байти в base64 (`openssl rand -base64 32`) |
-| `RESEND_API_KEY` | Пошта | |
+| `AUTH_JWT_SECRET` | Signs access tokens (HS256) | ≥ 32 bytes, random, its own per environment |
+| `AUTH_TOKEN_PEPPER` | HMAC for email codes and tokens | A random string; do not change without need: old codes become invalid |
+| `AUTH_SESSION_PEPPER` | HMAC for refresh tokens | Separate from the previous one; changing it signs everyone out |
+| `GOOGLE_AUDIENCES` | The web client id and others whose tokens we accept | Comma-separated |
+| `APPLE_AUDIENCES` | Bundle ID and Service ID | Comma-separated |
+| `SOCIAL_TOKEN_KEY` | The AES key for Apple tokens | 32 bytes in base64 (`openssl rand -base64 32`) |
+| `RESEND_API_KEY` | Mail | |
 
-Генерація: `openssl rand -base64 48`. Не коммітьте, не логуйте.
+Generate with `openssl rand -base64 48`. Do not commit or log them.
 
-## 6. Налаштування `main.ts`
+## 6. `main.ts` setup
 
 ```ts
 const app = await NestFactory.create<NestExpressApplication>(AppModule);
-app.set('trust proxy', 1);          // за балансувальником; інакше rate limit бачить одну адресу
+app.set('trust proxy', 1);          // behind a load balancer; otherwise the rate limit sees one address
 app.use(helmet());
 app.enableCors({ origin: [...], credentials: false });
 ```
 
-HTTPS і HSTS на рівні балансувальника.
+HTTPS and HSTS at the load balancer.
 
-## 7. Контрольний список перед продакшеном
+## 7. Pre-production checklist
 
-- [ ] Секрети унікальні для середовища й не в репо.
-- [ ] `trust proxy` налаштований правильно (перевірте, що `req.ip` реальний).
-- [ ] Міграція `auth_core_*` застосована, індекс на `users.email` і `users.deletionDueAt`.
-- [ ] `checkSessionOnVerify: true`, якщо вихід має діяти негайно.
-- [ ] `rateLimitStore` на спільному сховищі, якщо кілька інстансів (інтерфейс `RateLimitStore`).
-- [ ] Розклад `purgeDueDeletions`, якщо ввімкнено пільговий період.
-- [ ] Експорт і хуки видалення охоплюють усі ваші таблиці з даними користувача.
-- [ ] Листи на всі п'ять мов дійшли (тестова відправка кожного шаблону).
-- [ ] Google/Apple: audience збігаються з тим, що в клієнтів; ключ Apple `.p8` у секретах, якщо є відкликання.
-- [ ] Контракт-тест клієнта проти вашого справжнього сервера пройшов.
+- [ ] Secrets are unique per environment and not in the repo.
+- [ ] `trust proxy` is set correctly (check that `req.ip` is real).
+- [ ] The `auth_core_*` migration is applied, with an index on `users.email` and `users.deletionDueAt`.
+- [ ] `checkSessionOnVerify: true` if sign-out must take effect at once.
+- [ ] `rateLimitStore` on a shared store if there are several instances (the `RateLimitStore` interface).
+- [ ] A schedule for `purgeDueDeletions` if the grace period is on.
+- [ ] The export and deletion hooks cover all your tables with user data.
+- [ ] Emails in all five languages arrive (send a test of each template).
+- [ ] Google/Apple: the audiences match what the clients use; the Apple `.p8` key is in secrets if revocation is used.
+- [ ] A client contract test against your real server passed.
 
-## 8. Перевірка клієнтом
+## 8. Checking with a client
 
-Запустіть свій застосунок на тестовому середовищі й проженіть сценарій із `README.md` розділу «Перевірка
-контракту клієнтами». Локально без БД: `node node_modules/auth-core/dist/testing/contract-server.js`.
+Run your app on a test environment and go through the scenario in `README.md`, section "Contract tests for clients". Locally without a database:
+`node node_modules/auth-core/dist/testing/contract-server.js`.
 
-## 9. Часті питання
+## 9. FAQ
 
-**Усі запити з однієї адреси в rate limit.** Не вказано `trust proxy`.
+**All requests come from one address in the rate limit.** `trust proxy` is not set.
 
-**`Cannot find module 'class-validator'`.** Peer-залежності пакет не ставить сам: додайте `class-validator`,
-`class-transformer`, `@nestjs/core`.
+**`Cannot find module 'class-validator'`.** The package does not install peer dependencies itself: add `class-validator`, `class-transformer`,
+`@nestjs/core`.
 
-**Після зміни `AUTH_TOKEN_PEPPER` не працюють усі коди з листів.** Так і має бути: це хеш-ключ. Міняйте між релізами,
-коли активних кодів нема.
+**After changing `AUTH_TOKEN_PEPPER` all email codes stop working.** That is expected: it is the hash key. Change it between releases, when there are no
+active codes.
 
-**Лист не доходить, а API відповідає 204.** `forgot-password` і `resend-verification` шлють у фоні й не видають
-помилок. Передайте `onBackgroundError` в `AuthServiceOptions` і дивіться логи пошти.
+**The email does not arrive, but the API answers 204.** `forgot-password` and `resend-verification` send in the background and report no errors. Pass
+`onBackgroundError` in `AuthServiceOptions` and watch the mail logs.
 
-**Користувач із Google не може видалити акаунт.** Для безпарольних акаунтів потрібен свіжий id-токен
-(`social` у тілі `DELETE /me`); клієнт `auth_kit` робить це через `SocialCredentialSource`.
+**A Google user cannot delete the account.** Passwordless accounts need a fresh id token (`social` in the body of `DELETE /me`); the `auth_kit` client does
+this through `SocialCredentialSource`.
 
-**Як перейти з bcryptjs/bcrypt на argon2.** `LegacyAwareHasher(primary: new Argon2Hasher(), legacy: new BcryptHasher(),
-isLegacy: (h) => h.startsWith('$2'))`; після входу перехешуйте пароль, коли `needsRehash(hash)`.
+**How to move from bcryptjs/bcrypt to argon2.** `LegacyAwareHasher(primary: new Argon2Hasher(), legacy: new BcryptHasher(), isLegacy: (h) => h.startsWith('$2'))`;
+after sign-in rehash the password when `needsRehash(hash)`.

@@ -1,159 +1,148 @@
-# Контракт auth + legal (чернетка, 2026-12-26)
+# Auth + legal contract (draft, 2026-12-26)
 
-Джерело правди для `server/` (`auth-core`) і `flutter/` (`auth_kit`). Поки це текст, потім стане
-OpenAPI. Розбіжності між проєктами, які ще треба вирішити, винесені
-наприкінці.
+The source of truth for `server/` (`auth-core`) and `flutter/` (`auth_kit`). For now it is text; it will become OpenAPI. Differences between projects
+that still have to be resolved are at the end.
 
 ## Legal
 
-| Метод | Шлях | Опис |
+| Method | Path | Description |
 |---|---|---|
-| GET | `/legal` | Остання версія кожного опублікованого типу: `[{ type, version, effectiveDate }]` |
-| GET | `/legal/:type?lang=` | Документ мовою `lang`, інакше `en`. 404, якщо типу нема |
+| GET | `/legal` | The latest version of each published type: `[{ type, version, effectiveDate }]` |
+| GET | `/legal/:type?lang=` | The document in `lang`, otherwise `en`. 404 if the type does not exist |
 | GET | `/me/legal-status` | `{ needsReaccept, pending: [{ type, version, effectiveDate }] }` |
-| POST | `/me/accept-terms` | Тіло `{ versions: { terms: 3, privacy: 2 } }`. Версія має збігатися з поточною, інакше 400 |
+| POST | `/me/accept-terms` | Body `{ versions: { terms: 3, privacy: 2 } }`. The version must match the current one, otherwise 400 |
 
-Документ: `type`, `language`, `version`, `title`, `sections[{heading?, paragraphs[]}]`,
-`effectiveDate` (YYYY-MM-DD), `isPublished`. Опублікована версія
-незмінна, правка йде новою версією.
+A document: `type`, `language`, `version`, `title`, `sections[{heading?, paragraphs[]}]`, `effectiveDate` (YYYY-MM-DD), `isPublished`. A published
+version is immutable; an edit is a new version.
 
-Прийняття пишеться в журнал (користувач, тип, версія, час, ip, user-agent),
-а не лише в поле на користувачі.
+Acceptance is written to a log (user, type, version, time, ip, user-agent), not only to a field on the user.
 
-## Підтвердження пошти
+## Email confirmation
 
-`POST /auth/verify-email`: тіло `{ email, code }` (режим «код») або `{ token }`
-(режим «лінк»). `POST /auth/resend-verification`: `{ email }`, cooldown на клієнті
-і throttling на сервері.
+`POST /auth/verify-email`: body `{ email, code }` ("code" mode) or `{ token }` ("link" mode). `POST /auth/resend-verification`: `{ email }`, a cooldown
+on the client and throttling on the server.
 
-## Відновлення пароля
+## Password reset
 
-1. `POST /auth/forgot-password` `{ email }`: завжди однакова відповідь, не
-   розкриває, чи існує email.
-2. `POST /auth/verify-reset-code` `{ email, code }` → `{ resetToken }`
-   (режим «код»), або лінк веде з токеном одразу.
-3. `POST /auth/reset-password` `{ resetToken, newPassword }`: скидає всі сесії.
+1. `POST /auth/forgot-password` `{ email }`: always the same response, does not reveal whether the email exists.
+2. `POST /auth/verify-reset-code` `{ email, code }` → `{ resetToken }` ("code" mode), or the link carries the token straight away.
+3. `POST /auth/reset-password` `{ resetToken, newPassword }`: revokes all sessions.
 
-## Коди помилок (клієнт мапить на `AuthErrorCode`)
+## Error codes (the client maps them to `AuthErrorCode`)
 
-| HTTP | Значення | `AuthErrorCode` |
+| HTTP | Meaning | `AuthErrorCode` |
 |---|---|---|
-| 400 | невірний код | `invalidCode` |
-| 410 | код прострочений | `expiredCode` |
-| 429 | забагато спроб / throttling | `rateLimited` |
-| 401 | не авторизований | `unauthorized` |
-| 400 | помилка валідації | `validation` |
-| 404 | не знайдено | `notFound` |
+| 400 | wrong code | `invalidCode` |
+| 410 | code expired | `expiredCode` |
+| 429 | too many attempts / throttling | `rateLimited` |
+| 401 | not authorised | `unauthorized` |
+| 400 | validation error | `validation` |
+| 404 | not found | `notFound` |
 
-`OneTimeTokenError.reason`: `invalid` → 400, `expired` → 410,
-`too_many_attempts` → 429.
+`OneTimeTokenError.reason`: `invalid` → 400, `expired` → 410, `too_many_attempts` → 429.
 
-## Формат помилки
+## Error format
 
-Тіло відповіді з помилкою: `{ "reason": "<ключ>", "retryAfter"?: number, "message"?: string }`. **`reason` це ключ**, за ним клієнт перекладає; `message` з'являється лише коли проєкт увімкнув `errorMessages` (англійський текст за тим самим ключем, який можна перевизначити).
-Flutter-адаптер `auth_kit_dio` мапить `reason` на `AuthErrorCode`, а статус HTTP
-лишається запасним варіантом. Успішні відповіді входу, верифікації й соціального
-входу повертають `{ accessToken, refreshToken }`.
+An error body: `{ "reason": "<key>", "retryAfter"?: number, "message"?: string }`. **`reason` is a key**: the client translates by it. `message` appears only when
+the project turns on `errorMessages` (an English text under the same key, which can be overridden). The Flutter adapter `auth_kit_dio` maps `reason` to
+`AuthErrorCode`, and the HTTP status stays a fallback. Successful sign-in, verification and social sign-in responses return `{ accessToken, refreshToken }`.
 
-## Легал v2
+## Legal v2
 
-| Метод | Шлях | Опис |
+| Method | Path | Description |
 |---|---|---|
-| GET | `/legal` | Остання **чинна** версія кожного типу. Версія діє з `effectiveDate` |
-| GET | `/legal/:type?lang=&format=` | Документ. Без `format`: `sections: [{ heading, paragraphs[] }]` (плоский текст для старих клієнтів). `format=rich`: `sections: [{ heading, blocks[] }]`, блоки `text`, `bullets`, `subheading`, `table`, `highlight`. Також `changeSummary`, `isFallback` |
-| GET | `/legal/:type/page?lang=` | Готова HTML-сторінка (для URL політики в магазинах). CSP `default-src 'none'`, без скриптів |
+| GET | `/legal` | The latest **in-force** version of each type. A version applies from its `effectiveDate` |
+| GET | `/legal/:type?lang=&format=` | A document. Without `format`: `sections: [{ heading, paragraphs[] }]` (flat text for old clients). `format=rich`: `sections: [{ heading, blocks[] }]`, blocks `text`, `bullets`, `subheading`, `table`, `highlight`. Also `changeSummary`, `isFallback` |
+| GET | `/legal/:type/page?lang=` | A ready HTML page (for the policy URL in the stores). CSP `default-src 'none'`, no scripts |
 | GET | `/me/legal-status` | `{ needsReaccept, blocking, pending: [{ type, version, effectiveDate, changeSummary, requiredBy, blocking }] }` |
 
-Правила прийняття: несуттєва зміна (`material: false`) не вимагає прийняття. Для суттєвої `graceDays` дає строк:
-до `requiredBy` (включно) `blocking: false`, застосунок дозволяє «пізніше», після цього блокує роботу.
-Новий користувач приймає одразу.
+Acceptance rules: a non-material change (`material: false`) needs no acceptance. For a material one, `graceDays` gives a deadline: up to and including
+`requiredBy`, `blocking` is `false` and the app allows "later"; after that it blocks the app. A new user accepts immediately.
 
-Адмінка (`/admin/legal`, лише якщо проєкт вмикає `legalAdmin.authorize`): `GET /` (огляд: чинна, запланована,
-чернетка), `GET versions`, `GET|PUT|DELETE documents/:type/:language/:version`, `POST documents`,
-`POST documents/:type/:language/:version/publish`. Опублікована версія незмінна, одна чернетка на пару «тип + мова».
+Admin (`/admin/legal`, only if the project turns on `legalAdmin.authorize`): `GET /` (overview: in force, scheduled, draft), `GET versions`,
+`GET|PUT|DELETE documents/:type/:language/:version`, `POST documents`, `POST documents/:type/:language/:version/publish`. A published version is
+immutable; there is one draft per "type + language" pair.
 
-## Згоди за категоріями
+## Consent by category
 
-| Метод | Шлях | Опис |
+| Method | Path | Description |
 |---|---|---|
-| GET / PUT / DELETE | `/me/consents` | Стан `[{ category, granted, decided, updatedAt, required }]`; `PUT { choices: { analytics: true } }`; `DELETE` відкликає все необов'язкове |
-| GET | `/me/consents/history` | Журнал змін (новіші першими) |
-| POST | `/me/consents/claim` | Переносить вибір, зроблений на цьому пристрої до входу (`X-Device-Id`) |
-| GET / PUT | `/consents` | Те саме до входу, за `X-Device-Id` (8..191 символів) |
+| GET / PUT / DELETE | `/me/consents` | State `[{ category, granted, decided, updatedAt, required }]`; `PUT { choices: { analytics: true } }`; `DELETE` withdraws everything optional |
+| GET | `/me/consents/history` | The change log (newest first) |
+| POST | `/me/consents/claim` | Moves the choice made on this device before sign-in (`X-Device-Id`) |
+| GET / PUT | `/consents` | The same before sign-in, by `X-Device-Id` (8..191 characters) |
 
-Невідома категорія й відкликання обов'язкової дають 400. Згода за замовчуванням відсутня (opt-in).
+An unknown category and withdrawing a required one give 400. There is no consent by default (opt-in).
 
-## Способи входу
+## Sign-in methods
 
-| Метод | Шлях | Опис |
+| Method | Path | Description |
 |---|---|---|
 | GET | `/me/login-methods` | `{ hasPassword, providers: ['google', 'apple'] }` |
-| POST | `/me/password` | `{ newPassword, social }`: пароль для акаунта без пароля. 409 `password_already_set`, якщо він є. Повертає нову сесію, лист «пароль змінено» |
-| DELETE | `/me/identities/:provider` | `{ password? | social? }`, 204. 409 `last_login_method`, якщо це єдиний спосіб входу |
+| POST | `/me/password` | `{ newPassword, social }`: a password for an account without one. 409 `password_already_set` if there is one. Returns a new session and sends a "password changed" email |
+| DELETE | `/me/identities/:provider` | `{ password? | social? }`, 204. 409 `last_login_method` if it is the only way to sign in |
 
-Лист «пароль змінено» йде після зміни, скидання й встановлення пароля.
+The "password changed" email goes after a change, a reset and setting a password.
 
-## Запрошення (0.8.0)
+## Invitations (0.8.0)
 
-Маршрути є, лише коли в `AuthHttpModule` передано `invitations: true`. Усі потребують `Authorization: Bearer`.
+The routes exist only when `invitations: true` is passed to `AuthHttpModule`. All need `Authorization: Bearer`.
 
-| Метод | Шлях | Опис |
+| Method | Path | Description |
 |---|---|---|
-| POST | `/invitations` | `{ scopeType, scopeId, email, role }`. 201 з запрошенням і `emailSent`. Ліміт за IP `invite` |
-| GET | `/invitations?scopeType=&scopeId=` | Надіслані запрошення об'єкта (для тих, хто ним керує); `expired` рахується на льоту |
-| DELETE | `/invitations/:id` | Скасувати, 204. Чуже запрошення: 404 |
-| GET | `/me/invitations` | Чинні запрошення на пошту поточного користувача |
-| POST | `/me/invitations/:id/accept` | 200 із запрошенням. Потрібна підтверджена пошта |
-| POST | `/me/invitations/:id/decline` | 204. Підтверджена пошта не потрібна |
+| POST | `/invitations` | `{ scopeType, scopeId, email, role }`. 201 with the invitation and `emailSent`. Per-IP limit `invite` |
+| GET | `/invitations?scopeType=&scopeId=` | Sent invitations of a scope (for those who manage it); `expired` is computed on the fly |
+| DELETE | `/invitations/:id` | Cancel, 204. Someone else's invitation: 404 |
+| GET | `/me/invitations` | Open invitations to the signed-in user's email |
+| POST | `/me/invitations/:id/accept` | 200 with the invitation. A confirmed email is required |
+| POST | `/me/invitations/:id/decline` | 204. A confirmed email is not required |
 
-Дати йдуть рядками ISO. Помилки:
+Dates are ISO strings. Errors:
 
-| `reason` | HTTP | Коли |
+| `reason` | HTTP | When |
 |---|---|---|
-| `invitation_not_found` | 404 | Немає, чуже, або об'єкта вже не існує |
-| `invitation_forbidden` | 403 | Немає права запрошувати чи керувати |
-| `invitation_limit` | 429 | Забагато запрошень за добу (`Retry-After` 86400) |
-| `invitation_closed` | 409 | Уже прийняте, відхилене, скасоване, або той, хто запросив, втратив право |
-| `invitation_expired` | 410 | Строк минув |
-| `already_member` | 409 | Ця адреса вже в об'єкті |
-| `email_not_verified` | 403 | Запрошує чи приймає акаунт без підтвердженої пошти |
-| `unknown_scope` | 400 | `scopeType` без обробника |
+| `invitation_not_found` | 404 | It does not exist, is someone else's, or the scope no longer exists |
+| `invitation_forbidden` | 403 | No right to invite or manage |
+| `invitation_limit` | 429 | Too many invitations today (`Retry-After` 86400) |
+| `invitation_closed` | 409 | Already accepted, declined or cancelled, or the inviter lost the right |
+| `invitation_expired` | 410 | The deadline passed |
+| `already_member` | 409 | This address is already in the scope |
+| `email_not_verified` | 403 | The inviting or accepting account has no confirmed email |
+| `unknown_scope` | 400 | A `scopeType` with no handler |
 
-Лист `invitation` (5 мов) іде не частіше разу на добу на адресу в об'єкті, хоч скільки разів запрошення створюють чи скасовують.
+The `invitation` email (5 languages) goes at most once a day per address per scope, however many times the invitation is created or cancelled.
 
 ## `Retry-After`
 
-Відповіді 429 (`account_locked`, `resend_too_soon`, `rate_limited`) мають заголовок `Retry-After` (секунди) і поле
-`retryAfter` у тілі.
+429 responses (`account_locked`, `resend_too_soon`, `rate_limited`) carry a `Retry-After` header (seconds) and a `retryAfter` field in the body.
 
-## Акаунт
+## Account
 
-| Метод | Шлях | Опис |
+| Method | Path | Description |
 |---|---|---|
-| POST | `/auth/register` | `{ email, password, locale?, acceptedVersions }`: `acceptedVersions` обов'язковий, якщо підключено legal (інакше `terms_not_accepted`); шле код або лінк. Відповідь 204 |
-| POST | `/auth/login` | `{ email, password }` → сесія |
-| POST | `/auth/google`, `/auth/apple` | `{ idToken, nonce?, acceptedVersions?, authorizationCode? }` → сесія. Apple: `nonce` обов'язковий (сире значення, у токені SHA-256), `authorizationCode` потрібен для відкликання при видаленні |
-| POST | `/auth/change-password` | `{ current, next }`, скидає інші сесії |
-| POST | `/auth/logout-all` | скидає всі сесії |
-| POST | `/auth/refresh` | `{ refreshToken }` → нова пара; повторне використання старого токена скасовує пристрій |
-| POST | `/auth/logout` | вихід із поточного пристрою |
+| POST | `/auth/register` | `{ email, password, locale?, acceptedVersions }`: `acceptedVersions` is required when legal is connected (otherwise `terms_not_accepted`); sends a code or link. Response 204 |
+| POST | `/auth/login` | `{ email, password }` → a session |
+| POST | `/auth/google`, `/auth/apple` | `{ idToken, nonce?, acceptedVersions?, authorizationCode? }` → a session. Apple: `nonce` is required (the raw value, SHA-256 in the token); `authorizationCode` is needed for revocation on deletion |
+| POST | `/auth/change-password` | `{ current, next }`, revokes the other sessions |
+| POST | `/auth/logout-all` | revokes all sessions |
+| POST | `/auth/refresh` | `{ refreshToken }` → a new pair; reusing an old token revokes the device |
+| POST | `/auth/logout` | sign out of the current device |
 | GET | `/me/sessions` | `[{ familyId, deviceName, ip, createdAt, lastUsedAt, current }]` |
-| DELETE | `/me/sessions/:familyId` | вихід з одного пристрою |
-| POST | `/me/sessions/revoke-others` | вихід з усіх, крім поточного |
-| GET | `/me/logins` | останні входи (успішні й невдалі) |
+| DELETE | `/me/sessions/:familyId` | sign out of one device |
+| POST | `/me/sessions/revoke-others` | sign out of all but the current one |
+| GET | `/me/logins` | recent sign-ins (successful and failed) |
 | PATCH | `/me` | `{ locale? }` |
-| POST | `/me/email` | `{ email, password?, social? }` (підтвердження особи як у видаленні), код/лінк іде на нову адресу |
-| POST | `/me/email/confirm` | `{ email, code }` або `{ email, token }` |
+| POST | `/me/email` | `{ email, password?, social? }` (identity proof as for deletion); a code/link goes to the new address |
+| POST | `/me/email/confirm` | `{ email, code }` or `{ email, token }` |
 | GET | `/me` | `{ id, email, emailVerified, locale, hasPassword }` |
-| POST | `/me/export` | `{ password?, social? }` → JSON формату `auth-core.export/1`: `user`, `identities`, `consents`, `loginHistory`, `data` (дані проєкту); без хешів і токенів. Тіло потрібне лише з `requireReauthForExport` |
-| DELETE | `/me` | `{ password? , social?: { provider, idToken, nonce? } }`: пароль, якщо `hasPassword`, інакше свіжий id-токен свого провайдера. Відповідь `200 { scheduledFor }`: дата остаточного стирання (пільговий період) або `null`, якщо стерто одразу. Усі сесії скасовуються |
+| POST | `/me/export` | `{ password?, social? }` → JSON in the `auth-core.export/1` format: `user`, `identities`, `consents`, `loginHistory`, `data` (project data); no hashes or tokens. The body is needed only with `requireReauthForExport` |
+| DELETE | `/me` | `{ password? , social?: { provider, idToken, nonce? } }`: the password if `hasPassword`, otherwise a fresh id token of their own provider. Response `200 { scheduledFor }`: the date of final erasure (grace period) or `null` if erased at once. All sessions are revoked |
 
-### Видалення з пільговим періодом
+### Deletion with a grace period
 
-З `deletionGraceMs > 0` `DELETE /me` лише планує стирання: сесії скасовуються, на пошту йде лист з датою.
-`POST /auth/login` (або соціальний вхід) до цієї дати скасовує видалення, у відповіді `deletionCancelled: true`
-і лист «видалення скасовано». Після дати вхід неможливий (як для неіснуючого акаунта), а остаточне
-стирання робить `AuthService.purgeDueDeletions()`, який проєкт запускає за розкладом.
+With `deletionGraceMs > 0`, `DELETE /me` only schedules the erasure: sessions are revoked and an email with the date goes out. `POST /auth/login` (or a social
+sign-in) before that date cancels the deletion; the response has `deletionCancelled: true` and a "deletion cancelled" email goes out. After the date,
+sign-in is impossible (as for a non-existent account), and the final erasure is done by `AuthService.purgeDueDeletions()`, which the project runs on a schedule.
 
 ### `AuthError.reason` → HTTP
 
@@ -173,30 +162,25 @@ Flutter-адаптер `auth_kit_dio` мапить `reason` на `AuthErrorCode`
 | `password_already_set`, `last_login_method` | 409 |
 | `not_found` | 404 |
 
-`SessionError.reason`: усе → 401. `reuse_detected` варто логувати як подію безпеки,
-`rotated_recently` клієнт обробляє повтором із новим токеном.
+`SessionError.reason`: all → 401. `reuse_detected` should be logged as a security event; the client handles `rotated_recently` by retrying with the new token.
 
-### Безпека, закладена в `AuthService`
+### Security built into `AuthService`
 
-- Однакова відповідь для невідомого email у `forgot-password`, `login`, верифікації.
-- Lockout за email після N невдач; успішний вхід і скидання пароля обнуляють лічильник.
-- Скидання пароля і зміна пароля скидають усі сесії.
-- Об'єднання з Google/Apple лише за підтвердженою провайдером поштою. Якщо в
-  акаунта пошта була непідтверджена, пароль знімається (захист від захоплення
-  акаунта попередньою реєстрацією на чужу пошту).
-- Видалення акаунта з паролем вимагає пароль. Для соціального акаунта
-  повторну автентифікацію (свіжий id-токен) має зробити адаптер проєкту.
-- Cooldown на повторну відправку тримається в пам'яті процесу: для кількох
-  інстансів додати `@nestjs/throttler` на ендпоінти.
+- The same response for an unknown email in `forgot-password`, `login` and verification.
+- Lockout per email after N failures; a successful sign-in and a password reset zero the counter.
+- A password reset and a password change revoke all sessions.
+- Linking with Google/Apple only on an email the provider verified. If the account's email was unconfirmed, the password is wiped (protection against
+  takeover through an earlier registration on someone else's email).
+- Deleting an account with a password requires the password. For a social account the project's adapter has to do the re-authentication (a fresh id token).
+- The resend cooldown is kept in process memory: with several instances, add `@nestjs/throttler` to the endpoints.
 
-## Розбіжності між проєктами (станом на 2026-12-26)
+## Differences between projects (as of 2026-12-26)
 
-| | Проєкт A | Проєкт B | Проєкт C |
+| | Project A | Project B | Project C |
 |---|---|---|---|
-| verify-email | код | токен | JWT-токен |
+| verify-email | code | token | JWT token |
 | reset | `verify-otp` + `reset-password` | `reset-password` | `reset-password` |
-| legal | `GET /legal/:kind` | `GET /legal`, `GET /legal/:type` | немає |
-| reaccept | `needsReaccept` у відповіді логіну | немає | немає |
+| legal | `GET /legal/:kind` | `GET /legal`, `GET /legal/:type` | none |
+| reaccept | `needsReaccept` in the sign-in response | none | none |
 
-Рішення: проєкт вмикає свій режим верифікації, легасі-шляхи лишаються
-до міграції.
+Decision: a project turns on its own verification mode, and legacy paths stay until migration.

@@ -1,31 +1,27 @@
 # CLAUDE.md
 
-NestJS-пакет `auth-core`. Дивись `README.md`, `docs/PLAN.md`, `docs/CONTRACT.md`.
+NestJS package `auth-core`. See `README.md`, `docs/PLAN.md`, `docs/CONTRACT.md`.
 
-## Правила
+## Rules
 
-- Жодного ORM в залежностях (`typeorm`, `prisma`). Усе, що торкається БД,
-  йде через порти в `src/ports/`. Пакет має працювати з TypeORM 0.3,
-  TypeORM 1.1 і Prisma.
-- `@nestjs/common`, `class-validator`, `class-transformer` лише як
-  `peerDependencies` (діапазони), щоб не тягнути другу копію в проєкт.
-- Сервіси без декораторів `@Injectable` і без DI-токенів: проєкт створює
-  їх у своєму провайдері. Так пакет не прив'язаний до структури модулів.
-- Виняток HTTP лише там, де це очевидно (`NotFoundException`,
-  `BadRequestException`). Для одноразових токенів кидається
-  `OneTimeTokenError` з `reason`, адаптер проєкту мапить на статус.
-- Помилки API англійською (клієнт перекладає).
-- Тести з in-memory реалізаціями портів, без моків-бібліотек.
-- Пароль, токени й коди не логувати. У БД лише HMAC-хеш.
+- No ORM in dependencies (`typeorm`, `prisma`). Anything that touches the database goes through the ports in `src/ports/`. The package must work
+  with TypeORM 0.3, TypeORM 1.1 and Prisma. The TypeORM adapter lives in the `auth-core/typeorm` subpath only.
+- `@nestjs/common`, `class-validator` and `class-transformer` are `peerDependencies` only (ranges), so the project does not pull a second copy.
+- Services have no `@Injectable` decorators and no DI tokens: the project creates them in its own providers, so the package does not depend on
+  the project's module layout.
+- HTTP exceptions only where obvious (`NotFoundException`, `BadRequestException`). One-time tokens throw `OneTimeTokenError` with a `reason`;
+  the project's adapter maps it to a status.
+- API errors are English `reason` keys; clients translate by key.
+- Tests use the in-memory port implementations, no mocking libraries.
+- Never log passwords, tokens or codes. The database holds only HMAC hashes.
 
 ## Git
 
-- Гілка за замовчуванням `main`.
-- Commit messages англійською, без AI-атрибуції (трейлера співавторства
-  і рядка "Generated with Claude Code").
-- Робочі проєкти не чіпати: міграція лише за прямою командою.
+- The default branch is `main`.
+- Commit messages in English, with no AI attribution (no co-author trailer, no "Generated with Claude Code" line).
+- Do not touch working projects: migrate only on a direct command.
 
-## Команди
+## Commands
 
 ```bash
 pnpm install
