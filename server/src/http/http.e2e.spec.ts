@@ -110,6 +110,13 @@ describe('HTTP layer', () => {
     await http().get('/me').set(bearer(next.body.accessToken)).expect(401);
   });
 
+  it('accepts a refresh token longer than an opaque one (a project may bridge its own JWTs)', async () => {
+    // A token that is not ours is a plain 401, not a 400 from the body validation
+    const long = `${'a'.repeat(300)}.${'b'.repeat(300)}.${'c'.repeat(300)}`;
+    await http().post('/auth/refresh').send({ refreshToken: long }).expect(401);
+    await http().post('/auth/refresh').send({ refreshToken: 'x'.repeat(5000) }).expect(400);
+  });
+
   it('reusing a rotated refresh token kills the whole session', async () => {
     await start();
     const s = await signUp();
