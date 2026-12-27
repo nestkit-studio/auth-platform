@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: server } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: server/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+  flutter:
+    runs-on: ubuntu-latest
+    needs: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: server/pnpm-lock.yaml }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - run: cd server && pnpm install --frozen-lockfile && pnpm build
+      - run: cd flutter && flutter pub get && flutter analyze && flutter test
+      - run: |
+          cd server
+          PORT=4010 ACCESS_TTL=2 node dist/testing/contract-server.js &
+          PORT=4011 DELETION_GRACE_MS=2592000000 node dist/testing/contract-server.js &
+          sleep 3
+          cd ../flutter/packages/auth_kit_dio
+          flutter pub get && flutter analyze
+          AUTH_KIT_E2E_URL=http://127.0.0.1:4010 AUTH_KIT_E2E_GRACE_URL=http://127.0.0.1:4011 flutter test
