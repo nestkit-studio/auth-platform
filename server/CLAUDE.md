@@ -1,11 +1,11 @@
 # CLAUDE.md
 
-NestJS package `auth-core`. See `README.md`, `docs/PLAN.md`, `docs/CONTRACT.md`.
+The server part of the npm package `auth-platform`. See `docs/server/README.md`, `docs/server/PLAN.md`, `docs/CONTRACT.md`.
 
 ## Rules
 
 - No ORM in dependencies (`typeorm`, `prisma`). Anything that touches the database goes through the ports in `src/ports/`. The package must work
-  with TypeORM 0.3, TypeORM 1.1 and Prisma. The TypeORM adapter lives in the `auth-core/typeorm` subpath only.
+  with TypeORM 0.3, TypeORM 1.1 and Prisma. The TypeORM adapter lives in the `auth-platform/typeorm` subpath only.
 - `@nestjs/common`, `class-validator` and `class-transformer` are `peerDependencies` only (ranges), so the project does not pull a second copy.
 - Services have no `@Injectable` decorators and no DI tokens: the project creates them in its own providers, so the package does not depend on
   the project's module layout.
@@ -25,7 +25,7 @@ NestJS package `auth-core`. See `README.md`, `docs/PLAN.md`, `docs/CONTRACT.md`.
 
 ```bash
 pnpm install
-pnpm typecheck
-pnpm test
-pnpm build
+pnpm run typecheck
+pnpm run test:server
+pnpm run build
 ```

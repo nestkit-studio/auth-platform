@@ -4,11 +4,11 @@ import { AuthClient, AuthClientError, MemoryTokenStorage } from '../src/index.js
 
 /**
  * Runs the TypeScript client against a live auth-core server (in-memory stores):
- *   cd ../server && pnpm build && PORT=4010 ACCESS_TTL=2 node dist/testing/contract-server.js
- *   AUTH_CLIENT_E2E_URL=http://127.0.0.1:4010 pnpm test
+ *   cd ../server && pnpm build && PORT=4010 ACCESS_TTL=2 node dist/server/testing/contract-server.js
+ *   AUTH_E2E_URL=http://127.0.0.1:4010 pnpm test
  * Skipped without the variable.
  */
-const url = process.env.AUTH_CLIENT_E2E_URL;
+const url = process.env.AUTH_E2E_URL;
 const PASSWORD = 'correct-horse-battery';
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1e6)}`;
 
@@ -24,7 +24,7 @@ const reasonOf = async (p: Promise<unknown>) => {
   assert.fail('expected the call to fail');
 };
 
-describe('against a live server', { skip: url ? false : 'set AUTH_CLIENT_E2E_URL to run' }, () => {
+describe('against a live server', { skip: url ? false : 'set AUTH_E2E_URL to run' }, () => {
   const client = (deviceId = `web-${unique()}`) => {
     const storage = new MemoryTokenStorage();
     let expired = 0;

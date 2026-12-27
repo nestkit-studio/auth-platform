@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-TypeScript package `auth-client`. See `README.md`; the contract is `../server/docs/CONTRACT.md`.
+The web client, published as `auth-platform/client`. See `docs/web/README.md`; the contract is `docs/CONTRACT.md`.
 
 ## Rules
 
@@ -9,7 +9,7 @@ TypeScript package `auth-client`. See `README.md`; the contract is `../server/do
 - Sign-in calls store tokens and return `{ deletionCancelled }`; they never return tokens.
 - A 401 refreshes only when the reason is absent or `unauthorized`. Credential routes never refresh. One refresh in flight at a time.
 - A refresh ends the session only on a definite refusal (not a 5xx, a 429 or no network).
-- Tests: a scripted `fetch` for units; end-to-end against `contract-server` when `AUTH_CLIENT_E2E_URL` is set.
+- Tests: a scripted `fetch` for units; end-to-end against `contract-server` when `AUTH_E2E_URL` is set.
 - A contract change goes in one commit with the server and the Flutter client.
 
 ## Git
@@ -21,6 +21,6 @@ TypeScript package `auth-client`. See `README.md`; the contract is `../server/do
 
 ```bash
 pnpm install
-pnpm test
-pnpm build
+pnpm run test:web
+pnpm run build
 ```

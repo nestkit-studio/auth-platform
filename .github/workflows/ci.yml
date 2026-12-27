@@ -6,53 +6,37 @@ on:
   pull_request:
 
 jobs:
-  server:
+  npm:
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: server } }
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
         with: { version: 11 }
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: pnpm, cache-dependency-path: server/pnpm-lock.yaml }
+        with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm build
+      - run: pnpm run typecheck
+      - run: pnpm run test:server
+      - run: pnpm run build
+      - run: |
+          PORT=4010 ACCESS_TTL=2 node dist/server/testing/contract-server.js &
+          sleep 3
+          AUTH_E2E_URL=http://127.0.0.1:4010 pnpm run test:web
   flutter:
     runs-on: ubuntu-latest
-    needs: server
+    needs: npm
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
         with: { version: 11 }
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: pnpm, cache-dependency-path: server/pnpm-lock.yaml }
+        with: { node-version: 22, cache: pnpm }
       - uses: subosito/flutter-action@v2
-        with: { flutter-version: 3.44.1, channel: stable }   # the version the packages are tested with
-      - run: cd server && pnpm install --frozen-lockfile && pnpm build
-      - run: cd flutter && flutter pub get && flutter analyze
+        with: { flutter-version: 3.44.1, channel: stable }   # the version the package is tested with
+      - run: pnpm install --frozen-lockfile && pnpm run build
+      - run: flutter pub get && flutter analyze
       - run: |
-          cd server
-          PORT=4010 ACCESS_TTL=2 node dist/testing/contract-server.js &
-          PORT=4011 DELETION_GRACE_MS=2592000000 node dist/testing/contract-server.js &
+          PORT=4010 ACCESS_TTL=2 node dist/server/testing/contract-server.js &
+          PORT=4011 DELETION_GRACE_MS=2592000000 node dist/server/testing/contract-server.js &
           sleep 3
-          cd ../flutter
-          AUTH_KIT_E2E_URL=http://127.0.0.1:4010 AUTH_KIT_E2E_GRACE_URL=http://127.0.0.1:4011 flutter test
-  web:
-    runs-on: ubuntu-latest
-    needs: server
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with: { version: 11 }
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: pnpm, cache-dependency-path: "server/pnpm-lock.yaml\nweb/pnpm-lock.yaml" }
-      - run: cd server && pnpm install --frozen-lockfile && pnpm build
-      - run: cd web && pnpm install --frozen-lockfile && pnpm test
-      - run: |
-          cd server
-          PORT=4010 ACCESS_TTL=2 node dist/testing/contract-server.js &
-          sleep 3
-          cd ../web
-          AUTH_CLIENT_E2E_URL=http://127.0.0.1:4010 pnpm test
+          AUTH_E2E_URL=http://127.0.0.1:4010 AUTH_E2E_GRACE_URL=http://127.0.0.1:4011 flutter test
