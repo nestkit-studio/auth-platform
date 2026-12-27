@@ -1,4 +1,4 @@
-import 'package:auth_kit/auth_kit.dart';
+import '../core.dart';
 import 'package:dio/dio.dart';
 
 /// Maps a transport failure to [AuthKitException]. The server body carries

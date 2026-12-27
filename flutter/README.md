@@ -67,17 +67,17 @@ email change, export, deletion), `LegalFooter`, `VerifyEmailBanner`. Translation
   `acceptedVersions`.
 - **Return path after sign-in:** `PendingRedirect` accepts only in-app paths, so a crafted link cannot open an outside URL.
 
-## Packages alongside
+## What is inside the one package
 
-| Package | What for |
+| Part | What for |
 |---|---|
-| `packages/auth_kit_dio` | `DioAuthBackend`: all the ports on top of Dio per the `auth-core` contract, one refresh attempt per burst of 401s, an error mapper (`reason` from the body, the status as a fallback), and `AuthKitConfig` (one config instead of glue code) |
-| `packages/auth_kit_platform` | `LocalAuthAuthenticator`, `PlatformSocialSource` (Google/Apple), `SecureSessionStorage`, `SecureBiometricPreferenceStore` |
+| Core (`lib/src/...`): controllers, ports, screens, strings | The skeleton: logic without UI, screens you can skin, the translations |
+| Dio backend (`lib/src/dio`) | `DioAuthBackend`: all the ports on top of Dio per the `auth-core` contract, one refresh attempt per burst of 401s, an error mapper (`reason` from the body, the status as a fallback), and `AuthKitConfig` (one config instead of glue code) |
+| Platform adapters (`lib/src/platform`) | `LocalAuthAuthenticator`, `PlatformSocialSource` (Google/Apple), `SecureSessionStorage`, `SecureBiometricPreferenceStore` |
 
-```yaml
-auth_kit_dio:
-  git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.10.3, path: flutter/packages/auth_kit_dio }
-```
+Everything is one import: `import 'package:auth_kit/auth_kit.dart';`. The package depends on `dio`, `local_auth`, `google_sign_in`, `sign_in_with_apple`,
+`flutter_secure_storage` and `crypto`, so an app that never uses biometrics or social sign-in still carries those plugins (they do nothing until you call them).
+The controllers and screens themselves do not use Dio or the plugins: they talk to ports, so you can implement the backend or the platform side yourself.
 
 ## Wiring (a Riverpod example)
 
@@ -100,18 +100,18 @@ dependencies:
   auth_kit:
     git:
       url: https://github.com/nestkit-studio/auth-platform.git
-      ref: v0.10.3
+      ref: v0.12.0
       path: flutter
 ```
 
 The repo is private: CI needs access (a PAT or a deploy key).
 
-The kit does not import the platform plugins (`google_sign_in`, `sign_in_with_apple`, `local_auth`). The app implements `SocialCredentialSource`,
-`BiometricAuthenticator` and `BiometricPreferenceStore` on top of them, or takes `auth_kit_platform`.
+The controllers talk to ports (`SocialCredentialSource`, `BiometricAuthenticator`, `BiometricPreferenceStore`), not to the plugins. The platform adapters in this package implement those ports
+on top of `google_sign_in`, `sign_in_with_apple` and `local_auth`; use them or write your own.
 
 ## End-to-end contract check
 
-`packages/auth_kit_dio/test/contract_e2e_test.dart` runs `DioAuthBackend` against a live `auth-core` server (registration, verification, transparent refresh,
+`test/dio/contract_e2e_test.dart` runs `DioAuthBackend` against a live `auth-core` server (registration, verification, transparent refresh,
 devices, password and email change, reset, deletion, and more: 14 scenarios in total). How to start the server: `server/README.md`. Without the
 `AUTH_KIT_E2E_URL` variable the test is skipped.
 

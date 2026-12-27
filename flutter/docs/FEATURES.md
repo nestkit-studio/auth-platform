@@ -3,15 +3,16 @@
 State on 2026-12-27, version 0.9.0 (monorepo `auth-platform`, one version with `server/`). A reference of "what the packages can do now". Plan and what is not
 done: `PLAN.md`. Backend counterpart: `server/` (package `auth-core`, the contract in `server/docs/CONTRACT.md`).
 
-Three Flutter packages in one repo. The sub-packages depend on `auth_kit` by git tag, and the versions move together (`scripts/release.sh` in the repo root).
+One Flutter package, `auth_kit`, with one import (`package:auth_kit/auth_kit.dart`). It shares its version with the server and the web client (`scripts/release.sh` in the repo root).
 
-| Package | Dependencies | What for |
+| Part | Where | What for |
 |---|---|---|
-| `auth_kit` | `flutter` only | Controllers, ports, screens, translations |
-| `packages/auth_kit_dio` | `auth_kit`, `dio` | A ready Dio backend, refresh, the error mapper, `AuthKitConfig` |
-| `packages/auth_kit_platform` | `auth_kit`, `auth_kit_dio`, `local_auth`, `google_sign_in`, `sign_in_with_apple`, `flutter_secure_storage`, `crypto` | Wrappers around the platform plugins |
+| Core | `lib/src` | Controllers, ports, screens, translations. Uses only `flutter` |
+| Dio backend | `lib/src/dio` | A ready backend on Dio, refresh, the error mapper, `AuthKitConfig` |
+| Platform adapters | `lib/src/platform` | Wrappers around `local_auth`, `google_sign_in`, `sign_in_with_apple`, `flutter_secure_storage` |
 
-`auth_kit` does not depend on `provider`, `riverpod`, `go_router` or `dio`: it can be connected to a project with any state management through a thin adapter.
+The package depends on `dio` and those plugins, but the core never imports them (it talks to ports), and it does not depend on `provider`, `riverpod` or `go_router`: it connects to a project
+with any state management through a thin adapter.
 
 ## Controllers (`auth_kit`)
 
@@ -58,7 +59,7 @@ Ready Material screens: `LoginScreen`, `RegisterScreen`, `VerifyEmailScreen`, `R
   checks that every language has every key.
 - Password fields: a show toggle, no suggestions or autocorrect, `autofillHints`, `AutofillGroup`.
 
-## `auth_kit_dio`
+## Dio backend (`lib/src/dio`)
 
 - **`DioAuthBackend`** implements all the backend ports per the `auth-core` contract; the `X-Device-Id` and `X-Device-Name` headers; it puts the tokens from
   responses into `SessionStorage`.
@@ -70,18 +71,16 @@ Ready Material screens: `LoginScreen`, `RegisterScreen`, `VerifyEmailScreen`, `R
 - **`captchaToken` callback** (0.10.0): your captcha widget's token goes in `X-Captcha-Token` for register, login, forgot-password and resend.
 - `SessionStorage`, `MemorySessionStorage`, `TokenPair`, `AnonymousConsentBackend`.
 
-## `auth_kit_platform`
+## Platform adapters (`lib/src/platform`)
 
 `LocalAuthAuthenticator` and `SecureBiometricPreferenceStore` (biometrics), `SecureSessionStorage` (keystore), `PlatformSocialSource` (Google/Apple; Apple
 gets the SHA-256 of the nonce, the backend the raw value, and `authorizationCode` is passed for revocation).
 
 ## Tests
 
-- `auth_kit`: 135 (controllers, screens, translations, widget tests).
-- `auth_kit_dio`: 32 plus 14 end-to-end against a live `auth-core` server (12 + 2: consents, sign-in methods, lockout with `Retry-After`, grace-period
-  deletion, export; skipped without `AUTH_KIT_E2E_URL` and `AUTH_KIT_E2E_GRACE_URL`). Invitations have no end-to-end scenario yet.
-- `auth_kit_platform`: 2.
-- `flutter analyze` is clean in all three.
+- 184 tests (controllers, screens, translations, widgets, the Dio backend with a scripted server, secure storage), `flutter analyze` clean.
+- 16 more are end-to-end against a live `auth-core` server (consents, sign-in methods, lockout with `Retry-After`, grace-period deletion, export, passwordless, two-step sign-in); they are skipped
+  without `AUTH_KIT_E2E_URL` and `AUTH_KIT_E2E_GRACE_URL`. Invitations have no end-to-end scenario yet.
 
 ## Deletion and export
 
@@ -100,7 +99,7 @@ gets the SHA-256 of the nonce, the backend the raw value, and `authorizationCode
 
 ## Config, footer, banner, links, invitations (0.7.0)
 
-- **`AuthKitConfig` → `AuthKit`** (`auth_kit_dio`): the address, paths (`AuthEndpoints`: a prefix and per-route overrides), headers, a `Dio` hook, texts,
+- **`AuthKitConfig` → `AuthKit`** (Dio backend): the address, paths (`AuthEndpoints`: a prefix and per-route overrides), headers, a `Dio` hook, texts,
   password length, the OAuth scheme, the footer's document types.
 - **`LegalFooter`** ("By continuing you agree to: …" and links), **`VerifyEmailBanner`** + `ResendVerificationController` (a pause between emails).
 - **`PendingRedirect`** (return after sign-in, in-app paths only) and **`AuthLinkParser`** (`EmailTokenLink` for email confirmation and password reset,

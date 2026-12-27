@@ -44,7 +44,7 @@ The full list: `FEATURES.md`. In short:
 - **Security:** a password policy with a breach check, rate limits, identical responses, re-authentication, events without secrets.
 - **Infrastructure:** the Nest HTTP layer, emails in 5 languages, TypeORM stores and a Postgres migration, error texts by key, `contract-server` for
   checking clients.
-- **Flutter:** controllers, screens and translations (`AuthSlots`, `AuthStrings`), `auth_kit_dio`, `auth_kit_platform`. Details: `../../flutter/docs/PLAN.md`.
+- **Flutter:** controllers, screens and translations (`AuthSlots`, `AuthStrings`), the Dio backend with `AuthKitConfig`, and the platform adapters, all in the single package `auth_kit`. Details: `../../flutter/docs/PLAN.md`.
 
 ## What next
 

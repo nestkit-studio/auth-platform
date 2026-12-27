@@ -7,7 +7,7 @@ sessions, legal documents and consents, account deletion and data export, invita
 |---|---|---|
 | [`server/`](server/README.md) | NestJS, ORM-agnostic (ports and adapters). Contract: [`server/docs/CONTRACT.md`](server/docs/CONTRACT.md) | `auth-core` |
 | [`web/`](web/README.md) | Dependency-free TypeScript client for browsers and Node: sign-in, refresh, two-step sign-in, legal, consents, invitations | `auth-client` |
-| [`flutter/`](flutter/README.md) | Headless controllers, ready-made skinnable screens, a Dio adapter, platform plugins | `auth_kit`, `auth_kit_dio`, `auth_kit_platform` |
+| [`flutter/`](flutter/README.md) | Headless controllers, ready-made skinnable screens, a Dio backend with one-object setup, platform adapters (biometrics, Google/Apple, secure storage): all in one package | `auth_kit` |
 
 One version for the whole repo (`scripts/release.sh X.Y.Z`, tag `vX.Y.Z`).
 
@@ -17,21 +17,19 @@ The repo is private: CI and Docker need access (a PAT or a deploy key).
 
 ```bash
 # NestJS (pnpm-workspace.yaml needs: allowBuilds: { auth-core: true })
-pnpm add "github:nestkit-studio/auth-platform#v0.10.3&path:/server"
+pnpm add "github:nestkit-studio/auth-platform#v0.12.0&path:/server"
 ```
 
 ```bash
 # Web (pnpm-workspace.yaml needs: allowBuilds: { auth-client: true })
-pnpm add "github:nestkit-studio/auth-platform#v0.10.3&path:/web"
+pnpm add "github:nestkit-studio/auth-platform#v0.12.0&path:/web"
 ```
 
 ```yaml
-# Flutter: all three `ref` values must be the same
+# Flutter: one package
 dependencies:
   auth_kit:
-    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.10.3, path: flutter }
-  auth_kit_dio:
-    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.10.3, path: flutter/packages/auth_kit_dio }
+    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.12.0, path: flutter }
 ```
 
 Step by step: [`server/docs/INTEGRATION.md`](server/docs/INTEGRATION.md) and [`flutter/docs/INTEGRATION.md`](flutter/docs/INTEGRATION.md).
@@ -44,8 +42,8 @@ cd server && pnpm install && pnpm test && pnpm build
 PORT=4010 ACCESS_TTL=2 node dist/testing/contract-server.js &                 # a real server on in-memory stores
 PORT=4011 DELETION_GRACE_MS=2592000000 node dist/testing/contract-server.js &
 cd ../web && AUTH_CLIENT_E2E_URL=http://127.0.0.1:4010 pnpm test   # includes end-to-end tests
-cd ../flutter && flutter test && cd packages/auth_kit_dio \
-  && AUTH_KIT_E2E_URL=http://127.0.0.1:4010 AUTH_KIT_E2E_GRACE_URL=http://127.0.0.1:4011 flutter test
+cd ../flutter \
+  && AUTH_KIT_E2E_URL=http://127.0.0.1:4010 AUTH_KIT_E2E_GRACE_URL=http://127.0.0.1:4011 flutter test   # unit tests plus the end-to-end ones
 ```
 
 A contract change is one commit: `server/docs/CONTRACT.md`, the server, the client and the end-to-end tests together.

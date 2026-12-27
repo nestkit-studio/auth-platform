@@ -1,5 +1,4 @@
-import 'package:auth_kit_dio/auth_kit_dio.dart';
-import 'package:auth_kit_platform/auth_kit_platform.dart';
+import 'package:auth_kit/auth_kit.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 

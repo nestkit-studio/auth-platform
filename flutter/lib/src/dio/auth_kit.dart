@@ -1,4 +1,4 @@
-import 'package:auth_kit/auth_kit.dart';
+import '../core.dart';
 import 'package:dio/dio.dart';
 
 import 'dio_auth_backend.dart';

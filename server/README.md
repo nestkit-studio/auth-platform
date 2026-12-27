@@ -36,7 +36,7 @@ The package knows nothing about tables. Storage goes through ports that each pro
 The repo is private; the package installs from git by tag:
 
 ```json
-"auth-core": "github:nestkit-studio/auth-platform#v0.10.3&path:/server"
+"auth-core": "github:nestkit-studio/auth-platform#v0.12.0&path:/server"
 ```
 
 `prepare` builds `dist` on install (pnpm needs `allowBuilds: { auth-core: true }`). Docker and CI need access to the private repo: a PAT or a
@@ -124,13 +124,13 @@ Implement `scheduleDeletion`, `cancelDeletion` and `findDueForDeletion` in `User
 ## Contract tests for clients
 
 `dist/testing/contract-server.js` starts a real HTTP server on in-memory stores (with `GET /__test/mail` to fetch a code from an email). Clients run an
-end-to-end scenario against it; the Flutter adapter (`flutter/packages/auth_kit_dio/test/contract_e2e_test.dart`) does: registration, verification,
+end-to-end scenario against it; the Flutter package (`flutter/test/dio/contract_e2e_test.dart`) does: registration, verification,
 transparent refresh, sessions, password and email change, reset, deletion.
 
 ```bash
 pnpm build && PORT=4010 ACCESS_TTL=2 node dist/testing/contract-server.js
-# in flutter/packages/auth_kit_dio:
-AUTH_KIT_E2E_URL=http://127.0.0.1:4010 flutter test test/contract_e2e_test.dart
+# in flutter/:
+AUTH_KIT_E2E_URL=http://127.0.0.1:4010 flutter test test/dio/contract_e2e_test.dart
 ```
 
 The same server and scenario can check a future Laravel implementation: the client does not change, only the address does.

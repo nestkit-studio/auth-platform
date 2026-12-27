@@ -1,4 +1,0 @@
-# Local development inside the monorepo; ignored when installed as a git dependency.
-dependency_overrides:
-  auth_kit:
-    path: ../..

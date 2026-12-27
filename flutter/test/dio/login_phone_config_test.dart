@@ -1,4 +1,4 @@
-import 'package:auth_kit_dio/auth_kit_dio.dart';
+import 'package:auth_kit/auth_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

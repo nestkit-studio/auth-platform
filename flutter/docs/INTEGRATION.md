@@ -13,14 +13,15 @@ A step-by-step guide. What the packages can do: `FEATURES.md`. The backend count
 ```yaml
 dependencies:
   auth_kit:
-    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.10.3, path: flutter }
-  auth_kit_dio:
-    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.10.3, path: flutter/packages/auth_kit_dio }
-  auth_kit_platform:        # only if you need biometrics, Google/Apple, secure storage
-    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.10.3, path: flutter/packages/auth_kit_platform }
+    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.12.0, path: flutter }
 ```
 
-**All three `ref` values must be the same**, otherwise `pub` cannot resolve the dependencies. Update them together.
+One package, one import: `import 'package:auth_kit/auth_kit.dart';`. It brings `dio`, `local_auth`, `google_sign_in`, `sign_in_with_apple`, `flutter_secure_storage`
+and `crypto` with it; an app that does not use biometrics or social sign-in still links those plugins but they do nothing until called. Platform setup (Face ID key, the
+Sign in with Apple capability, Google client ids) is needed only for the features you use.
+
+**Coming from `auth_kit_dio` / `auth_kit_platform` (0.10 and older):** delete those two dependencies, keep `auth_kit` with the new `ref`, and replace the imports
+`package:auth_kit_dio/auth_kit_dio.dart` and `package:auth_kit_platform/auth_kit_platform.dart` by `package:auth_kit/auth_kit.dart`. Names and behaviour are unchanged.
 
 ## 1a. One config instead of glue code (0.7.0)
 
@@ -343,11 +344,11 @@ reCAPTCHA).
 ## 10. Tests
 
 Controllers are tested without a network through port fakes (`test/fakes.dart` in the repo is an example). For an integration check against a real backend:
-start `contract-server` from `server/` and run the `auth_kit_dio` tests with `AUTH_KIT_E2E_URL` (see the root README).
+start `contract-server` from `server/` and run `flutter test` with `AUTH_KIT_E2E_URL` (see the root README): the end-to-end tests in `test/dio` then run too.
 
 ## 11. Checklist
 
-- [ ] All three packages have the same `ref`.
+- [ ] The `auth_kit` dependency points at the `ref` you tested.
 - [ ] `device.id` is stable between launches (stored, not generated each time): the "new device" emails depend on it.
 - [ ] No logging of request bodies or authorisation headers.
 - [ ] `onSessionExpired` leads to sign-in and clears the app's state.
@@ -358,8 +359,8 @@ start `contract-server` from `server/` and run the `auth_kit_dio` tests with `AU
 
 ## 12. FAQ
 
-**`version solving failed ... auth_kit_dio from git is forbidden`.** Different `ref` values in `auth_kit`, `auth_kit_dio`, `auth_kit_platform`. Make
-them the same.
+**`version solving failed ... auth_kit_dio` or `auth_kit_platform` after updating.** Those packages no longer exist: remove them from `pubspec.yaml` and import everything from
+`package:auth_kit/auth_kit.dart`.
 
 **Right after sign-in everything is a 401.** `baseUrl` has no scheme, or the device clock is far off (the JWT has a 5-second tolerance); also check that
 `DioAuthBackend` got the same `Dio` you use afterwards.

@@ -44,7 +44,7 @@ on the client and throttling on the server.
 ## Error format
 
 An error body: `{ "reason": "<key>", "retryAfter"?: number, "message"?: string }`. **`reason` is a key**: the client translates by it. `message` appears only when
-the project turns on `errorMessages` (an English text under the same key, which can be overridden). The Flutter adapter `auth_kit_dio` maps `reason` to
+the project turns on `errorMessages` (an English text under the same key, which can be overridden). The Flutter package `auth_kit` (its Dio backend) maps `reason` to
 `AuthErrorCode`, and the HTTP status stays a fallback. Successful sign-in, verification and social sign-in responses return `{ accessToken, refreshToken }`.
 
 ## Legal v2

@@ -1,6 +1,6 @@
 {
   "name": "auth-client",
-  "version": "0.10.3",
+  "version": "0.12.0",
   "private": true,
   "description": "Browser and Node client for the auth-core contract: sign-in, refresh, two-step sign-in, legal, consents. No dependencies.",
   "type": "module",

@@ -13,8 +13,8 @@ Updated 2026-12-27. The overall plan, the contract and the differences between p
   `SocialBackend`, `AccountBackend`, `SocialCredentialSource`, `BiometricAuthenticator`, `BiometricPreferenceStore`.
 - `SessionsController` (devices, sign-in history, password change, sign out), language and email change in `AccountController`.
 - `AuthStrings` + `AuthSlots` + screens: Login, Register, VerifyEmail, ResetPassword, Legal, TermsReaccept, BiometricGate.
-- `packages/auth_kit_dio`: `DioAuthBackend`, the refresh interceptor, the error mapper.
-- `packages/auth_kit_platform`: local_auth, Google/Apple, secure storage.
+- The Dio backend (`lib/src/dio`): `DioAuthBackend`, the refresh interceptor, the error mapper. The platform adapters (`lib/src/platform`): local_auth, Google/Apple, secure storage.
+- 0.12.0: **one package**: `auth_kit_dio` and `auth_kit_platform` were merged into `auth_kit` (one dependency, one import, no matching `ref` rules).
 - 0.4.0: nonce and `authorizationCode` for Apple, `SocialProof` for deletion and email change, the codes `termsRequired`/`reauthRequired`/`passwordBreached`,
   `SocialButtons`, `SecurityScreen`, `AccountScreen`, `AuthStrings.forLocale` (en/uk/pl/de/cs), password fields with a toggle and autofill, errors without request data.
 - 0.5.0: grace-period deletion (`scheduledDeletion`, `onDeletionCancelled`), export by POST with identity proof.
@@ -42,6 +42,6 @@ the kit has gone through the other two and there is a separate command.
 
 1. ~~How to distribute~~: one private monorepo `nestkit-studio/auth-platform`, a git dependency with `path:`.
 2. Is `LinkVerify` needed on mobile if the app has no deep links? (`AuthLinkParser` now reads the links; the app still has to receive them.)
-3. ~~`auth_kit_dio` in the same repo~~: solved, it lives in `packages/`.
+3. ~~`auth_kit_dio` in the same repo~~: solved; later all three packages became one.
 4. Which document types are required for re-acceptance in each project?
 5. Does re-acceptance block the app entirely, or is a banner enough?
