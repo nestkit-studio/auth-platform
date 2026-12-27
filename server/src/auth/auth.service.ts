@@ -34,6 +34,7 @@ export type AuthErrorReason =
   | 'password_breached'
   | 'resend_too_soon'
   | 'social_email_unverified'
+  | 'social_token_invalid'
   | 'social_unavailable'
   | 'wrong_password'
   | 'reauth_required'
@@ -673,7 +674,13 @@ export class AuthService {
   ): Promise<AuthSession> {
     const verifier = this.d.social?.[provider];
     if (!verifier) throw new AuthError('social_unavailable');
-    const profile = await verifier.verify(idToken, { nonce: opts.nonce });
+    let profile;
+    try {
+      profile = await verifier.verify(idToken, { nonce: opts.nonce });
+    } catch {
+      // A malformed, expired or foreign token is the caller's problem, not a server fault
+      throw new AuthError('social_token_invalid');
+    }
     if (!profile.emailVerified) throw new AuthError('social_email_unverified');
 
     const linked = await this.d.users.findByIdentity(provider, profile.providerUserId);

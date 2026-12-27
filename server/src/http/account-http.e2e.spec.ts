@@ -81,6 +81,12 @@ describe('consents and login methods over HTTP', () => {
     expect(byCat).toMatchObject({ analytics: true, ads: false });
   });
 
+  it('a token the provider rejects is a 401 with a reason, not a server error', async () => {
+    await start();
+    const res = await http().post('/auth/google').send({ idToken: 'not-a-known-token' }).expect(401);
+    expect(res.body.reason).toBe('social_token_invalid');
+  });
+
   it('login methods, set password for a social account, unlink', async () => {
     await start();
     const session = await auth.socialLogin('google', 'g-token');

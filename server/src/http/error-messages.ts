@@ -28,6 +28,7 @@ export const DEFAULT_ERROR_MESSAGES: Record<ErrorReason, string> = {
   password_breached: 'This password appeared in a data breach. Choose another.',
   resend_too_soon: 'Please wait before asking for another code.',
   social_email_unverified: 'The email of this account is not verified by the provider.',
+  social_token_invalid: 'The sign-in token is not valid. Try again.',
   social_unavailable: 'This sign-in method is not available.',
   wrong_password: 'The password is wrong.',
   reauth_required: 'Confirm it is you to continue.',

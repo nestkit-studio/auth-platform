@@ -77,6 +77,7 @@ void main() {
     }
 
     expect(await codeOf((_) => errResp(401, 'invalid_credentials')), AuthErrorCode.unauthorized);
+    expect(await codeOf((_) => errResp(401, 'social_token_invalid')), AuthErrorCode.unauthorized);
     expect(await codeOf((_) => errResp(403, 'email_not_verified')), AuthErrorCode.emailNotVerified);
     expect(await codeOf((_) => errResp(429, 'account_locked')), AuthErrorCode.rateLimited);
     expect(await codeOf((_) => errResp(409)), AuthErrorCode.conflict);

@@ -21,6 +21,7 @@ export const AUTH_ERROR_STATUS: Record<AuthErrorReason, number> = {
   password_breached: 400,
   invalid_code: 400,
   social_email_unverified: 400,
+  social_token_invalid: 401,
   terms_not_accepted: 400,
   email_unchanged: 400,
   unsupported_locale: 400,

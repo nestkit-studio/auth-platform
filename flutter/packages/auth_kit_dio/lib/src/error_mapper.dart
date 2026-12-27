@@ -27,7 +27,7 @@ AuthKitException mapDioError(Object error) {
     'invalid_code' => AuthErrorCode.invalidCode,
     'expired_code' => AuthErrorCode.expiredCode,
     'too_many_attempts' || 'account_locked' || 'resend_too_soon' || 'rate_limited' => AuthErrorCode.rateLimited,
-    'invalid_credentials' || 'wrong_password' || 'revoked' || 'reuse_detected' || 'rotated_recently' || 'invalid' =>
+    'invalid_credentials' || 'wrong_password' || 'social_token_invalid' || 'revoked' || 'reuse_detected' || 'rotated_recently' || 'invalid' =>
       AuthErrorCode.unauthorized,
     'terms_not_accepted' => AuthErrorCode.termsRequired,
     'last_login_method' => AuthErrorCode.lastLoginMethod,
