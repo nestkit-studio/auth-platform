@@ -1,6 +1,6 @@
 name: auth_kit
 description: Skin-agnostic auth and legal flows (verify email, reset password, legal docs, terms re-accept) for Flutter apps. No Provider/Riverpod dependency.
-version: 0.11.0
+version: 0.10.3
 publish_to: none
 
 environment:

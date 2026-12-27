@@ -13,11 +13,11 @@ A step-by-step guide. What the packages can do: `FEATURES.md`. The backend count
 ```yaml
 dependencies:
   auth_kit:
-    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.11.0, path: flutter }
+    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.10.3, path: flutter }
   auth_kit_dio:
-    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.11.0, path: flutter/packages/auth_kit_dio }
+    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.10.3, path: flutter/packages/auth_kit_dio }
   auth_kit_platform:        # only if you need biometrics, Google/Apple, secure storage
-    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.11.0, path: flutter/packages/auth_kit_platform }
+    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.10.3, path: flutter/packages/auth_kit_platform }
 ```
 
 **All three `ref` values must be the same**, otherwise `pub` cannot resolve the dependencies. Update them together.
