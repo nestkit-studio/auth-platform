@@ -160,6 +160,8 @@ class AuthKit {
 
   SessionsController sessions() => SessionsController(backend: backend, minPasswordLength: config.minPasswordLength);
 
+  PasswordlessController passwordless() => PasswordlessController(backend: backend, resendCooldown: config.verifyResendCooldown);
+
   InvitationsController invitations() => InvitationsController(backend: backend);
 
   /// Signed-in consent choices.

@@ -238,6 +238,21 @@ runNudges() { return nudges.run(); }
 - Pass `nudges.eraseUser` to your `AccountDeletionHook` and `nudges.history` to `exporter`.
 - A rule's `deliver` may return `false` to say nothing needed sending; the slot is given back.
 
+### Passwordless sign-in (0.11.0)
+
+```ts
+new AuthService(deps, {
+  verification: 'code',                        // or 'link' with linkBase.login: 'https://app.example.com/auth/login'
+  passwordless: { signUp: true, ttlMs: 10 * 60_000 },   // signUp: false (or omit it) lets only existing accounts in
+  botProtection: ['passwordless', 'register'],
+});
+```
+
+- Add `login-code` to your mail checks: the template exists in all five languages. In link mode the app must open `login?token=…` and call `loginWithToken`.
+- `TokenStore.delete` must tell whether it deleted a row (`affected > 0`); the TypeORM store does. A store that returns `void` leaves a race where two parallel
+  requests with one code both succeed.
+- Passwordless accounts have `passwordHash: null`: they can later add a password (`setPassword`) like social ones.
+
 ### Bot protection (0.10.0)
 
 ```ts

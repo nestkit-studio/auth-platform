@@ -52,8 +52,9 @@ export class TypeOrmTokenStore implements TokenStore {
     await this.ds.getRepository<TokenRowShape>(TokenRow).increment({ subject, purpose }, 'attempts', 1);
   }
 
-  async delete(subject: string, purpose: string): Promise<void> {
-    await this.ds.getRepository<TokenRowShape>(TokenRow).delete({ subject, purpose });
+  async delete(subject: string, purpose: string): Promise<boolean> {
+    const res = await this.ds.getRepository<TokenRowShape>(TokenRow).delete({ subject, purpose });
+    return res.affected === undefined || res.affected === null ? true : res.affected > 0;
   }
 }
 

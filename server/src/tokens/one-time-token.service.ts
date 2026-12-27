@@ -52,7 +52,11 @@ export class OneTimeTokenService {
     return token;
   }
 
-  async verifyCode(subject: string, purpose: string, code: string): Promise<void> {
+  /**
+   * З `keep: true` успішна перевірка не видаляє запис: так можна спершу перевірити решту умов (згода на документи),
+   * а тоді `discard`. Невдала спроба все одно рахується.
+   */
+  async verifyCode(subject: string, purpose: string, code: string, keep = false): Promise<void> {
     const record = await this.store.find(subject, purpose);
     if (!record) throw new OneTimeTokenError('invalid');
     if (record.attempts >= this.maxAttempts) {
@@ -67,15 +71,21 @@ export class OneTimeTokenService {
       await this.store.incrementAttempts(subject, purpose);
       throw new OneTimeTokenError('invalid');
     }
+    if (!keep && (await this.store.delete(subject, purpose)) === false) throw new OneTimeTokenError('invalid');
+  }
+
+  /** Спалює код чи токен після `verifyCode(..., true)` / `verifyToken(..., true)`. */
+  async discard(subject: string, purpose: string): Promise<void> {
     await this.store.delete(subject, purpose);
   }
 
   /** Повертає subject власника токена. */
-  async verifyToken(purpose: string, token: string): Promise<string> {
+  async verifyToken(purpose: string, token: string, keep = false): Promise<string> {
     const record = await this.store.findByHash(purpose, this.hash(token));
     if (!record) throw new OneTimeTokenError('invalid');
-    await this.store.delete(record.subject, purpose);
-    if (record.expiresAt <= this.now()) throw new OneTimeTokenError('expired');
+    const expired = record.expiresAt <= this.now();
+    if ((!keep || expired) && (await this.store.delete(record.subject, purpose)) === false) throw new OneTimeTokenError('invalid');
+    if (expired) throw new OneTimeTokenError('expired');
     return record.subject;
   }
 

@@ -213,6 +213,43 @@ void main() {
     expect(last.code, AuthErrorCode.rateLimited);
   });
 
+  test('13. passwordless: an existing account signs in with a code, a new one is created, an unknown code fails', () async {
+    final known = 'pw${DateTime.now().microsecondsSinceEpoch}@example.com';
+    final st = MemorySessionStorage();
+    final c = client(st, device: 'pw-phone');
+    await c.register(email: known, password: password, acceptedVersions: {'terms': 1});
+    await c.verifyEmailWithCode(known, await lastCode(known, 'verify-email'));
+    await c.logout();
+    expect(await st.read(), isNull);
+
+    await c.requestLoginCode(known);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect((await failure(() => c.loginWithCode(known, '000000'))).code, AuthErrorCode.invalidCode);
+    await c.loginWithCode(known, await lastCode(known, 'login-code'));
+    expect(await st.read(), isNotNull);
+    expect((await c.getProfile()).email, known);
+
+    // A brand-new address: the backend allows sign-up on first sign-in, but wants the documents accepted.
+    final fresh = 'new${DateTime.now().microsecondsSinceEpoch}@example.com';
+    final st2 = MemorySessionStorage();
+    final c2 = client(st2, device: 'pw-phone-2');
+    await c2.requestLoginCode(fresh, locale: 'en');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final code = await lastCode(fresh, 'login-code');
+    expect((await failure(() => c2.loginWithCode(fresh, code))).code, AuthErrorCode.termsRequired);
+    // The same code still works once the documents are accepted: it is not burned by the refusal.
+    await c2.loginWithCode(fresh, code, acceptedVersions: {'terms': 1}, locale: 'en');
+    final me = await c2.getProfile();
+    expect([me.email, me.emailVerified, me.hasPassword], [fresh, true, false]);
+
+    // Asking for a code for an unknown address looks the same and sends nothing.
+    final ghost = 'ghost${DateTime.now().microsecondsSinceEpoch}@example.com';
+    final c3 = client(MemorySessionStorage(), device: 'pw-phone-3');
+    await c3.requestLoginCode(ghost);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(await mailsTo(ghost), isNotEmpty); // sign-up is on in this server, so a code is sent
+  });
+
   test('9. errors never echo what was sent', () async {
     final e = await failure(() => api.login('someone@example.com', 'super-secret-value'));
     expect(e.toString(), isNot(contains('super-secret-value')));

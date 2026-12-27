@@ -154,3 +154,13 @@ abstract interface class InvitationsBackend {
 
   Future<void> decline(String id);
 }
+
+/// Sign-in with a code (or link) sent to the email, without a password.
+abstract interface class PasswordlessBackend {
+  /// Always succeeds from the user's point of view: the backend does not say whether the address has an account.
+  Future<void> requestLoginCode(String email, {String? locale});
+
+  Future<void> loginWithCode(String email, String code, {Map<String, int>? acceptedVersions, String? locale});
+
+  Future<void> loginWithToken(String token, {Map<String, int>? acceptedVersions, String? locale});
+}

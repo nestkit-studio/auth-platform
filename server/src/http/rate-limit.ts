@@ -46,6 +46,7 @@ export const DEFAULT_RATE_LIMITS: Record<string, RateLimitRule> = {
   verify: { limit: 10, windowMs: 60_000 },
   resend: { limit: 5, windowMs: 10 * 60_000 },
   forgot: { limit: 5, windowMs: 10 * 60_000 },
+  passwordless: { limit: 5, windowMs: 10 * 60_000 },
   reset: { limit: 10, windowMs: 60_000 },
   refresh: { limit: 30, windowMs: 60_000 },
   sensitive: { limit: 10, windowMs: 60_000 },

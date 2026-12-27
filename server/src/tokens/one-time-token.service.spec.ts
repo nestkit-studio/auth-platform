@@ -17,7 +17,7 @@ class MemoryTokenStore implements TokenStore {
     const r = this.rows.get(this.key(s, p));
     if (r) r.attempts += 1;
   }
-  async delete(s: string, p: string) {
+  async delete(s: string, p: string): Promise<boolean | void> {
     this.rows.delete(this.key(s, p));
   }
 }
@@ -98,5 +98,27 @@ describe('OneTimeTokenService', () => {
     now = new Date(now.getTime() + 11 * 60_000);
     expect(await fail(svc.verifyToken('reset', token))).toBe('expired');
     expect(await fail(svc.verifyToken('reset', token))).toBe('invalid');
+  });
+  it('two parallel verifications of one code or token let one through when the store reports who deleted it', async () => {
+    class AtomicStore extends MemoryTokenStore {
+      async delete(s: string, p: string): Promise<boolean> {
+        return this.rows.delete(`${p}:${s}`);
+      }
+    }
+    const atomic = new OneTimeTokenService(new AtomicStore(), { pepper: 'pepper', now: () => now });
+    const code = await atomic.issueCode('u1', 'verify', ttl);
+    const byCode = await Promise.all([fail(atomic.verifyCode('u1', 'verify', code)), fail(atomic.verifyCode('u1', 'verify', code))]);
+    expect(byCode.sort()).toEqual(['invalid', 'ok']);
+    const token = await atomic.issueToken('u2', 'reset', ttl);
+    const byToken = await Promise.all([fail(atomic.verifyToken('reset', token)), fail(atomic.verifyToken('reset', token))]);
+    expect(byToken.sort()).toEqual(['invalid', 'ok']);
+  });
+
+  it('keep verifies without burning the code, discard burns it', async () => {
+    const code = await svc.issueCode('u1', 'verify', ttl);
+    await svc.verifyCode('u1', 'verify', code, true);
+    await svc.verifyCode('u1', 'verify', code, true);
+    await svc.discard('u1', 'verify');
+    expect(await fail(svc.verifyCode('u1', 'verify', code))).toBe('invalid');
   });
 });

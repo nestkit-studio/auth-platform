@@ -9,7 +9,8 @@ export type MailTemplate =
   | 'deletion-cancelled'
   | 'password-changed'
   | 'invitation'
-  | 'verify-reminder';
+  | 'verify-reminder'
+  | 'login-code';
 
 export interface MailMessage {
   to: string;

@@ -284,7 +284,23 @@ There is no screen in the package: every app's invitation list is its own. The e
 and `rateLimited` (the daily limit) have texts in five languages. `Invitation.emailSent == false` is not an error: the invitation is valid and the addressee
 sees it in the app.
 
-## 9c. Human check (captcha) (0.10.0)
+## 9c. Sign-in with an emailed code (0.11.0)
+
+```dart
+PasswordlessScreen(
+  controller: kit.passwordless(),
+  strings: kit.strings(lang),
+  locale: lang,                          // so a new account gets the right language
+  acceptedVersions: versions,            // only if the backend creates accounts on first sign-in
+  onSuccess: () => context.go('/home'),
+)
+```
+
+`PasswordlessController` has two steps (email, then code), a resend cooldown, and `signInWithToken` for link mode. The screen answers the same for any address, so
+it never reveals whether an account exists. If the backend answers `termsRequired` for a new account, show the documents and call `submitCode` again with the
+same code and `acceptedVersions`: the code is not burned by that refusal. Put a "sign in with a code" button (`strings.signInWithCodeButton`) on the sign-in screen.
+
+## 9d. Human check (captcha) (0.10.0)
 
 If the backend turns on `botProtection`, give the config a function that shows your captcha widget and returns its token (or `null`):
 

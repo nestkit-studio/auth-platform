@@ -42,6 +42,8 @@ class AuthEndpoints {
     'consentsClaim': '/me/consents/claim',
     'consentsHistory': '/me/consents/history',
     'deviceConsents': '/consents',
+    'loginCode': '/auth/login-code',
+    'loginCodeVerify': '/auth/login-code/verify',
     'invitations': '/invitations',
     'invitation': '/invitations/{id}',
     'myInvitations': '/me/invitations',

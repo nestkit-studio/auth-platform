@@ -112,6 +112,21 @@ Dates are ISO strings. Errors:
 
 The `invitation` email (5 languages) goes at most once a day per address per scope, however many times the invitation is created or cancelled.
 
+## Passwordless sign-in (0.11.0)
+
+Only when the project enables `passwordless`; otherwise both routes answer 404 `not_found`.
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/auth/login-code` | `{ email, locale? }` → 204 for any address. A code ("code" mode) or link ("link" mode) goes to the mailbox; per-IP limit `passwordless`; covered by `botProtection: ['passwordless']` |
+| POST | `/auth/login-code/verify` | `{ email, code }` or `{ token }`, plus `acceptedVersions?` and `locale?` for a new account → `{ accessToken, refreshToken, deletionCancelled? }` |
+
+Rules: a code opens only the address it was sent to and works once; too many wrong tries burn it (`too_many_attempts`, then `invalid_code`). An unknown address gets
+no email (unless `signUp` is on) and any code for it is `invalid_code`, so the answers never tell whether an account exists. Proving the mailbox confirms an
+unverified account and wipes the password it may have had (someone else could have set it). With `signUp`, the first sign-in creates a verified account with no
+password; if documents are required, `terms_not_accepted` comes back and the code stays valid for a retry with `acceptedVersions`. Signing in during the grace
+period of a scheduled deletion cancels it. The sign-in history records the method `code`.
+
 ## Human check (captcha)
 
 Off by default. When the project lists actions in `botProtection` (`register`, `login`, `forgot`, `resend`, `passwordless`), the client sends the token its

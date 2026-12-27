@@ -62,7 +62,7 @@ export interface AuthServiceOptions {
   /** `code`: користувач вводить код; `link`: токен приходить посиланням. */
   verification: 'code' | 'link';
   /** Для режиму `link`: база посилання, токен додається як `?token=`. */
-  linkBase?: { verifyEmail: string; resetPassword: string };
+  linkBase?: { verifyEmail: string; resetPassword: string; login?: string };
   passwordMinLength?: number;
   /** bcrypt мовчки обрізає все після 72 байтів, тому за замовчуванням 72. */
   passwordMaxBytes?: number;
@@ -96,6 +96,11 @@ export interface AuthServiceOptions {
    * Звичайний вибір: `['register', 'forgot', 'resend', 'passwordless']`; `login` додавайте, якщо бачите перебір паролів.
    */
   botProtection?: BotAction[];
+  /**
+   * Вхід без пароля: код (або посилання) на пошту. Вимкнено за замовчуванням. `signUp: true` дозволяє створити акаунт першим
+   * входом (потрібні `acceptedVersions`, якщо підключено legal); без нього код отримують лише наявні акаунти.
+   */
+  passwordless?: false | { signUp?: boolean; ttlMs?: number };
   now?: () => Date;
 }
 
@@ -132,6 +137,12 @@ export interface PublicUser {
   hasPassword: boolean;
 }
 
+export interface PasswordlessInput {
+  /** Новий акаунт (`passwordless.signUp`): прийняті версії документів і мова. */
+  acceptedVersions?: Record<string, number>;
+  locale?: string;
+}
+
 export interface SocialLoginOptions extends RequestContext {
   /** Сире nonce, яке клієнт згенерував для цього входу. */
   nonce?: string;
@@ -155,6 +166,7 @@ export interface ReauthProof {
 const VERIFY = 'verify-email';
 const RESET = 'reset-password';
 const RESET_EXCHANGED = 'reset-password-exchanged';
+const LOGIN_CODE = 'login-code';
 const CHANGE_EMAIL = 'change-email';
 const DEFAULT_LOCALE = 'en';
 
@@ -186,11 +198,15 @@ export class AuthService {
       deletionGraceMs: 0,
       requireReauthForExport: false,
       botProtection: [],
+      passwordless: false,
       now: () => new Date(),
       ...options,
     };
     if (this.o.verification === 'link' && !this.o.linkBase) {
       throw new Error('AuthService: linkBase is required in link mode');
+    }
+    if (this.o.passwordless && this.o.verification === 'link' && !this.o.linkBase?.login) {
+      throw new Error('AuthService: linkBase.login is required for passwordless sign-in in link mode');
     }
     if (this.o.botProtection.length && !d.bots) {
       throw new Error('AuthService: botProtection is set but no `bots` check was given');
@@ -265,11 +281,111 @@ export class AuthService {
       throw new AuthError('invalid_credentials');
     }
     await this.d.throttle.reset(email);
+    return this.startSession(user, 'password', ctx);
+  }
+
+  /** Спільний кінець будь-якого першого фактора: перевірки акаунта, відновлення, журнал, видача сесії. */
+  private async startSession(user: AuthUser, method: LoginMethod, ctx: RequestContext): Promise<AuthSession> {
     if (this.erased(user)) throw new AuthError('invalid_credentials'); // строк минув, стирання ще не пройшло
     if (!user.emailVerifiedAt && !this.o.allowUnverifiedLogin) throw new AuthError('email_not_verified');
     const restored = await this.restoreIfScheduled(user);
-    await this.afterLogin(user, 'password', ctx);
+    await this.afterLogin(user, method, ctx);
     return this.withRestore(await this.d.sessions.issue(user, ctx), restored);
+  }
+
+  /**
+   * Вхід без пароля, крок 1: надсилає код (або посилання). Відповідь однакова для відомої й невідомої пошти.
+   * Нового акаунта не створює, лише з `passwordless.signUp` код іде й на невідому адресу.
+   */
+  async requestLoginCode(emailRaw: string, ctx: RequestContext = {}, locale?: string): Promise<void> {
+    const pl = this.passwordlessOptions();
+    await this.assertHuman('passwordless', ctx);
+    const email = normalize(emailRaw);
+    this.defer(async () => {
+      const user = await this.d.users.findByEmail(email);
+      if ((!user && !pl.signUp) || (user && this.erased(user))) return;
+      if (await this.coolingDown(email, LOGIN_CODE)) return;
+      const opts = { ttlMs: pl.ttlMs ?? 10 * 60_000 };
+      const secret =
+        this.o.verification === 'code'
+          ? await this.d.tokens.issueCode(email, LOGIN_CODE, opts)
+          : await this.d.tokens.issueToken(email, LOGIN_CODE, opts);
+      const lang = user?.locale ?? (locale && this.localeOk(locale) ? locale : DEFAULT_LOCALE);
+      await this.d.mail.send({
+        to: email,
+        template: 'login-code',
+        locale: lang,
+        params: this.o.verification === 'code' ? { code: secret } : { link: `${this.o.linkBase!.login}?token=${encodeURIComponent(secret)}` },
+      });
+    });
+  }
+
+  /** Крок 2 (режим «код»). */
+  async loginWithCode(emailRaw: string, code: string, input: PasswordlessInput = {}, ctx: RequestContext = {}): Promise<AuthSession> {
+    const pl = this.passwordlessOptions();
+    const email = normalize(emailRaw);
+    const user = await this.d.users.findByEmail(email);
+    // Новому акаунту код спершу лише перевіряємо: якщо не прийнято документи, його не треба просити знову.
+    const creating = !user && pl.signUp === true;
+    await this.consume(() => this.d.tokens.verifyCode(email, LOGIN_CODE, code, creating));
+    return this.finishPasswordless(email, user, input, ctx, creating ? () => this.d.tokens.discard(email, LOGIN_CODE) : undefined);
+  }
+
+  /** Крок 2 (режим «лінк»). */
+  async loginWithToken(token: string, input: PasswordlessInput = {}, ctx: RequestContext = {}): Promise<AuthSession> {
+    const pl = this.passwordlessOptions();
+    const email = await this.consume(() => this.d.tokens.verifyToken(LOGIN_CODE, token, true));
+    const user = await this.d.users.findByEmail(email);
+    const creating = !user && pl.signUp === true;
+    // Наявному акаунту токен спалюємо одразу й остаточно: другий паралельний запит із тим самим токеном не пройде.
+    if (!creating) await this.consume(() => this.d.tokens.verifyToken(LOGIN_CODE, token));
+    return this.finishPasswordless(email, user, input, ctx, creating ? () => this.d.tokens.discard(email, LOGIN_CODE) : undefined);
+  }
+
+  private passwordlessOptions(): { signUp?: boolean; ttlMs?: number } {
+    if (!this.o.passwordless) throw new AuthError('not_found');
+    return this.o.passwordless;
+  }
+
+  private localeOk(locale: string): boolean {
+    return this.o.supportedLocales.length === 0 || this.o.supportedLocales.includes(locale);
+  }
+
+  /**
+   * Код з пошти доводить, що людина володіє адресою. Якщо акаунт був непідтверджений, підтверджуємо його і знімаємо
+   * пароль: його міг поставити той, хто зареєстрував чужу адресу (так само, як при соціальному вході).
+   */
+  private async finishPasswordless(
+    email: string,
+    found: AuthUser | null,
+    input: PasswordlessInput,
+    ctx: RequestContext,
+    discard?: () => Promise<void>,
+  ): Promise<AuthSession> {
+    let user = found;
+    if (!user) {
+      if (!this.passwordlessOptions().signUp) throw new AuthError('invalid_code');
+      await this.assertConsent(input.acceptedVersions);
+      await discard?.();
+      user = await this.d.users.create({
+        email,
+        passwordHash: null,
+        locale: input.locale && this.localeOk(input.locale) ? input.locale : DEFAULT_LOCALE,
+        emailVerified: true,
+      });
+      if (this.d.legal && input.acceptedVersions) {
+        await this.d.legal.accept(user.id, input.acceptedVersions, { ip: ctx.ip, userAgent: ctx.userAgent });
+      }
+      await this.emit({ type: 'registered', userId: user.id, email, ip: ctx.ip });
+    } else if (this.erased(user)) {
+      throw new AuthError('invalid_code');
+    } else if (!user.emailVerifiedAt) {
+      if (user.passwordHash) await this.d.users.setPasswordHash(user.id, null);
+      await this.d.users.markEmailVerified(user.id);
+      await this.emit({ type: 'email_verified', userId: user.id, email });
+      user = { ...user, passwordHash: null, emailVerifiedAt: this.o.now() };
+    }
+    return this.startSession(user, 'code', ctx);
   }
 
   /** Режим «код»: email + код. Повертає сесію, щоб клієнт увійшов одразу. */

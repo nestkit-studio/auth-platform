@@ -4,6 +4,7 @@ import '../controllers/biometric_lock_controller.dart';
 import '../controllers/flow_controller.dart';
 import '../controllers/legal_controller.dart';
 import '../controllers/login_controller.dart';
+import '../controllers/passwordless_controller.dart';
 import '../controllers/register_controller.dart';
 import '../controllers/reset_password_controller.dart';
 import '../controllers/terms_reaccept_controller.dart';
@@ -372,6 +373,91 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                 }),
               ?_errorOf(c, ctl, s, slots),
               slots.primaryButton(c, label: button, onPressed: _next, loading: ctl.isLoading),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Sign-in with an emailed code. Show it from the sign-in screen (for example from a "sign in with a code" button).
+class PasswordlessScreen extends StatefulWidget {
+  const PasswordlessScreen({
+    super.key,
+    required this.controller,
+    this.strings = const EnglishAuthStrings(),
+    this.slots = const AuthSlots(),
+    this.onSuccess,
+    this.locale,
+    this.acceptedVersions,
+  });
+
+  final PasswordlessController controller;
+  final AuthStrings strings;
+  final AuthSlots slots;
+  final VoidCallback? onSuccess;
+
+  /// Sent with the request so a new account gets the right language.
+  final String? locale;
+
+  /// For a backend that creates accounts on first sign-in: the document versions the user agreed to.
+  final Map<String, int>? acceptedVersions;
+
+  @override
+  State<PasswordlessScreen> createState() => _PasswordlessScreenState();
+}
+
+class _PasswordlessScreenState extends State<PasswordlessScreen> {
+  final _email = TextEditingController();
+  final _code = TextEditingController();
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _next() async {
+    final c = widget.controller;
+    if (c.step == PasswordlessStep.email) {
+      await c.requestCode(_email.text, locale: widget.locale);
+    } else if (await c.submitCode(_code.text, acceptedVersions: widget.acceptedVersions, locale: widget.locale)) {
+      widget.onSuccess?.call();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.strings;
+    final slots = widget.slots;
+    final ctl = widget.controller;
+    return _Watch(
+      controller: ctl,
+      builder: (c) {
+        final onEmail = ctl.step == PasswordlessStep.email;
+        return slots.scaffold(
+          c,
+          title: s.passwordlessTitle,
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _gap(slots.spacing, [
+              if (!onEmail) Text(s.loginCodeSent),
+              slots.field(
+                c,
+                controller: onEmail ? _email : _code,
+                label: onEmail ? s.emailLabel : s.codeLabel,
+                autofillHints: onEmail ? const [AutofillHints.email] : const [AutofillHints.oneTimeCode],
+              ),
+              ?_errorOf(c, ctl, s, slots),
+              slots.primaryButton(c, label: onEmail ? s.sendCodeButton : s.verifyButton, onPressed: _next, loading: ctl.isLoading),
+              if (!onEmail)
+                slots.secondaryButton(
+                  c,
+                  label: ctl.canResend ? s.resendButton : s.resendIn(ctl.resendRemaining.inSeconds),
+                  onPressed: ctl.canResend ? () => ctl.resend(locale: widget.locale) : null,
+                ),
             ]),
           ),
         );

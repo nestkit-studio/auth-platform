@@ -104,7 +104,7 @@ export class MemoryTokenStore implements TokenStore {
     if (r) r.attempts++;
   }
   async delete(s: string, p: string) {
-    this.rows.delete(this.k(s, p));
+    return this.rows.delete(this.k(s, p));
   }
 }
 

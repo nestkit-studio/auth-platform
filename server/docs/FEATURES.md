@@ -63,6 +63,9 @@ sign-in without a confirmed email, `requireReauthForPasswordless`, `deletionGrac
 - **`NudgeService`** (0.8.0): reminders for unfinished steps. Rules (`NudgeRule`) pick candidates and send; the service keeps the repeat limit, the pause,
   one reminder per person per run, rollback on failure, and filters out those who did not agree (`allow`). A ready rule, `verifyEmailRule`: a fresh code
   or link in a separate `verify-reminder` email. Run from the project's cron: `await nudges.run()`.
+- **Passwordless sign-in** (0.11.0): `requestLoginCode`, `loginWithCode`, `loginWithToken`. Off by default; `passwordless: { signUp?, ttlMs? }`. One code per
+  address, a cooldown, the same answer for known and unknown emails, mailbox proof confirms the account and wipes a squatter's password, the first sign-in can
+  create an account (`signUp`) without burning the code when documents are missing. The `login-code` email exists in 5 languages.
 - **Bot protection** (0.10.0): the `BotCheck` port and `botProtection` option make `register`, `login`, `forgot`, `resend` (and later `passwordless`) demand a captcha
   token from the `X-Captcha-Token` header. The check runs before anything else, so responses stay identical for known and unknown emails. Adapters for
   Turnstile, hCaptcha and reCAPTCHA fail closed by default (`failOpen: true` to let people through while the service is down), have a timeout, and can check
@@ -155,12 +158,13 @@ the client, like the Flutter kit, translates by itself. `errorMessage(reason, ov
 - `UserStore` gained `scheduleDeletion`, `cancelDeletion`, `findDueForDeletion` and an optional `listIdentities`; `AuthUser.deletionDueAt`.
   `LegalStore.listConsents` (implemented in TypeORM) gives the consent history for the export.
 - Identity proof for scheduling is the same as for deleting at once (a password or a fresh id token).
-- Email verification now appears in the sign-in history (method `verify`).
+- Email verification now appears in the sign-in history (method `verify`); passwordless sign-in is recorded as `code`.
+- One-time codes and tokens are now truly one-time under parallel requests: `TokenStore.delete` reports who deleted the record and the service accepts only that caller.
 
 ## Known limits
 
 - The rate limit and cooldown are in process memory by default (several instances need a shared rate-limit store).
 - The project writes `UserStore`: each has its own users table. There are no Prisma stores.
-- There is no 2FA, passkeys, passwordless sign-in or bot protection. The project sets up the schedule for `purgeDueDeletions` (for example, `@nestjs/schedule`).
+- There is no 2FA or passkeys yet. The project sets up the schedule for `purgeDueDeletions` (for example, `@nestjs/schedule`).
 - The CI file is only local, not pushed (the `gh` token lacks the `workflow` scope).
 - There has been no external security audit.

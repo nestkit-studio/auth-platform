@@ -132,3 +132,15 @@ export class ConsentChoicesBody {
   /** `{ analytics: true, ads: false }`: категорії й значення перевіряє `ConsentService`. */
   @IsObject() choices!: Record<string, boolean>;
 }
+
+export class LoginCodeRequestBody {
+  @IsEmail() @MaxLength(254) email!: string;
+  @IsOptional() @IsString() @MaxLength(10) locale?: string;
+}
+export class LoginCodeVerifyBody {
+  @IsOptional() @IsEmail() @MaxLength(254) email?: string;
+  @IsOptional() @IsString() @Length(4, 10) code?: string;
+  @IsOptional() @IsString() @MaxLength(256) token?: string;
+  @IsOptional() @IsString() @MaxLength(10) locale?: string;
+  @IsOptional() @IsObject() acceptedVersions?: Record<string, number>;
+}

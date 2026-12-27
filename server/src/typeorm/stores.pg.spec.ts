@@ -104,6 +104,16 @@ d('TypeORM stores on Postgres', () => {
     expect(won.filter(Boolean)).toHaveLength(1);
   });
 
+  it('twenty parallel verifications of one code or link token let exactly one through', async () => {
+    const svc = new OneTimeTokenService(new TypeOrmTokenStore(ds), { pepper: 'p' });
+    const code = await svc.issueCode('race-1', 'verify', { ttlMs: 60_000 });
+    const byCode = await Promise.allSettled(Array.from({ length: 20 }, () => svc.verifyCode('race-1', 'verify', code)));
+    expect(byCode.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const token = await svc.issueToken('race-2', 'reset', { ttlMs: 60_000 });
+    const byToken = await Promise.allSettled(Array.from({ length: 20 }, () => svc.verifyToken('reset', token)));
+    expect(byToken.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  });
+
   it('twenty parallel nudge claims send once', async () => {
     const store = new TypeOrmNudgeStore(ds);
     const won = await Promise.all(Array.from({ length: 20 }, () => store.claim('n1', 'verify-email', new Date(), 1, 3_600_000)));

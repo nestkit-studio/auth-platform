@@ -84,6 +84,9 @@ abstract class AuthStrings {
   String get setPasswordButton;
   String get unlinkButton;
   String get fallbackNotice;
+  String get passwordlessTitle;
+  String get signInWithCodeButton;
+  String get loginCodeSent;
   String get legalFooterAgreement;
   String get verifyBannerMessage;
   String get verifyBannerSent;
@@ -238,6 +241,12 @@ class MapAuthStrings extends AuthStrings {
   @override
   String get fallbackNotice => _('fallbackNotice');
   @override
+  String get passwordlessTitle => _('passwordlessTitle');
+  @override
+  String get signInWithCodeButton => _('signInWithCodeButton');
+  @override
+  String get loginCodeSent => _('loginCodeSent');
+  @override
   String get legalFooterAgreement => _('legalFooterAgreement');
   @override
   String get verifyBannerMessage => _('verifyBannerMessage');
@@ -348,6 +357,9 @@ const _en = <String, String>{
   'setPasswordButton': 'Set a password',
   'unlinkButton': 'Disconnect',
   'fallbackNotice': 'This document is not available in your language yet.',
+  'passwordlessTitle': 'Sign in with a code',
+  'signInWithCodeButton': 'Sign in with an email code',
+  'loginCodeSent': 'If this address can sign in, we sent a code to it.',
   'legalFooterAgreement': 'By continuing you agree to:',
   'verifyBannerMessage': 'Please confirm your email address.',
   'verifyBannerSent': 'We sent you a new message.',
@@ -444,6 +456,9 @@ const _uk = <String, String>{
   'setPasswordButton': 'Задати пароль',
   'unlinkButton': 'Від’єднати',
   'fallbackNotice': 'Цей документ ще не доступний вашою мовою.',
+  'passwordlessTitle': 'Вхід за кодом',
+  'signInWithCodeButton': 'Увійти за кодом з пошти',
+  'loginCodeSent': 'Якщо ця адреса може увійти, ми надіслали на неї код.',
   'legalFooterAgreement': 'Продовжуючи, ви погоджуєтесь з:',
   'verifyBannerMessage': 'Підтвердіть адресу електронної пошти.',
   'verifyBannerSent': 'Ми надіслали вам новий лист.',
@@ -540,6 +555,9 @@ const _pl = <String, String>{
   'setPasswordButton': 'Ustaw hasło',
   'unlinkButton': 'Odłącz',
   'fallbackNotice': 'Ten dokument nie jest jeszcze dostępny w twoim języku.',
+  'passwordlessTitle': 'Logowanie kodem',
+  'signInWithCodeButton': 'Zaloguj się kodem z e-maila',
+  'loginCodeSent': 'Jeśli ten adres może się zalogować, wysłaliśmy na niego kod.',
   'legalFooterAgreement': 'Kontynuując, akceptujesz:',
   'verifyBannerMessage': 'Potwierdź swój adres e-mail.',
   'verifyBannerSent': 'Wysłaliśmy nowy e-mail.',
@@ -636,6 +654,9 @@ const _de = <String, String>{
   'setPasswordButton': 'Passwort festlegen',
   'unlinkButton': 'Trennen',
   'fallbackNotice': 'Dieses Dokument ist in deiner Sprache noch nicht verfügbar.',
+  'passwordlessTitle': 'Mit Code anmelden',
+  'signInWithCodeButton': 'Mit E-Mail-Code anmelden',
+  'loginCodeSent': 'Wenn sich diese Adresse anmelden kann, haben wir ihr einen Code geschickt.',
   'legalFooterAgreement': 'Mit dem Fortfahren stimmst du zu:',
   'verifyBannerMessage': 'Bitte bestätige deine E-Mail-Adresse.',
   'verifyBannerSent': 'Wir haben dir eine neue E-Mail geschickt.',
@@ -732,6 +753,9 @@ const _cs = <String, String>{
   'setPasswordButton': 'Nastavit heslo',
   'unlinkButton': 'Odpojit',
   'fallbackNotice': 'Tento dokument zatím není ve vašem jazyce.',
+  'passwordlessTitle': 'Přihlášení kódem',
+  'signInWithCodeButton': 'Přihlásit se kódem z e-mailu',
+  'loginCodeSent': 'Pokud se tato adresa může přihlásit, poslali jsme na ni kód.',
   'legalFooterAgreement': 'Pokračováním souhlasíte s:',
   'verifyBannerMessage': 'Potvrďte prosím svou e-mailovou adresu.',
   'verifyBannerSent': 'Poslali jsme vám nový e-mail.',

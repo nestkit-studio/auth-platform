@@ -96,6 +96,7 @@ export async function startContractServer(port = 0, opts: { accessTtlSeconds?: n
       verification: 'code',
       supportedLocales: ['en', 'uk'],
       resendCooldownMs: 0,
+      passwordless: { signUp: true },
       deletionGraceMs: opts.deletionGraceMs ?? 0,
       now: () => new Date(Date.now() + clockOffsetMs),
     },

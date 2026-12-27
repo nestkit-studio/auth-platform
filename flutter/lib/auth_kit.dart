@@ -10,6 +10,7 @@ export 'src/controllers/flow_controller.dart';
 export 'src/controllers/invitations_controller.dart';
 export 'src/controllers/legal_controller.dart';
 export 'src/controllers/login_controller.dart';
+export 'src/controllers/passwordless_controller.dart';
 export 'src/controllers/register_controller.dart';
 export 'src/controllers/reset_password_controller.dart';
 export 'src/controllers/resend_verification_controller.dart';

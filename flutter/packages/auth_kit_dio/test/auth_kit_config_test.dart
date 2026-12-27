@@ -8,6 +8,7 @@ import 'dio_backend_test.dart' show FakeAdapter, errResp, ok;
 void main() {
   invitationTests();
   captchaTests();
+  passwordlessTests();
 
   test('prefix, per-route overrides, headers and the configureDio hook all reach the request', () async {
     final adapter = FakeAdapter()
@@ -147,5 +148,41 @@ void captchaTests() {
       expect(s.errorFor(AuthErrorCode.captchaRequired), isNot(startsWith('error.')), reason: lang);
       expect(s.errorFor(AuthErrorCode.captchaFailed), isNot(startsWith('error.')), reason: lang);
     }
+  });
+}
+
+void passwordlessTests() {
+  test('passwordless: request, then verify with a code stores the session; a token works too', () async {
+    final adapter = FakeAdapter();
+    final storage = MemorySessionStorage();
+    final kit = AuthKitConfig(
+      baseUrl: 'https://x',
+      storage: storage,
+      configureDio: (d) => d.httpClientAdapter = adapter,
+      captchaToken: (a) async => a == 'passwordless' ? 'tok' : null,
+    ).build();
+    adapter.routes['POST /auth/login-code'] = (o) {
+      expect(o.headers['X-Captcha-Token'], 'tok');
+      expect(o.data, {'email': 'a@example.com', 'locale': 'pl'});
+      return ok();
+    };
+    adapter.routes['POST /auth/login-code/verify'] = (o) {
+      final d = o.data as Map;
+      if (d['code'] == '000000') return errResp(400, 'invalid_code');
+      expect(d.containsKey('email') ? d['email'] : d['token'], isNotNull);
+      return ok({'accessToken': 'acc', 'refreshToken': 'ref'});
+    };
+
+    final c = kit.passwordless();
+    expect(await c.requestCode(' a@example.com ', locale: 'pl'), isTrue);
+    expect(c.step, PasswordlessStep.code);
+    expect(await c.submitCode('000000'), isFalse);
+    expect(c.error, AuthErrorCode.invalidCode);
+    expect(await storage.read(), isNull);
+    expect(await c.submitCode('123456'), isTrue);
+    expect((await storage.read())!.accessToken, 'acc');
+
+    final viaLink = kit.passwordless();
+    expect(await viaLink.signInWithToken('tkn'), isTrue);
   });
 }

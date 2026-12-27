@@ -38,6 +38,8 @@ import {
   EmailBody,
   isValidVersions,
   LoginBody,
+  LoginCodeRequestBody,
+  LoginCodeVerifyBody,
   RefreshBody,
   RegisterBody,
   ReauthBody,
@@ -105,6 +107,24 @@ export class AuthController {
   @HttpCode(200)
   login(@Body() b: LoginBody, @Req() req: AuthenticatedRequest) {
     return this.auth.login(b, contextOf(req));
+  }
+
+  /** Вхід без пароля: крок 1. Повертає 204 для будь-якої пошти. Маршрут є завжди, але без `passwordless` дає 404. */
+  @Post('login-code')
+  @RateLimit('passwordless')
+  @HttpCode(204)
+  async loginCode(@Body() b: LoginCodeRequestBody, @Req() req: AuthenticatedRequest): Promise<void> {
+    await this.auth.requestLoginCode(b.email, contextOf(req), b.locale);
+  }
+
+  @Post('login-code/verify')
+  @RateLimit('verify')
+  @HttpCode(200)
+  loginCodeVerify(@Body() b: LoginCodeVerifyBody, @Req() req: AuthenticatedRequest) {
+    const input = { acceptedVersions: versionsOrThrow(b.acceptedVersions), locale: b.locale };
+    if (b.token && !b.email && !b.code) return this.auth.loginWithToken(b.token, input, contextOf(req));
+    if (b.email && b.code && !b.token) return this.auth.loginWithCode(b.email, b.code, input, contextOf(req));
+    throw new BadRequestException({ reason: 'validation' });
   }
 
   @Post('verify-email')

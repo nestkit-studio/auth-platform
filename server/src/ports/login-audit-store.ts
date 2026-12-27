@@ -8,7 +8,7 @@ export interface RequestContext {
   captchaToken?: string;
 }
 
-export type LoginMethod = 'password' | 'google' | 'apple' | 'verify';
+export type LoginMethod = 'password' | 'google' | 'apple' | 'verify' | 'code';
 
 export interface LoginEvent {
   userId: string | null;

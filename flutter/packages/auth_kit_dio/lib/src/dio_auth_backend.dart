@@ -26,7 +26,8 @@ class DioAuthBackend
         AccountBackend,
         SessionsBackend,
         ConsentBackend,
-        InvitationsBackend {
+        InvitationsBackend,
+        PasswordlessBackend {
   DioAuthBackend({
     required this.dio,
     required this.storage,
@@ -383,6 +384,24 @@ class DioAuthBackend
             ConsentLogEntry(category: h['category'] as String, granted: h['granted'] as bool, at: DateTime.parse(h['at'] as String)),
         ];
       });
+
+  // PasswordlessBackend
+  @override
+  Future<void> requestLoginCode(String email, {String? locale}) => _call(() async => dio.post<dynamic>(
+        _e.path('loginCode'),
+        data: {'email': email, 'locale': ?locale},
+        options: await _human('passwordless'),
+      ));
+
+  @override
+  Future<void> loginWithCode(String email, String code, {Map<String, int>? acceptedVersions, String? locale}) =>
+      _call(() async => _saveSession(await dio.post<dynamic>(_e.path('loginCodeVerify'),
+          data: {'email': email, 'code': code, 'acceptedVersions': ?acceptedVersions, 'locale': ?locale})));
+
+  @override
+  Future<void> loginWithToken(String token, {Map<String, int>? acceptedVersions, String? locale}) =>
+      _call(() async => _saveSession(await dio.post<dynamic>(_e.path('loginCodeVerify'),
+          data: {'token': token, 'acceptedVersions': ?acceptedVersions, 'locale': ?locale})));
 
   // InvitationsBackend
   Invitation _invitation(Map d) => Invitation(
