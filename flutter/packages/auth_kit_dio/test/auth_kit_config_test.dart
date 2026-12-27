@@ -1,0 +1,105 @@
+import 'package:auth_kit/auth_kit.dart';
+import 'package:auth_kit_dio/auth_kit_dio.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'dio_backend_test.dart' show FakeAdapter, errResp, ok;
+
+void main() {
+  invitationTests();
+
+  test('prefix, per-route overrides, headers and the configureDio hook all reach the request', () async {
+    final adapter = FakeAdapter()
+      ..routes['POST /api/v1/auth/login'] = ((_) => ok({'accessToken': 'a', 'refreshToken': 'r'}))
+      ..routes['GET /api/v1/me'] = ((_) => ok({'id': '1', 'email': 'a@example.com', 'emailVerified': false, 'locale': 'en', 'hasPassword': true}))
+      ..routes['POST /api/v1/me/accept'] = ((_) => ok());
+    var hooked = false;
+    final kit = AuthKitConfig(
+      baseUrl: 'https://api.example.com',
+      storage: MemorySessionStorage(),
+      endpoints: const AuthEndpoints(prefix: '/api/v1', overrides: {'acceptTerms': '/api/v1/me/accept'}),
+      headers: const {'X-Api-Key': 'k'},
+      configureDio: (d) {
+        hooked = true;
+        d.httpClientAdapter = adapter;
+      },
+    ).build();
+
+    expect(hooked, isTrue);
+    expect(await kit.login().submit(email: 'a@example.com', password: 'secret-pass-1'), isTrue);
+    expect(await kit.hasSession, isTrue);
+    expect((await kit.backend.getProfile()).emailVerified, isFalse);
+    await kit.backend.acceptTerms({'terms': 1});
+    expect(adapter.requests.every((r) => r.headers['X-Api-Key'] == 'k'), isTrue);
+    expect(adapter.requests.map((r) => r.path), containsAll(['/api/v1/auth/login', '/api/v1/me', '/api/v1/me/accept']));
+  });
+
+  test('footer links keep the configured order and skip documents without a label', () {
+    final kit = AuthKitConfig(baseUrl: 'https://x', storage: MemorySessionStorage(), dio: Dio(), legalTypes: const ['terms', 'privacy', 'eula']).build();
+    final opened = <String>[];
+    final links = kit.legalFooterLinks(labels: {'privacy': 'Privacy', 'terms': 'Terms'}, onOpen: opened.add);
+    expect(links.map((l) => l.label), ['Terms', 'Privacy']);
+    links.first.onTap();
+    expect(opened, ['terms']);
+  });
+
+  test('string overrides from the config apply', () {
+    final kit = AuthKitConfig(baseUrl: 'https://x', storage: MemorySessionStorage(), dio: Dio(), stringOverrides: const {'loginTitle': 'Welcome back'}).build();
+    expect(kit.strings('en').loginTitle, 'Welcome back');
+    expect(kit.strings('uk').registerTitle, isNot('Create account'));
+  });
+
+  test('an unknown endpoint key fails loudly, a path parameter is encoded', () {
+    const e = AuthEndpoints();
+    expect(() => e.path('nope'), throwsArgumentError);
+    expect(e.path('session', {'id': 'a/b'}), '/me/sessions/a%2Fb');
+  });
+}
+
+void invitationTests() {
+  test('invitations: routes, bodies, dates, and reasons mapped to codes', () async {
+    final adapter = FakeAdapter();
+    final kit = AuthKitConfig(baseUrl: 'https://x', storage: MemorySessionStorage(), configureDio: (d) => d.httpClientAdapter = adapter).build();
+    final inv = {'id': 'i1', 'scopeType': 'home', 'scopeId': 'h1', 'email': 'a@example.com', 'role': 'member', 'status': 'pending', 'expiresAt': '2026-02-01T00:00:00.000Z', 'createdAt': '2026-01-01T00:00:00.000Z', 'expired': false};
+    adapter.routes['POST /invitations'] = (o) {
+      expect(o.data, {'scopeType': 'home', 'scopeId': 'h1', 'email': 'a@example.com', 'role': 'member'});
+      return ok({...inv, 'emailSent': false});
+    };
+    adapter.routes['GET /invitations'] = (o) {
+      expect(o.queryParameters, {'scopeType': 'home', 'scopeId': 'h1'});
+      return ok([inv]);
+    };
+    adapter.routes['DELETE /invitations/i1'] = (_) => ok();
+    adapter.routes['GET /me/invitations'] = (_) => ok([inv]);
+    adapter.routes['POST /me/invitations/i1/accept'] = (_) => errResp(409, 'invitation_closed');
+    adapter.routes['POST /me/invitations/i1/decline'] = (_) => ok();
+
+    final c = kit.invitations();
+    expect(await c.invite(scopeType: 'home', scopeId: 'h1', email: 'a@example.com', role: 'member'), isTrue);
+    expect(c.sent.single.emailSent, isFalse);
+    expect(c.sent.single.expiresAt.toUtc(), DateTime.utc(2026, 2));
+    await c.loadSent(scopeType: 'home', scopeId: 'h1');
+    expect(await c.cancel('i1'), isTrue);
+    await c.loadMine();
+    expect(c.mine.single.isOpen, isTrue);
+    expect(await c.accept('i1'), isFalse);
+    expect(c.error, AuthErrorCode.invitationClosed);
+    expect(await c.decline('i1'), isTrue);
+  });
+
+  test('invitation refusals map to distinct codes', () async {
+    for (final (reason, status, code) in [
+      ('invitation_expired', 410, AuthErrorCode.invitationExpired),
+      ('already_member', 409, AuthErrorCode.alreadyMember),
+      ('invitation_forbidden', 403, AuthErrorCode.forbidden),
+      ('invitation_not_found', 404, AuthErrorCode.notFound),
+      ('invitation_limit', 429, AuthErrorCode.rateLimited),
+    ]) {
+      final adapter = FakeAdapter()..routes['POST /invitations'] = (_) => errResp(status, reason);
+      final kit = AuthKitConfig(baseUrl: 'https://x', storage: MemorySessionStorage(), configureDio: (d) => d.httpClientAdapter = adapter).build();
+      final c = kit.invitations();
+      expect(await c.invite(scopeType: 'home', scopeId: 'h1', email: 'a@example.com', role: 'member'), isFalse, reason: reason);
+      expect(c.error, code, reason: reason);
+    }
+  });
+}
