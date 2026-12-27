@@ -12,7 +12,7 @@
 ## 1. Встановлення
 
 ```bash
-pnpm add github:nestkit-studio/auth-core#v0.7.2 jose bcryptjs
+pnpm add github:nestkit-studio/auth-core#v0.8.0 jose bcryptjs
 ```
 
 Пакет збирається під час встановлення (`prepare`). У Docker/CI дайте доступ до приватного репо:
@@ -189,6 +189,57 @@ AuthHttpModule.forRoot({
 - Публічні сторінки політик: `GET /legal/terms/page?lang=uk`; цей URL вказуйте в Google Play і App Store.
 - Документи в Markdown: `legalSectionsFromMarkdown(md)` дає розділи для `createDraft`.
 - Для способів входу в `UserStore` додайте `listIdentities` і `unlinkIdentity`.
+
+### Запрошення (0.8.0)
+
+Ядро однакове скрізь, а що означає «дім» чи «сім'я», знає лише ваш обробник. На кожен `scopeType` пишете один `InvitationHandler`:
+
+```ts
+const homeHandler: InvitationHandler = {
+  scopeName: async ({ id }) => (await homes.findName(id)) ?? null,           // null: дому вже немає
+  canInvite: async (actorId, { id }, role) => members.canManage(id, actorId, role),
+  canManage: async (actorId, { id }) => members.isAdmin(id, actorId),
+  isMember: async ({ id }, email) => members.hasEmail(id, email),
+  inviterStillAllowed: async (i) => !!i.invitedById && members.canManage(i.scopeId, i.invitedById, i.role),
+  join: async (i, userId) => members.add(i.scopeId, userId, i.role),         // кидає, якщо не вдалося: запрошення лишиться чинним
+};
+
+{ provide: InvitationService, inject: [TypeOrmInvitationStore, USER_STORE, MailPort],
+  useFactory: (store, users, mail) => new InvitationService(store, users, {
+    handlers: { home: homeHandler }, mail,
+    linkFor: (i) => `https://app.example.com/invite/${i.id}`,   // deep link у застосунок
+  }) },
+
+AuthHttpModule.forRoot({ imports: [AuthWiringModule], invitations: true })   // без цього маршрутів немає
+```
+
+- Додайте `TypeOrmInvitationStore` у `providers` і таблицю `auth_core_invitations` (є в `migrations/postgres.sql`). Унікальний частковий індекс
+  (`WHERE status = 'pending'`) потрібен: на MySQL його немає, там повторне запрошення при гонці дасть помилку замість оновлення.
+- У `AccountDeletionHook` викличте `invitations.eraseUser(userId, email)`.
+- Запрошений бачить запрошення за поштою акаунта, тож прийняти може лише підтверджена адреса (`requireVerifiedInvitee`).
+- `perDayLimit` (20) і одноразовий лист на добу захищають ваш домен від розсилки спаму через форму запрошення.
+- Ролей `owner` пакет не знає: заборонити їх у запрошеннях має `canInvite`.
+
+### Нагадування (0.8.0)
+
+```ts
+const nudges = new NudgeService(new TypeOrmNudgeStore(ds), [
+  verifyEmailRule({ auth, source: unverifiedUsers, afterMs: 24 * 3600_000, maxSends: 2 }),
+  // власне правило: { kind: 'no-first-task', candidates: (now, limit) => ..., deliver: (c) => push.send(c.userId, ...) }
+], {
+  perUserPerRun: 1,
+  allow: async (userId, kind) => kind === 'verify-email' || consents.isAllowed(userId, 'marketing'),
+  onError: (kind, userId, e) => logger.warn({ kind, userId }, String(e)),
+});
+
+@Cron(CronExpression.EVERY_HOUR)
+runNudges() { return nudges.run(); }
+```
+
+- `UnverifiedUserSource.findUnverified({ createdAfter, createdBefore }, limit)` пишете ви: `AuthUser` не знає дати реєстрації.
+- Службові листи (підтвердити пошту) ідуть без згоди, усе маркетингового змісту проведіть через `allow`.
+- `run()` можна запускати часто й паралельно: право на відправку бере сховище однією умовною операцією.
+- Передайте `nudges.eraseUser` у `AccountDeletionHook` і `nudges.history` в `exporter`.
 
 ### Тексти помилок
 

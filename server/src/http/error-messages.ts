@@ -1,10 +1,12 @@
 import { AuthErrorReason } from '../auth/auth.service';
+import { InvitationErrorReason } from '../invitations/invitation.service';
 import { SessionFailure } from '../sessions/session.service';
 
 /** Усі `reason`, які бекенд може віддати. Ключ відповіді, а не текст: клієнт перекладає за ключем. */
 export type ErrorReason =
   | AuthErrorReason
   | SessionFailure
+  | InvitationErrorReason
   | 'unauthorized'
   | 'forbidden'
   | 'validation'
@@ -43,6 +45,13 @@ export const DEFAULT_ERROR_MESSAGES: Record<ErrorReason, string> = {
   revoked: 'You were signed out. Sign in again.',
   reuse_detected: 'The session was closed for safety. Sign in again.',
   rotated_recently: 'Please try again.',
+  invitation_not_found: 'The invitation was not found.',
+  invitation_forbidden: 'You cannot invite people here.',
+  invitation_limit: 'You have sent too many invitations today.',
+  invitation_closed: 'The invitation is no longer valid.',
+  invitation_expired: 'The invitation has expired.',
+  already_member: 'This person is already a member.',
+  unknown_scope: 'You cannot invite to this.',
   unauthorized: 'Sign in to continue.',
   forbidden: 'You do not have access.',
   validation: 'Check the entered data.',

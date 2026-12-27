@@ -87,6 +87,28 @@ export interface SocialTokenRowShape {
   value: string;
 }
 
+export interface InvitationRowShape {
+  id: string;
+  scopeType: string;
+  scopeId: string;
+  email: string;
+  role: string;
+  status: string;
+  invitedById: string | null;
+  acceptedById: string | null;
+  expiresAt: Date;
+  lastEmailedAt: Date | null;
+  createdAt: Date;
+  respondedAt: Date | null;
+}
+
+export interface NudgeRowShape {
+  userId: string;
+  kind: string;
+  count: number;
+  lastSentAt: Date;
+}
+
 /** Імена, за якими стори беруть репозиторії. */
 export const ENTITY = {
   token: 'AuthCoreToken',
@@ -98,6 +120,8 @@ export const ENTITY = {
   socialToken: 'AuthCoreSocialToken',
   consentChoice: 'AuthCoreConsentChoice',
   consentLog: 'AuthCoreConsentLog',
+  invitation: 'AuthCoreInvitation',
+  nudge: 'AuthCoreNudge',
 } as const;
 
 export interface AuthCoreEntityOptions {
@@ -240,6 +264,40 @@ export function createAuthCoreEntities(options: AuthCoreEntityOptions = {}): Ent
         userId: { type: String, primary: true, length: 64 },
         provider: { type: String, primary: true, length: 16 },
         value: { type: 'text' },
+      },
+    }),
+    new EntitySchema<InvitationRowShape>({
+      name: ENTITY.invitation,
+      tableName: 'auth_core_invitations',
+      columns: {
+        id: { type: String, primary: true, length: 36 },
+        scopeType: { type: String, length: 40 },
+        scopeId: { type: String, length: 64 },
+        email: { type: String, length: 320 },
+        role: { type: String, length: 40 },
+        status: { type: String, length: 16, default: 'pending' },
+        invitedById: { type: String, length: 64, nullable: true },
+        acceptedById: { type: String, length: 64, nullable: true },
+        expiresAt: date(),
+        lastEmailedAt: date(true),
+        createdAt: date(),
+        respondedAt: date(true),
+      },
+      indices: [
+        // Одне чинне запрошення на адресу в об'єкті: повторне оновлює його.
+        { name: 'UQ_auth_core_invitations_pending', columns: ['scopeType', 'scopeId', 'email'], unique: true, where: "\"status\" = 'pending'" },
+        { name: 'IDX_auth_core_invitations_email', columns: ['email', 'status'] },
+        { name: 'IDX_auth_core_invitations_inviter', columns: ['invitedById', 'createdAt'] },
+      ],
+    }),
+    new EntitySchema<NudgeRowShape>({
+      name: ENTITY.nudge,
+      tableName: 'auth_core_nudges',
+      columns: {
+        userId: { type: String, primary: true, length: 64 },
+        kind: { type: String, primary: true, length: 64 },
+        count: { type: Number, default: 0 },
+        lastSentAt: date(),
       },
     }),
   ];

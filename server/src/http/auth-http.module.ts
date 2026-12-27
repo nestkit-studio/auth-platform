@@ -3,6 +3,7 @@ import { AUTH_ERROR_MESSAGES, AuthExceptionFilter } from './auth-exception.filte
 import { AuthController, ConsentController, LegalController, MeController } from './controllers';
 import { LEGAL_ADMIN_AUTHORIZE, LegalAdminAuthorize, LegalAdminController, LegalAdminGuard } from './legal-admin.controller';
 import { AccessTokenGuard } from './guards';
+import { InvitationController } from './invitation.controller';
 import {
   DEFAULT_RATE_LIMITS,
   MemoryRateLimitStore,
@@ -28,6 +29,8 @@ export interface AuthHttpModuleOptions {
    * експортувати `LegalAdminService`; `authorize` вирішує, хто адміністратор.
    */
   legalAdmin?: { authorize: LegalAdminAuthorize };
+  /** Маршрути запрошень (`/invitations`, `/me/invitations`). Імпортований модуль має експортувати `InvitationService`. */
+  invitations?: boolean;
   /**
    * Додає `message` до відповідей про помилку. `true`: англійські тексти за ключем `reason`
    * (`DEFAULT_ERROR_MESSAGES`). Об'єкт: ваші тексти за ключем поверх англійських, наприклад
@@ -47,7 +50,7 @@ export class AuthHttpModule {
     return {
       module: AuthHttpModule,
       imports: o.imports,
-      controllers: [AuthController, MeController, LegalController, ConsentController, ...(o.legalAdmin ? [LegalAdminController] : [])],
+      controllers: [AuthController, MeController, LegalController, ConsentController, ...(o.legalAdmin ? [LegalAdminController] : []), ...(o.invitations ? [InvitationController] : [])],
       providers: [
         { provide: RATE_LIMIT_STORE, useValue: o.rateLimitStore ?? new MemoryRateLimitStore() },
         { provide: RATE_LIMIT_RULES, useValue: { ...DEFAULT_RATE_LIMITS, ...o.rateLimits } },

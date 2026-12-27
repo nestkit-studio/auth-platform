@@ -15,6 +15,8 @@ NestJS-блоки для auth і legal, які не залежать від ORM.
 |---|---|
 | `LegalService` + `LegalAdminService` | Документи з блоками (таблиці, списки, виділення), чинність з дати, суттєва/несуттєва зміна, строк на прийняття, адмінка чернеток, публічна HTML-сторінка, імпорт з Markdown |
 | `ConsentService` | Згоди за категоріями (аналітика, реклама, маркетинг): opt-in, відкликання, журнал, вибір до входу переноситься в акаунт |
+| `InvitationService` | Запрошення за email в дім/сім'ю/команду: строк, ліміти, один лист на добу, відповідь лише від адресата з підтвердженою поштою. Доменну частину дає `InvitationHandler` проєкту |
+| `NudgeService` | Нагадування про незавершені кроки (правило `verifyEmailRule` готове): повтори, паузи, одне на людину за запуск, відкат при збої |
 | `OneTimeTokenService` | Одноразові коди (режим «код») і токени (режим «лінк»): HMAC-хеш із pepper, TTL, ліміт спроб, видалення після перевірки |
 | DTO | `ForgotPasswordDto`, `VerifyResetCodeDto`, `ResetPasswordDto`, `VerifyEmailDto` (код або токен), `ResendVerificationDto`, `AcceptTermsDto` |
 | Порти | `LegalStore`, `TokenStore`, `MailPort`, `UserStore`, `PasswordHasher`, `SessionIssuer`, `SocialVerifier`, `LoginThrottleStore`, `UserDataExporter`, `AccountDeletionHook` |
@@ -37,7 +39,7 @@ NestJS-блоки для auth і legal, які не залежать від ORM.
 Репо приватне, пакет ставиться з git за тегом:
 
 ```json
-"auth-core": "github:nestkit-studio/auth-core#v0.7.2"
+"auth-core": "github:nestkit-studio/auth-core#v0.8.0"
 ```
 
 `prepare` збирає `dist` під час встановлення. У Docker і CI потрібен доступ

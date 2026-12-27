@@ -7,7 +7,9 @@ export type MailTemplate =
   | 'account-exists'
   | 'deletion-scheduled'
   | 'deletion-cancelled'
-  | 'password-changed';
+  | 'password-changed'
+  | 'invitation'
+  | 'verify-reminder';
 
 export interface MailMessage {
   to: string;
@@ -25,6 +27,11 @@ export interface MailMessage {
     at?: string;
     /** Для 'deletion-scheduled': ISO-дата остаточного видалення. */
     deleteOn?: string;
+    /** Для 'invitation': хто запросив, куди, з якою роллю, до коли чинне. */
+    inviter?: string;
+    scopeName?: string;
+    role?: string;
+    expiresAt?: string;
   };
 }
 

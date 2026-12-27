@@ -93,6 +93,34 @@ Flutter-адаптер `auth_kit_dio` мапить `reason` на `AuthErrorCode`
 
 Лист «пароль змінено» йде після зміни, скидання й встановлення пароля.
 
+## Запрошення (0.8.0)
+
+Маршрути є, лише коли в `AuthHttpModule` передано `invitations: true`. Усі потребують `Authorization: Bearer`.
+
+| Метод | Шлях | Опис |
+|---|---|---|
+| POST | `/invitations` | `{ scopeType, scopeId, email, role }`. 201 з запрошенням і `emailSent`. Ліміт за IP `invite` |
+| GET | `/invitations?scopeType=&scopeId=` | Надіслані запрошення об'єкта (для тих, хто ним керує); `expired` рахується на льоту |
+| DELETE | `/invitations/:id` | Скасувати, 204. Чуже запрошення: 404 |
+| GET | `/me/invitations` | Чинні запрошення на пошту поточного користувача |
+| POST | `/me/invitations/:id/accept` | 200 із запрошенням. Потрібна підтверджена пошта |
+| POST | `/me/invitations/:id/decline` | 204. Підтверджена пошта не потрібна |
+
+Дати йдуть рядками ISO. Помилки:
+
+| `reason` | HTTP | Коли |
+|---|---|---|
+| `invitation_not_found` | 404 | Немає, чуже, або об'єкта вже не існує |
+| `invitation_forbidden` | 403 | Немає права запрошувати чи керувати |
+| `invitation_limit` | 429 | Забагато запрошень за добу (`Retry-After` 86400) |
+| `invitation_closed` | 409 | Уже прийняте, відхилене, скасоване, або той, хто запросив, втратив право |
+| `invitation_expired` | 410 | Строк минув |
+| `already_member` | 409 | Ця адреса вже в об'єкті |
+| `email_not_verified` | 403 | Запрошує чи приймає акаунт без підтвердженої пошти |
+| `unknown_scope` | 400 | `scopeType` без обробника |
+
+Лист `invitation` (5 мов) іде не частіше разу на добу на адресу в об'єкті, хоч скільки разів запрошення створюють чи скасовують.
+
 ## `Retry-After`
 
 Відповіді 429 (`account_locked`, `resend_too_soon`, `rate_limited`) мають заголовок `Retry-After` (секунди) і поле

@@ -766,7 +766,18 @@ export class AuthService {
     return this.d.sessions.issue(verified, ctx);
   }
 
-  private async sendVerification(user: AuthUser): Promise<void> {
+  /**
+   * Окремий лист «ви не підтвердили пошту» з новим кодом чи посиланням. Для `NudgeService`: частоту й ліміт повторів
+   * веде він. Повертає `false`, нічого не надіславши, якщо людина вже підтвердила, видалена чи йде на видалення.
+   */
+  async sendVerificationReminder(userId: string): Promise<boolean> {
+    const user = await this.d.users.findById(userId);
+    if (!user || user.emailVerifiedAt || user.deletionDueAt) return false;
+    await this.sendVerification(user, 'verify-reminder');
+    return true;
+  }
+
+  private async sendVerification(user: AuthUser, template: 'verify-email' | 'verify-reminder' = 'verify-email'): Promise<void> {
     const opts = { ttlMs: this.o.verifyTtlMs };
     const secret =
       this.o.verification === 'code'
@@ -774,7 +785,7 @@ export class AuthService {
         : await this.d.tokens.issueToken(user.id, VERIFY, opts);
     await this.d.mail.send({
       to: user.email,
-      template: 'verify-email',
+      template,
       locale: user.locale,
       params:
         this.o.verification === 'code' ? { code: secret } : { link: this.link('verifyEmail', secret) },

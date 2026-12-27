@@ -5,6 +5,7 @@ export type MailLocale = (typeof MAIL_LOCALES)[number];
 
 interface Strings {
   verify: { subject: string; code: string; link: string };
+  verifyReminder: { subject: string; code: string; link: string };
   reset: { subject: string; code: string; link: string };
   confirmNew: { subject: string; code: string; link: string };
   changed: { subject: string; body: string };
@@ -13,12 +14,14 @@ interface Strings {
   scheduled: { subject: string; body: string };
   cancelled: { subject: string; body: string };
   passwordChanged: { subject: string; body: string };
+  invitation: { subject: string; body: string; open: string };
   ignore: string;
 }
 
 const S: Record<MailLocale, Strings> = {
   en: {
     verify: { subject: 'Confirm your email', code: 'Your confirmation code:', link: 'Open this link to confirm your email:' },
+    verifyReminder: { subject: 'Please confirm your email', code: 'You have not confirmed your email yet. Your new code:', link: 'You have not confirmed your email yet. Open this link:' },
     reset: { subject: 'Reset your password', code: 'Your password reset code:', link: 'Open this link to reset your password:' },
     confirmNew: { subject: 'Confirm your new email', code: 'Code to confirm your new email address:', link: 'Open this link to confirm your new email address:' },
     changed: { subject: 'Your email was changed', body: 'The email of your account was changed to {newEmail}. If this was not you, contact support right away.' },
@@ -27,10 +30,12 @@ const S: Record<MailLocale, Strings> = {
     scheduled: { subject: 'Your account will be deleted', body: 'Your account is scheduled for deletion on {deleteOn}. Sign in before then to cancel it. After that date your data cannot be restored.' },
     cancelled: { subject: 'Deletion cancelled', body: 'You signed in, so the deletion of your account was cancelled. If this was not you, change your password now.' },
     passwordChanged: { subject: 'Your password was changed', body: 'The password of your account was changed. {ip}{at}If this was not you, reset your password right away and contact support.' },
+    invitation: { subject: 'You were invited', body: '{inviter} invited you to {scopeName} as {role}. The invitation is valid until {expiresAt}.', open: 'Open it in the app to accept or decline:' },
     ignore: 'If you did not request this, ignore this email.',
   },
   uk: {
     verify: { subject: 'Підтвердіть пошту', code: 'Ваш код підтвердження:', link: 'Відкрийте посилання, щоб підтвердити пошту:' },
+    verifyReminder: { subject: 'Підтвердіть пошту, будь ласка', code: 'Ви ще не підтвердили пошту. Ваш новий код:', link: 'Ви ще не підтвердили пошту. Відкрийте посилання:' },
     reset: { subject: 'Скидання пароля', code: 'Ваш код для скидання пароля:', link: 'Відкрийте посилання, щоб скинути пароль:' },
     confirmNew: { subject: 'Підтвердіть нову пошту', code: 'Код для підтвердження нової адреси:', link: 'Відкрийте посилання, щоб підтвердити нову адресу:' },
     changed: { subject: 'Вашу пошту змінено', body: 'Пошту вашого акаунта змінено на {newEmail}. Якщо це були не ви, негайно напишіть у підтримку.' },
@@ -39,10 +44,12 @@ const S: Record<MailLocale, Strings> = {
     scheduled: { subject: 'Ваш акаунт буде видалено', body: 'Акаунт заплановано до видалення {deleteOn}. Увійдіть до цієї дати, щоб скасувати видалення. Після неї дані відновити неможливо.' },
     cancelled: { subject: 'Видалення скасовано', body: 'Ви увійшли, тож видалення акаунта скасовано. Якщо це були не ви, негайно змініть пароль.' },
     passwordChanged: { subject: 'Пароль змінено', body: 'Пароль вашого акаунта змінено. {ip}{at}Якщо це були не ви, негайно скиньте пароль і напишіть у підтримку.' },
+    invitation: { subject: 'Вас запросили', body: '{inviter} запрошує вас до «{scopeName}» з роллю {role}. Запрошення діє до {expiresAt}.', open: 'Відкрийте його в застосунку, щоб прийняти або відхилити:' },
     ignore: 'Якщо ви цього не робили, проігноруйте лист.',
   },
   pl: {
     verify: { subject: 'Potwierdź adres e-mail', code: 'Twój kod potwierdzający:', link: 'Otwórz link, aby potwierdzić adres e-mail:' },
+    verifyReminder: { subject: 'Potwierdź adres e-mail', code: 'Nie potwierdzono jeszcze adresu e-mail. Twój nowy kod:', link: 'Nie potwierdzono jeszcze adresu e-mail. Otwórz link:' },
     reset: { subject: 'Resetowanie hasła', code: 'Twój kod do resetowania hasła:', link: 'Otwórz link, aby zresetować hasło:' },
     confirmNew: { subject: 'Potwierdź nowy adres e-mail', code: 'Kod potwierdzający nowy adres e-mail:', link: 'Otwórz link, aby potwierdzić nowy adres e-mail:' },
     changed: { subject: 'Twój adres e-mail został zmieniony', body: 'Adres e-mail konta zmieniono na {newEmail}. Jeśli to nie ty, natychmiast skontaktuj się z pomocą.' },
@@ -51,10 +58,12 @@ const S: Record<MailLocale, Strings> = {
     scheduled: { subject: 'Twoje konto zostanie usunięte', body: 'Konto zaplanowano do usunięcia {deleteOn}. Zaloguj się przed tą datą, aby anulować usunięcie. Później danych nie da się przywrócić.' },
     cancelled: { subject: 'Usunięcie anulowane', body: 'Zalogowano się, więc usunięcie konta zostało anulowane. Jeśli to nie ty, natychmiast zmień hasło.' },
     passwordChanged: { subject: 'Hasło zostało zmienione', body: 'Hasło do twojego konta zostało zmienione. {ip}{at}Jeśli to nie ty, natychmiast zresetuj hasło i skontaktuj się z pomocą.' },
+    invitation: { subject: 'Masz zaproszenie', body: '{inviter} zaprasza cię do „{scopeName}” z rolą {role}. Zaproszenie jest ważne do {expiresAt}.', open: 'Otwórz je w aplikacji, aby przyjąć lub odrzucić:' },
     ignore: 'Jeśli to nie ty, zignoruj tę wiadomość.',
   },
   de: {
     verify: { subject: 'E-Mail-Adresse bestätigen', code: 'Dein Bestätigungscode:', link: 'Öffne diesen Link, um deine E-Mail-Adresse zu bestätigen:' },
+    verifyReminder: { subject: 'Bitte bestätige deine E-Mail-Adresse', code: 'Du hast deine E-Mail-Adresse noch nicht bestätigt. Dein neuer Code:', link: 'Du hast deine E-Mail-Adresse noch nicht bestätigt. Öffne diesen Link:' },
     reset: { subject: 'Passwort zurücksetzen', code: 'Dein Code zum Zurücksetzen des Passworts:', link: 'Öffne diesen Link, um dein Passwort zurückzusetzen:' },
     confirmNew: { subject: 'Neue E-Mail-Adresse bestätigen', code: 'Code zur Bestätigung deiner neuen E-Mail-Adresse:', link: 'Öffne diesen Link, um deine neue E-Mail-Adresse zu bestätigen:' },
     changed: { subject: 'Deine E-Mail-Adresse wurde geändert', body: 'Die E-Mail-Adresse deines Kontos wurde auf {newEmail} geändert. Wenn du das nicht warst, wende dich sofort an den Support.' },
@@ -63,10 +72,12 @@ const S: Record<MailLocale, Strings> = {
     scheduled: { subject: 'Dein Konto wird gelöscht', body: 'Dein Konto ist zur Löschung am {deleteOn} vorgemerkt. Melde dich vorher an, um die Löschung abzubrechen. Danach können die Daten nicht wiederhergestellt werden.' },
     cancelled: { subject: 'Löschung abgebrochen', body: 'Du hast dich angemeldet, daher wurde die Löschung deines Kontos abgebrochen. Wenn du das nicht warst, ändere sofort dein Passwort.' },
     passwordChanged: { subject: 'Dein Passwort wurde geändert', body: 'Das Passwort deines Kontos wurde geändert. {ip}{at}Wenn du das nicht warst, setze es sofort zurück und wende dich an den Support.' },
+    invitation: { subject: 'Du wurdest eingeladen', body: '{inviter} hat dich zu „{scopeName}“ eingeladen, Rolle: {role}. Die Einladung gilt bis {expiresAt}.', open: 'Öffne sie in der App, um sie anzunehmen oder abzulehnen:' },
     ignore: 'Wenn du das nicht angefordert hast, ignoriere diese E-Mail.',
   },
   cs: {
     verify: { subject: 'Potvrďte e-mail', code: 'Váš potvrzovací kód:', link: 'Otevřete odkaz a potvrďte e-mail:' },
+    verifyReminder: { subject: 'Potvrďte prosím svůj e-mail', code: 'Svůj e-mail jste ještě nepotvrdili. Váš nový kód:', link: 'Svůj e-mail jste ještě nepotvrdili. Otevřete odkaz:' },
     reset: { subject: 'Obnovení hesla', code: 'Váš kód pro obnovení hesla:', link: 'Otevřete odkaz a obnovte heslo:' },
     confirmNew: { subject: 'Potvrďte nový e-mail', code: 'Kód pro potvrzení nové e-mailové adresy:', link: 'Otevřete odkaz a potvrďte novou e-mailovou adresu:' },
     changed: { subject: 'Váš e-mail byl změněn', body: 'E-mail vašeho účtu byl změněn na {newEmail}. Pokud jste to nebyli vy, okamžitě kontaktujte podporu.' },
@@ -75,6 +86,7 @@ const S: Record<MailLocale, Strings> = {
     scheduled: { subject: 'Váš účet bude smazán', body: 'Účet je naplánován ke smazání dne {deleteOn}. Přihlaste se před tímto datem a smazání zrušíte. Poté už data nelze obnovit.' },
     cancelled: { subject: 'Smazání zrušeno', body: 'Přihlásili jste se, takže smazání účtu bylo zrušeno. Pokud jste to nebyli vy, ihned změňte heslo.' },
     passwordChanged: { subject: 'Vaše heslo bylo změněno', body: 'Heslo k vašemu účtu bylo změněno. {ip}{at}Pokud jste to nebyli vy, ihned heslo obnovte a kontaktujte podporu.' },
+    invitation: { subject: 'Máte pozvánku', body: '{inviter} vás zve do „{scopeName}“ s rolí {role}. Pozvánka platí do {expiresAt}.', open: 'Otevřete ji v aplikaci, abyste ji přijali nebo odmítli:' },
     ignore: 'Pokud jste o to nežádali, e-mail ignorujte.',
   },
 };
@@ -123,11 +135,18 @@ export function renderAuthMail(template: MailTemplate, locale: string, params: M
       .replace('{device}', params.device ?? '')
       .replace('{ip}', params.ip ? `IP ${params.ip}. ` : '')
       .replace('{at}', params.at ? `${params.at}. ` : '')
-      .replace('{deleteOn}', params.deleteOn ? params.deleteOn.slice(0, 10) : '');
+      .replace('{deleteOn}', params.deleteOn ? params.deleteOn.slice(0, 10) : '')
+      .replace('{inviter}', params.inviter ?? '')
+      .replace('{scopeName}', params.scopeName ?? '')
+      .replace('{role}', params.role ?? '')
+      .replace('{expiresAt}', params.expiresAt ? params.expiresAt.slice(0, 10) : '');
 
   switch (template) {
     case 'verify-email':
       withSecret(s.verify);
+      break;
+    case 'verify-reminder':
+      withSecret(s.verifyReminder);
       break;
     case 'reset-password':
       withSecret(s.reset);
@@ -154,6 +173,12 @@ export function renderAuthMail(template: MailTemplate, locale: string, params: M
     case 'deletion-cancelled':
       subject = s.cancelled.subject;
       lines.push(s.cancelled.body);
+      break;
+    case 'invitation':
+      subject = s.invitation.subject;
+      lines.push(fill(s.invitation.body));
+      if (link) lines.push(s.invitation.open, link);
+      lines.push(s.ignore);
       break;
     case 'password-changed':
       subject = s.passwordChanged.subject;

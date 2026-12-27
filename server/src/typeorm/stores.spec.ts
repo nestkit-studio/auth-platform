@@ -6,6 +6,8 @@ import { LegalService } from '../legal/legal.service';
 import { authCoreEntities, ENTITY } from './entities';
 import {
   TypeOrmConsentStore,
+  TypeOrmInvitationStore,
+  TypeOrmNudgeStore,
   TypeOrmLegalStore,
   TypeOrmLoginAuditStore,
   TypeOrmLoginThrottleStore,
@@ -161,5 +163,64 @@ describe('TypeORM stores (sql.js)', () => {
     expect((await store.listAll())).toHaveLength(1);
     await store.delete('terms', 'en', 1);
     expect(await store.listAll()).toEqual([]);
+  });
+  it('invitation store: one pending row per address, single winner on respond, one mail per window, erase', async () => {
+    const store = new TypeOrmInvitationStore(ds);
+    const now = new Date('2026-01-01T10:00:00Z');
+    const later = new Date(now.getTime() + 7 * 86_400_000);
+    const base = { scopeType: 'home', scopeId: 'h1', email: 'a@example.com', invitedById: 'u1', expiresAt: later };
+
+    const a = await store.upsertPending({ ...base, role: 'member' });
+    const b = await store.upsertPending({ ...base, role: 'admin' });
+    expect(b.id).toBe(a.id);
+    expect((await store.listByScope({ type: 'home', id: 'h1' })).map((r) => r.role)).toEqual(['admin']);
+    expect((await store.listPendingForEmail('a@example.com', now)).map((r) => r.id)).toEqual([a.id]);
+    expect(await store.listPendingForEmail('a@example.com', new Date(later.getTime() + 1))).toEqual([]);
+
+    const since = new Date(now.getTime() - 86_400_000);
+    expect(await store.claimEmail(a.id, since, now)).toBe(true);
+    expect(await store.claimEmail(a.id, since, now)).toBe(false);
+    await store.releaseEmail(a.id);
+    expect(await store.claimEmail(a.id, since, now)).toBe(true);
+
+    const results = await Promise.all([store.respond(a.id, 'accepted', 'u2', now), store.respond(a.id, 'accepted', 'u3', now)]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await store.respond(a.id, 'cancelled', null, now)).toBe(false);
+    expect((await store.findById(a.id))!.status).toBe('accepted');
+    await store.reopen(a.id);
+    expect(await store.findById(a.id)).toMatchObject({ status: 'pending', acceptedById: null });
+
+    // Скасоване запрошення звільняє місце для нового, але лист на ту саму адресу вже не піде.
+    await store.respond(a.id, 'cancelled', null, now);
+    const again = await store.upsertPending({ ...base, role: 'member' });
+    expect(again.id).not.toBe(a.id);
+    expect(await store.claimEmail(again.id, since, new Date(now.getTime() + 1000))).toBe(false);
+    expect(await store.countSentSince('u1', since)).toBe(2);
+
+    await store.eraseUser('u1', 'a@example.com');
+    expect(await store.listByScope({ type: 'home', id: 'h1' })).toEqual([]);
+  });
+  it('nudge store: limits, gap, a single winner for concurrent claims, rollback and erase', async () => {
+    const store = new TypeOrmNudgeStore(ds);
+    const t0 = new Date('2026-01-01T10:00:00Z');
+    const t1 = new Date(t0.getTime() + 2 * 3600_000);
+    const hour = 3600_000;
+
+    const won = await Promise.all([store.claim('u1', 'k', t0, 2, hour), store.claim('u1', 'k', t0, 2, hour)]);
+    expect(won.filter(Boolean)).toHaveLength(1);
+    expect(await store.claim('u1', 'k', new Date(t0.getTime() + 60_000), 2, hour)).toBeNull();
+
+    const second = await store.claim('u1', 'k', t1, 2, hour);
+    expect(second).toEqual({ count: 2, previousSentAt: t0 });
+    expect(await store.claim('u1', 'k', new Date(t1.getTime() + 24 * hour), 2, hour)).toBeNull();
+
+    await store.release('u1', 'k', second!);
+    expect(await store.list('u1')).toEqual([{ kind: 'k', count: 1, lastSentAt: t0 }]);
+    await store.release('u1', 'k', { count: 1, previousSentAt: null });
+    expect(await store.list('u1')).toEqual([]);
+
+    await store.claim('u2', 'a', t0, 1, hour);
+    await store.eraseUser('u2');
+    expect(await store.list('u2')).toEqual([]);
   });
 });

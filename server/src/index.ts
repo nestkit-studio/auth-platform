@@ -16,3 +16,8 @@ export * from './legal/legal-admin.service';
 export * from './consent/consent.service';
 export * from './ports/consent-store';
 export { DEFAULT_ERROR_MESSAGES, errorMessage, type ErrorReason } from './http/error-messages';
+export * from './invitations/invitation.service';
+export * from './ports/invitation-store';
+export * from './nudges/nudge.service';
+export * from './nudges/verify-email-rule';
+export * from './ports/nudge-store';

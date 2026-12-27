@@ -1,6 +1,6 @@
 # auth-core: що вже є
 
-Стан на 2026-12-27, версія 0.7.2. Це довідник «що пакет вміє зараз». План і те, що ще не зроблено,
+Стан на 2026-12-27, версія 0.8.0. Це довідник «що пакет вміє зараз». План і те, що ще не зроблено,
 дивись у `PLAN.md`, контракт ендпоінтів у `CONTRACT.md`.
 
 NestJS-пакет без залежності від ORM. Усе, що торкається БД, пошти чи сесій, іде через порти, які
@@ -57,6 +57,12 @@ Peer-залежності: `@nestjs/common`, `@nestjs/core`, `class-validator`, 
   суттєвості, строку й блокування, прийняття лише поточної версії, `missingRequired` для реєстрації.
 - **`LegalAdminService`**: огляд, версії, чернетка → публікація, хук `onPublished`.
 - **`ConsentService`**: згоди за категоріями, журнал, перенос вибору з пристрою в акаунт.
+- **`InvitationService`** (0.8.0): запрошення людини за email в об'єкт проєкту (дім, сім'я, команда). Строк, одноразовість, ліміт на добу,
+  один лист на адресу в об'єкті, відповідь лише від адресата з підтвердженою поштою, відкат у `pending`, якщо приєднання не вдалося,
+  недійсність запрошення, коли той, хто запросив, втратив право. Усе доменне дає `InvitationHandler` на кожен `scopeType`.
+- **`NudgeService`** (0.8.0): нагадування про незавершені кроки. Правила (`NudgeRule`) обирають кандидатів і надсилають, сервіс веде
+  ліміт повторів, паузу, одне нагадування на людину за запуск, відкат при збої й відсів тих, хто не погодився (`allow`). Готове правило
+  `verifyEmailRule`: свіжий код чи посилання в окремому листі `verify-reminder`. Запуск з cron проєкту: `await nudges.run()`.
 - **`AuthCoreModule`**: `forRoot` / `forRootAsync` збирає `LegalService` і `OneTimeTokenService` над стораами проєкту.
 
 ## HTTP-шар (`auth-core/http`)
@@ -82,19 +88,19 @@ Peer-залежності: `@nestjs/common`, `@nestjs/core`, `class-validator`, 
 
 `UserStore`, `PasswordHasher`, `SessionIssuer`, `SocialVerifier`, `LoginThrottleStore`, `UserDataExporter`,
 `AccountDeletionHook`, `PasswordBreachChecker`, `SocialTokenStore`, `AppleAuthClient`, `AuthEventSink`,
-`LegalStore`, `LegalAdminStore`, `ConsentStore`, `TokenStore`, `SessionStore`, `LoginAuditStore`, `MailPort`, `RateLimitStore`.
+`LegalStore`, `LegalAdminStore`, `ConsentStore`, `InvitationStore`, `InvitationHandler`, `NudgeStore`, `UnverifiedUserSource`, `TokenStore`, `SessionStore`, `LoginAuditStore`, `MailPort`, `RateLimitStore`.
 
 ## Готові адаптери
 
 - **TypeORM** (`auth-core/typeorm`): токени, throttle, сесії, журнал входів, документи legal (читання й адмінка), прийняття
-  документів, згоди за категоріями (вибір і журнал), токени провайдерів; схеми з префіксом `auth_core_`, `createAuthCoreEntities({ dateType })`.
+  документів, згоди за категоріями (вибір і журнал), токени провайдерів, запрошення, лічильник нагадувань; схеми з префіксом `auth_core_`, `createAuthCoreEntities({ dateType })`.
   `migrations/postgres.sql` згенерований зі схем. Перевірено на sql.js і на Postgres 16.
 - **Хешери:** bcrypt (або bcryptjs), argon2, перехід між алгоритмами без скидання паролів.
 - **Google/Apple:** перевірка підпису, issuer, audience, терміну й nonce через `jose`.
 - **Apple:** обмін `authorizationCode`, відкликання refresh-токена, ES256 client secret на 10 хвилин.
 - **Шифрування:** токени провайдерів шифруються AES-256-GCM, прив'язані до `userId:provider`.
 - **Пошта:** шаблони en/uk/pl/de/cs для `verify-email`, `reset-password`, `confirm-new-email`,
-  `email-changed`, `new-device`, `account-exists`, `deletion-scheduled`, `deletion-cancelled`, `password-changed`; екранування HTML, лише http(s)-посилання,
+  `email-changed`, `new-device`, `account-exists`, `deletion-scheduled`, `deletion-cancelled`, `password-changed`, `invitation`, `verify-reminder`; екранування HTML, лише http(s)-посилання,
   захист від CR/LF в адресах; транспорти Resend і nodemailer.
 - **Паролі на витік:** `HibpBreachChecker` за k-anonymity.
 

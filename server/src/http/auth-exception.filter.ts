@@ -1,5 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Inject, Logger, Optional } from '@nestjs/common';
 import { AuthError, AuthErrorReason } from '../auth/auth.service';
+import { InvitationError, InvitationErrorReason } from '../invitations/invitation.service';
 import { SessionError } from '../sessions/session.service';
 import { OneTimeTokenError } from '../tokens/one-time-token.service';
 import { errorMessage } from './error-messages';
@@ -30,6 +31,17 @@ export const AUTH_ERROR_STATUS: Record<AuthErrorReason, number> = {
   last_login_method: 409,
 };
 
+export const INVITATION_ERROR_STATUS: Record<InvitationErrorReason, number> = {
+  invitation_not_found: 404,
+  invitation_forbidden: 403,
+  invitation_limit: 429,
+  invitation_closed: 409,
+  invitation_expired: 410,
+  already_member: 409,
+  email_not_verified: 403,
+  unknown_scope: 400,
+};
+
 interface HttpResponseLike {
   status(code: number): { json(body: unknown): void };
   setHeader?(name: string, value: string | number): void;
@@ -56,6 +68,10 @@ export class AuthExceptionFilter implements ExceptionFilter {
     if (error instanceof AuthError) {
       if (error.retryAfterSeconds !== undefined) res.setHeader?.('Retry-After', error.retryAfterSeconds);
       return send(AUTH_ERROR_STATUS[error.reason], error.reason, error.retryAfterSeconds !== undefined ? { retryAfter: error.retryAfterSeconds } : {});
+    }
+    if (error instanceof InvitationError) {
+      if (error.retryAfterSeconds !== undefined) res.setHeader?.('Retry-After', error.retryAfterSeconds);
+      return send(INVITATION_ERROR_STATUS[error.reason], error.reason, error.retryAfterSeconds !== undefined ? { retryAfter: error.retryAfterSeconds } : {});
     }
     if (error instanceof SessionError) return send(401, error.reason);
     if (error instanceof OneTimeTokenError) {

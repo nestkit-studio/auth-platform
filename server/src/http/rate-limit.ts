@@ -50,6 +50,7 @@ export const DEFAULT_RATE_LIMITS: Record<string, RateLimitRule> = {
   refresh: { limit: 30, windowMs: 60_000 },
   sensitive: { limit: 10, windowMs: 60_000 },
   consent: { limit: 30, windowMs: 60_000 },
+  invite: { limit: 30, windowMs: 60_000 },
 };
 
 export const RATE_LIMIT_STORE = Symbol('AUTH_CORE_RATE_LIMIT_STORE');

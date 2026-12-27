@@ -3,7 +3,7 @@ import { DataSource } from 'typeorm';
 import { SessionService } from '../sessions/session.service';
 import { OneTimeTokenService } from '../tokens/one-time-token.service';
 import { createAuthCoreEntities } from './entities';
-import { TypeOrmConsentStore, TypeOrmLegalStore, TypeOrmLoginThrottleStore, TypeOrmSessionStore, TypeOrmSocialTokenStore, TypeOrmTokenStore } from './stores';
+import { TypeOrmConsentStore, TypeOrmInvitationStore, TypeOrmLegalStore, TypeOrmNudgeStore, TypeOrmLoginThrottleStore, TypeOrmSessionStore, TypeOrmSocialTokenStore, TypeOrmTokenStore } from './stores';
 
 /**
  * Справжній Postgres. Запуск:
@@ -93,5 +93,20 @@ d('TypeORM stores on Postgres', () => {
     expect(got).toMatchObject({ material: false, graceDays: 14, changeSummary: 'змінили' });
     expect(got!.publishedAt!.toISOString()).toBe(at.toISOString());
     expect(got!.sections[0].blocks[0]).toEqual({ type: 'bullets', items: ['а', 'б'] });
+  });
+  it('twenty parallel invitations to one address leave a single pending row, and one accept wins', async () => {
+    const store = new TypeOrmInvitationStore(ds);
+    const d = { scopeType: 'home', scopeId: 'h9', email: 'p@example.com', invitedById: 'u1', expiresAt: new Date(Date.now() + 86_400_000), role: 'member' };
+    const rows = await Promise.all(Array.from({ length: 20 }, () => store.upsertPending(d)));
+    expect(new Set(rows.map((r) => r.id)).size).toBe(1);
+    expect(await store.listByScope({ type: 'home', id: 'h9' })).toHaveLength(1);
+    const won = await Promise.all(Array.from({ length: 20 }, (_, i) => store.respond(rows[0].id, 'accepted', `u${i}`, new Date())));
+    expect(won.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('twenty parallel nudge claims send once', async () => {
+    const store = new TypeOrmNudgeStore(ds);
+    const won = await Promise.all(Array.from({ length: 20 }, () => store.claim('n1', 'verify-email', new Date(), 1, 3_600_000)));
+    expect(won.filter(Boolean)).toHaveLength(1);
   });
 });

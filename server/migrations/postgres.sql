@@ -30,3 +30,13 @@ CREATE TABLE "auth_core_consent_log" ("id" SERIAL NOT NULL, "subject" character 
 CREATE INDEX "IDX_auth_core_consent_log_subject" ON "auth_core_consent_log" ("subject", "at") ;
 
 CREATE TABLE "auth_core_social_tokens" ("userId" character varying(64) NOT NULL, "provider" character varying(16) NOT NULL, "value" text NOT NULL, CONSTRAINT "PK_c700d7f8592ceffdc28118b5357" PRIMARY KEY ("userId", "provider"));
+
+CREATE TABLE "auth_core_invitations" ("id" character varying(36) NOT NULL, "scopeType" character varying(40) NOT NULL, "scopeId" character varying(64) NOT NULL, "email" character varying(320) NOT NULL, "role" character varying(40) NOT NULL, "status" character varying(16) NOT NULL DEFAULT 'pending', "invitedById" character varying(64), "acceptedById" character varying(64), "expiresAt" TIMESTAMP WITH TIME ZONE NOT NULL, "lastEmailedAt" TIMESTAMP WITH TIME ZONE, "createdAt" TIMESTAMP WITH TIME ZONE NOT NULL, "respondedAt" TIMESTAMP WITH TIME ZONE, CONSTRAINT "PK_4638a75f9c2cdb570756bd9acab" PRIMARY KEY ("id"));
+
+CREATE UNIQUE INDEX "UQ_auth_core_invitations_pending" ON "auth_core_invitations" ("scopeType", "scopeId", "email") WHERE "status" = 'pending';
+
+CREATE INDEX "IDX_auth_core_invitations_email" ON "auth_core_invitations" ("email", "status") ;
+
+CREATE INDEX "IDX_auth_core_invitations_inviter" ON "auth_core_invitations" ("invitedById", "createdAt") ;
+
+CREATE TABLE "auth_core_nudges" ("userId" character varying(64) NOT NULL, "kind" character varying(64) NOT NULL, "count" integer NOT NULL DEFAULT '0', "lastSentAt" TIMESTAMP WITH TIME ZONE NOT NULL, CONSTRAINT "PK_27d902bb78be5b0ba7dce3e73fb" PRIMARY KEY ("userId", "kind"));

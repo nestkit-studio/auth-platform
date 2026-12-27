@@ -1,8 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { DataSource, IsNull, MoreThan } from 'typeorm';
 import { AcceptanceMeta, ConsentRecord, LegalAdminStore, LegalDocumentRecord, LegalStore } from '../ports/legal-store';
 import { ConsentChoice, ConsentLogEntry, ConsentStore } from '../ports/consent-store';
 import { LockState, LoginThrottleStore, SocialProvider, SocialTokenStore } from '../ports/auth-ports';
+import { NudgeClaim, NudgeStore } from '../ports/nudge-store';
+import { InvitationRecord, InvitationScope, InvitationStatus, InvitationStore, UpsertInvitation } from '../ports/invitation-store';
 import { LoginAuditStore, LoginEvent } from '../ports/login-audit-store';
 import { SessionRecord, SessionStore } from '../ports/session-store';
 import { TokenRecord, TokenStore } from '../ports/token-store';
@@ -10,6 +13,8 @@ import {
   ConsentChoiceRowShape,
   ConsentLogRowShape,
   ENTITY,
+  InvitationRowShape,
+  NudgeRowShape,
   LegalConsentRowShape,
   LegalDocumentRowShape,
   LoginEventRowShape,
@@ -309,5 +314,148 @@ export class TypeOrmConsentStore implements ConsentStore {
       await m.getRepository<ConsentChoiceRowShape>(ENTITY.consentChoice).delete({ subject });
       await m.getRepository<ConsentLogRowShape>(ENTITY.consentLog).delete({ subject });
     });
+  }
+}
+
+const toInvitation = (r: InvitationRowShape): InvitationRecord => ({ ...r, status: r.status as InvitationStatus });
+
+@Injectable()
+export class TypeOrmInvitationStore implements InvitationStore {
+  constructor(private readonly ds: DataSource) {}
+
+  private get repo() {
+    return this.ds.getRepository<InvitationRowShape>(ENTITY.invitation);
+  }
+
+  async upsertPending(d: UpsertInvitation): Promise<InvitationRecord> {
+    const where = { scopeType: d.scopeType, scopeId: d.scopeId, email: d.email, status: 'pending' };
+    const refresh = async () => {
+      const pending = await this.repo.findOneBy(where);
+      if (!pending) return null;
+      await this.repo.update({ id: pending.id, status: 'pending' }, { role: d.role, expiresAt: d.expiresAt, invitedById: d.invitedById });
+      return toInvitation({ ...pending, role: d.role, expiresAt: d.expiresAt, invitedById: d.invitedById });
+    };
+    const existing = await refresh();
+    if (existing) return existing;
+    try {
+      const row: InvitationRowShape = {
+        id: randomUUID(),
+        ...d,
+        status: 'pending',
+        acceptedById: null,
+        lastEmailedAt: null,
+        createdAt: new Date(),
+        respondedAt: null,
+      };
+      await this.repo.insert(row as never);
+      return toInvitation(row);
+    } catch (e) {
+      // Два одночасні запрошення на ту саму адресу: виграв інший, оновлюємо його рядок.
+      const again = await refresh();
+      if (again) return again;
+      throw e;
+    }
+  }
+
+  async findById(id: string) {
+    const r = await this.repo.findOneBy({ id });
+    return r ? toInvitation(r) : null;
+  }
+
+  async listByScope(scope: InvitationScope) {
+    const rows = await this.repo.find({ where: { scopeType: scope.type, scopeId: scope.id }, order: { createdAt: 'DESC' } });
+    return rows.map(toInvitation);
+  }
+
+  async listPendingForEmail(email: string, now: Date) {
+    const rows = await this.repo.find({ where: { email, status: 'pending', expiresAt: MoreThan(now) }, order: { createdAt: 'DESC' } });
+    return rows.map(toInvitation);
+  }
+
+  async countSentSince(invitedById: string, since: Date) {
+    return this.repo.countBy([
+      { invitedById, createdAt: MoreThan(since) },
+      { invitedById, lastEmailedAt: MoreThan(since) },
+    ]);
+  }
+
+  async claimEmail(id: string, since: Date, now: Date) {
+    const row = await this.repo.findOneBy({ id });
+    if (!row) return false;
+    // Спершу беремо власний рядок однією умовною зміною: одночасні виклики не пройдуть обидва.
+    const claimed = await this.repo
+      .createQueryBuilder()
+      .update()
+      .set({ lastEmailedAt: now })
+      .where('id = :id', { id })
+      .andWhere('(lastEmailedAt IS NULL OR lastEmailedAt <= :since)', { since })
+      .execute();
+    if (claimed.affected !== 1) return false;
+    // Старі рядки тієї ж адреси в тому ж об'єкті (скасовані й створені заново) теж рахуються.
+    const others = await this.repo.count({
+      where: { scopeType: row.scopeType, scopeId: row.scopeId, email: row.email, lastEmailedAt: MoreThan(since) },
+    });
+    if (others > 1) {
+      await this.repo.update({ id }, { lastEmailedAt: row.lastEmailedAt });
+      return false;
+    }
+    return true;
+  }
+
+  async releaseEmail(id: string) {
+    await this.repo.update({ id }, { lastEmailedAt: null });
+  }
+
+  async respond(id: string, status: 'accepted' | 'declined' | 'cancelled', userId: string | null, now: Date) {
+    const res = await this.repo.update({ id, status: 'pending' }, { status, respondedAt: now, ...(status === 'accepted' ? { acceptedById: userId } : {}) });
+    return res.affected === 1;
+  }
+
+  async reopen(id: string) {
+    await this.repo.update({ id, status: 'accepted' }, { status: 'pending', acceptedById: null, respondedAt: null });
+  }
+
+  async eraseUser(userId: string, email: string) {
+    await this.repo.delete({ email });
+    await this.repo.delete({ invitedById: userId });
+  }
+}
+
+@Injectable()
+export class TypeOrmNudgeStore implements NudgeStore {
+  constructor(private readonly ds: DataSource) {}
+
+  private get repo() {
+    return this.ds.getRepository<NudgeRowShape>(ENTITY.nudge);
+  }
+
+  async claim(userId: string, kind: string, now: Date, maxSends: number, minGapMs: number): Promise<NudgeClaim | null> {
+    const row = await this.repo.findOneBy({ userId, kind });
+    if (!row) {
+      try {
+        await this.repo.insert({ userId, kind, count: 1, lastSentAt: now } as never);
+        return { count: 1, previousSentAt: null };
+      } catch {
+        return null; // одночасний запуск уже вставив рядок
+      }
+    }
+    if (row.count >= maxSends || now.getTime() - row.lastSentAt.getTime() < minGapMs) return null;
+    // Умова в самому UPDATE: з двох одночасних запусків пройде один.
+    const res = await this.repo.update({ userId, kind, count: row.count }, { count: row.count + 1, lastSentAt: now });
+    return res.affected === 1 ? { count: row.count + 1, previousSentAt: row.lastSentAt } : null;
+  }
+
+  async release(userId: string, kind: string, claim: NudgeClaim): Promise<void> {
+    if (claim.count <= 1 || !claim.previousSentAt) await this.repo.delete({ userId, kind, count: claim.count });
+    else await this.repo.update({ userId, kind, count: claim.count }, { count: claim.count - 1, lastSentAt: claim.previousSentAt });
+  }
+
+  async list(userId: string) {
+    const rows = await this.repo.findBy({ userId });
+    return rows.map(({ kind, count, lastSentAt }) => ({ kind, count, lastSentAt }));
+  }
+
+  async eraseUser(userId: string): Promise<void> {
+    await this.repo.delete({ userId });
   }
 }

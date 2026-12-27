@@ -8,6 +8,8 @@ import {
   UserStore,
 } from '../ports/auth-ports';
 import { ConsentChoice, ConsentLogEntry, ConsentStore } from '../ports/consent-store';
+import { InvitationRecord, InvitationScope, InvitationStore, UpsertInvitation } from '../ports/invitation-store';
+import { NudgeClaim, NudgeStore } from '../ports/nudge-store';
 import { LoginAuditStore, LoginEvent } from '../ports/login-audit-store';
 import { MailMessage, MailPort } from '../ports/mail-port';
 import { SessionRecord, SessionStore } from '../ports/session-store';
@@ -212,5 +214,101 @@ export class MemoryConsentStore implements ConsentStore {
   async erase(subject: string) {
     this.choices.delete(subject);
     this.log.delete(subject);
+  }
+}
+
+export class MemoryInvitationStore implements InvitationStore {
+  rows = new Map<string, InvitationRecord>();
+  private n = 0;
+  private readonly now: () => Date;
+  constructor(now: () => Date = () => new Date()) {
+    this.now = now;
+  }
+
+  async upsertPending(d: UpsertInvitation) {
+    const existing = [...this.rows.values()].find(
+      (r) => r.status === 'pending' && r.scopeType === d.scopeType && r.scopeId === d.scopeId && r.email === d.email,
+    );
+    if (existing) {
+      Object.assign(existing, { role: d.role, expiresAt: d.expiresAt, invitedById: d.invitedById });
+      return { ...existing };
+    }
+    const row: InvitationRecord = {
+      id: `i${++this.n}`,
+      ...d,
+      status: 'pending',
+      acceptedById: null,
+      lastEmailedAt: null,
+      createdAt: this.now(),
+      respondedAt: null,
+    };
+    this.rows.set(row.id, row);
+    return { ...row };
+  }
+  async findById(id: string) {
+    const r = this.rows.get(id);
+    return r ? { ...r } : null;
+  }
+  async listByScope(s: InvitationScope) {
+    return [...this.rows.values()].filter((r) => r.scopeType === s.type && r.scopeId === s.id).map((r) => ({ ...r }));
+  }
+  async listPendingForEmail(email: string, now: Date) {
+    return [...this.rows.values()].filter((r) => r.email === email && r.status === 'pending' && r.expiresAt > now).map((r) => ({ ...r }));
+  }
+  async countSentSince(invitedById: string, since: Date) {
+    return [...this.rows.values()].filter(
+      (r) => r.invitedById === invitedById && (r.createdAt > since || (r.lastEmailedAt !== null && r.lastEmailedAt > since)),
+    ).length;
+  }
+  async claimEmail(id: string, since: Date, now: Date) {
+    const row = this.rows.get(id)!;
+    const recent = [...this.rows.values()].some(
+      (r) => r.scopeType === row.scopeType && r.scopeId === row.scopeId && r.email === row.email && r.lastEmailedAt !== null && r.lastEmailedAt > since,
+    );
+    if (recent) return false;
+    row.lastEmailedAt = now;
+    return true;
+  }
+  async releaseEmail(id: string) {
+    const row = this.rows.get(id);
+    if (row) row.lastEmailedAt = null;
+  }
+  async respond(id: string, status: 'accepted' | 'declined' | 'cancelled', userId: string | null, now: Date) {
+    const row = this.rows.get(id);
+    if (!row || row.status !== 'pending') return false;
+    row.status = status;
+    row.respondedAt = now;
+    if (status === 'accepted') row.acceptedById = userId;
+    return true;
+  }
+  async reopen(id: string) {
+    const row = this.rows.get(id);
+    if (row?.status === 'accepted') Object.assign(row, { status: 'pending', acceptedById: null, respondedAt: null });
+  }
+  async eraseUser(userId: string, email: string) {
+    for (const [id, r] of this.rows) if (r.email === email || r.invitedById === userId) this.rows.delete(id);
+  }
+}
+
+export class MemoryNudgeStore implements NudgeStore {
+  rows = new Map<string, { count: number; lastSentAt: Date }>();
+  private key = (u: string, k: string) => `${u}|${k}`;
+  async claim(userId: string, kind: string, now: Date, maxSends: number, minGapMs: number) {
+    const row = this.rows.get(this.key(userId, kind));
+    if (row && (row.count >= maxSends || now.getTime() - row.lastSentAt.getTime() < minGapMs)) return null;
+    const previous = row?.lastSentAt ?? null;
+    this.rows.set(this.key(userId, kind), { count: (row?.count ?? 0) + 1, lastSentAt: now });
+    return { count: (row?.count ?? 0) + 1, previousSentAt: previous };
+  }
+  async release(userId: string, kind: string, claim: NudgeClaim) {
+    const k = this.key(userId, kind);
+    if (claim.count <= 1) this.rows.delete(k);
+    else this.rows.set(k, { count: claim.count - 1, lastSentAt: claim.previousSentAt! });
+  }
+  async list(userId: string) {
+    return [...this.rows].filter(([k]) => k.startsWith(`${userId}|`)).map(([k, v]) => ({ kind: k.split('|')[1], count: v.count, lastSentAt: v.lastSentAt }));
+  }
+  async eraseUser(userId: string) {
+    for (const k of [...this.rows.keys()]) if (k.startsWith(`${userId}|`)) this.rows.delete(k);
   }
 }
