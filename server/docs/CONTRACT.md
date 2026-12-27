@@ -206,7 +206,7 @@ sign-in is impossible (as for a non-existent account), and the final erasure is 
 | reason | HTTP |
 |---|---|
 | `email_taken` | 409 |
-| `invalid_credentials`, `wrong_password` | 401 |
+| `invalid_credentials`, `wrong_password`, `social_token_invalid` | 401 |
 | `email_not_verified` | 403 |
 | `account_locked`, `too_many_attempts`, `resend_too_soon` | 429 |
 | `weak_password`, `invalid_code`, `social_email_unverified` | 400 |
