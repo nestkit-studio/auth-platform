@@ -42,7 +42,7 @@ export class SocialBody {
 }
 
 export class RefreshBody {
-  @IsString() @IsNotEmpty() @MaxLength(256) refreshToken!: string;
+  @IsString() @IsNotEmpty() @MaxLength(TOKEN_MAX) refreshToken!: string;
 }
 
 export class EmailBody {
