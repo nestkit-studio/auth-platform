@@ -30,6 +30,9 @@ class AuthRefreshInterceptor extends Interceptor {
 
   Future<TokenPair?>? _inFlight;
 
+  /// Why the last refresh left the session standing, for the requests that were waiting on it.
+  DioException? _lastFailure;
+
   @override
   Future<void> onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
     final tokens = await storage.read();
@@ -53,7 +56,11 @@ class AuthRefreshInterceptor extends Interceptor {
     }
     final sent = req.headers['Authorization'] as String?;
     final tokens = await _refresh(sentAuthorization: sent);
-    if (tokens == null) return handler.next(err);
+    if (tokens == null) {
+      // The session survived but could not be renewed right now: report why (no network, 5xx, 429)
+      // instead of the original 401, which would read as "signed out".
+      return handler.next(_lastFailure ?? err);
+    }
 
     req.extra[_retriedKey] = true;
     req.headers['Authorization'] = 'Bearer ${tokens.accessToken}';
@@ -69,6 +76,7 @@ class AuthRefreshInterceptor extends Interceptor {
   }
 
   Future<TokenPair?> _doRefresh(String? sentAuthorization) async {
+    _lastFailure = null;
     final current = await storage.read();
     // Another request already refreshed while this one was in flight.
     if (current != null && sentAuthorization != null && sentAuthorization != 'Bearer ${current.accessToken}') {
@@ -90,11 +98,18 @@ class AuthRefreshInterceptor extends Interceptor {
         // A parallel refresh won the race; take whatever it stored.
         final latest = await storage.read();
         if (latest != null && latest.refreshToken != refresh) return latest;
+        // Nothing newer yet: the token is not refused, the answer just has not landed. Keep the session.
+        _lastFailure = e;
+        return null;
       }
       // Only a definite refusal ends the session. No answer, a 5xx or a 429 says nothing about the token,
       // so the session stays and the next request tries again.
       final status = e.response?.statusCode;
-      if (status != null && status < 500 && status != 429) await _expire();
+      if (status != null && status < 500 && status != 429) {
+        await _expire();
+      } else {
+        _lastFailure = e;
+      }
       return null;
     }
   }
