@@ -330,6 +330,22 @@ void main() {
       });
     }
 
+    test('a failed refresh reports its own cause, not the original 401', () async {
+      await storage.save(const TokenPair(accessToken: 'old', refreshToken: 'r1'));
+      adapter.routes['GET /me/sessions'] = (_) => errResp(401);
+      adapter.routes['POST /auth/refresh'] = (_) => errResp(503);
+      await expectLater(
+        backend.listSessions(),
+        throwsA(isA<AuthKitException>().having((e) => e.code, 'code', isNot(AuthErrorCode.unauthorized))),
+      );
+    });
+
+    test('rotated_recently with nothing newer in storage keeps the session', () async {
+      await run((_) => errResp(401, 'rotated_recently'));
+      expect((await storage.read())?.refreshToken, 'r1');
+      expect(expired, 0);
+    });
+
     for (final status in [400, 401, 403]) {
       test('$status on refresh ends the session', () async {
         await run((_) => errResp(status));
