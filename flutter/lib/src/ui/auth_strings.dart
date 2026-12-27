@@ -32,6 +32,7 @@ abstract class AuthStrings {
   String get lockedTitle;
 
   String get emailLabel;
+  String get identifierLabel;
   String get newEmailLabel;
   String get passwordLabel;
   String get currentPasswordLabel;
@@ -136,6 +137,8 @@ class MapAuthStrings extends AuthStrings {
   String get lockedTitle => _('lockedTitle');
   @override
   String get emailLabel => _('emailLabel');
+  @override
+  String get identifierLabel => _('identifierLabel');
   @override
   String get newEmailLabel => _('newEmailLabel');
   @override
@@ -276,6 +279,7 @@ const _en = <String, String>{
   'deleteAccountTitle': 'Delete account',
   'lockedTitle': 'Locked',
   'emailLabel': 'Email',
+  'identifierLabel': 'Email or phone',
   'newEmailLabel': 'New email',
   'passwordLabel': 'Password',
   'currentPasswordLabel': 'Current password',
@@ -327,6 +331,7 @@ const _en = <String, String>{
   'error.passwordBreached': 'This password appeared in a data breach. Choose another.',
   'error.unknown': 'Something went wrong.',
   'field.emailInvalid': 'Enter a valid email.',
+  'field.identifierInvalid': 'Enter a valid email or phone number.',
   'field.passwordTooShort': 'The password is too short.',
   'field.passwordsMismatch': 'The passwords do not match.',
   'field.termsNotAccepted': 'Accept the terms to continue.',  'deletionCancelledNotice': 'Your account was restored: the deletion you requested has been cancelled.',
@@ -370,6 +375,7 @@ const _uk = <String, String>{
   'deleteAccountTitle': 'Видалити акаунт',
   'lockedTitle': 'Заблоковано',
   'emailLabel': 'Пошта',
+  'identifierLabel': 'Пошта або телефон',
   'newEmailLabel': 'Нова пошта',
   'passwordLabel': 'Пароль',
   'currentPasswordLabel': 'Поточний пароль',
@@ -421,6 +427,7 @@ const _uk = <String, String>{
   'error.passwordBreached': 'Цей пароль зустрічається у витоках даних. Оберіть інший.',
   'error.unknown': 'Щось пішло не так.',
   'field.emailInvalid': 'Введіть коректну пошту.',
+  'field.identifierInvalid': 'Введіть коректну пошту або телефон.',
   'field.passwordTooShort': 'Пароль занадто короткий.',
   'field.passwordsMismatch': 'Паролі не збігаються.',
   'field.termsNotAccepted': 'Прийміть умови, щоб продовжити.',  'deletionCancelledNotice': 'Акаунт відновлено: запит на видалення скасовано.',
@@ -464,6 +471,7 @@ const _pl = <String, String>{
   'deleteAccountTitle': 'Usuń konto',
   'lockedTitle': 'Zablokowano',
   'emailLabel': 'E-mail',
+  'identifierLabel': 'E-mail lub telefon',
   'newEmailLabel': 'Nowy e-mail',
   'passwordLabel': 'Hasło',
   'currentPasswordLabel': 'Obecne hasło',
@@ -515,6 +523,7 @@ const _pl = <String, String>{
   'error.passwordBreached': 'To hasło pojawiło się w wycieku danych. Wybierz inne.',
   'error.unknown': 'Coś poszło nie tak.',
   'field.emailInvalid': 'Podaj poprawny adres e-mail.',
+  'field.identifierInvalid': 'Podaj poprawny adres e-mail lub numer telefonu.',
   'field.passwordTooShort': 'Hasło jest za krótkie.',
   'field.passwordsMismatch': 'Hasła nie są takie same.',
   'field.termsNotAccepted': 'Zaakceptuj warunki, aby kontynuować.',  'deletionCancelledNotice': 'Konto zostało przywrócone: usunięcie zostało anulowane.',
@@ -558,6 +567,7 @@ const _de = <String, String>{
   'deleteAccountTitle': 'Konto löschen',
   'lockedTitle': 'Gesperrt',
   'emailLabel': 'E-Mail',
+  'identifierLabel': 'E-Mail oder Telefon',
   'newEmailLabel': 'Neue E-Mail',
   'passwordLabel': 'Passwort',
   'currentPasswordLabel': 'Aktuelles Passwort',
@@ -609,6 +619,7 @@ const _de = <String, String>{
   'error.passwordBreached': 'Dieses Passwort tauchte in einem Datenleck auf. Bitte ein anderes wählen.',
   'error.unknown': 'Etwas ist schiefgelaufen.',
   'field.emailInvalid': 'Gültige E-Mail eingeben.',
+  'field.identifierInvalid': 'Gültige E-Mail oder Telefonnummer eingeben.',
   'field.passwordTooShort': 'Das Passwort ist zu kurz.',
   'field.passwordsMismatch': 'Die Passwörter stimmen nicht überein.',
   'field.termsNotAccepted': 'Bitte die Bedingungen akzeptieren, um fortzufahren.',  'deletionCancelledNotice': 'Dein Konto wurde wiederhergestellt: Die Löschung wurde abgebrochen.',
@@ -652,6 +663,7 @@ const _cs = <String, String>{
   'deleteAccountTitle': 'Smazat účet',
   'lockedTitle': 'Zamčeno',
   'emailLabel': 'E-mail',
+  'identifierLabel': 'E-mail nebo telefon',
   'newEmailLabel': 'Nový e-mail',
   'passwordLabel': 'Heslo',
   'currentPasswordLabel': 'Současné heslo',
@@ -703,6 +715,7 @@ const _cs = <String, String>{
   'error.passwordBreached': 'Toto heslo uniklo při úniku dat. Zvolte jiné.',
   'error.unknown': 'Něco se pokazilo.',
   'field.emailInvalid': 'Zadejte platný e-mail.',
+  'field.identifierInvalid': 'Zadejte platný e-mail nebo telefonní číslo.',
   'field.passwordTooShort': 'Heslo je příliš krátké.',
   'field.passwordsMismatch': 'Hesla se neshodují.',
   'field.termsNotAccepted': 'Pro pokračování přijměte podmínky.',  'deletionCancelledNotice': 'Účet byl obnoven: smazání bylo zrušeno.',

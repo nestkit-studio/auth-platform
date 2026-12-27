@@ -91,7 +91,10 @@ class AuthRefreshInterceptor extends Interceptor {
         final latest = await storage.read();
         if (latest != null && latest.refreshToken != refresh) return latest;
       }
-      if (e.response != null) await _expire(); // a network failure keeps the session
+      // Only a definite refusal ends the session. No answer, a 5xx or a 429 says nothing about the token,
+      // so the session stays and the next request tries again.
+      final status = e.response?.statusCode;
+      if (status != null && status < 500 && status != 429) await _expire();
       return null;
     }
   }

@@ -314,6 +314,31 @@ void main() {
     expect((await storage.read())?.refreshToken, 'r2');
   });
 
+  group('a failing refresh keeps the session unless the token was refused', () {
+    Future<void> run(({int status, Object? body}) Function(RequestOptions) refresh) async {
+      await storage.save(const TokenPair(accessToken: 'old', refreshToken: 'r1'));
+      adapter.routes['GET /me/sessions'] = (_) => errResp(401);
+      adapter.routes['POST /auth/refresh'] = refresh;
+      await expectLater(backend.listSessions(), throwsA(isA<AuthKitException>()));
+    }
+
+    for (final status in [429, 500, 502, 503]) {
+      test('$status on refresh', () async {
+        await run((_) => errResp(status));
+        expect((await storage.read())?.refreshToken, 'r1');
+        expect(expired, 0);
+      });
+    }
+
+    for (final status in [400, 401, 403]) {
+      test('$status on refresh ends the session', () async {
+        await run((_) => errResp(status));
+        expect(await storage.read(), isNull);
+        expect(expired, 1);
+      });
+    }
+  });
+
   test('parallel 401s trigger a single refresh', () async {
     await storage.save(const TokenPair(accessToken: 'old', refreshToken: 'r1'));
     adapter.routes['GET /me/sessions'] = (o) =>
