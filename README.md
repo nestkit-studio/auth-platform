@@ -6,9 +6,9 @@ one name in every ecosystem:
 
 | Where you use it | Install | Import |
 |---|---|---|
-| NestJS server | `pnpm add "github:nestkit-studio/auth-platform#v0.20.0"` | `auth-platform`, `auth-platform/http`, `auth-platform/typeorm`, `auth-platform/mail`, ... |
+| NestJS server | `pnpm add "github:nestkit-studio/auth-platform#v0.20.1"` | `auth-platform`, `auth-platform/http`, `auth-platform/typeorm`, `auth-platform/mail`, ... |
 | Web (Nuxt, Vue, React, Node) | the same command | `auth-platform/client` |
-| Flutter | `auth_platform: { git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.20.0 } }` | `package:auth_platform/auth_platform.dart` |
+| Flutter | `auth_platform: { git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.20.1 } }` | `package:auth_platform/auth_platform.dart` |
 
 The repo is private: CI and Docker need access (a PAT or a deploy key). pnpm needs `allowBuilds: { auth-platform: true }` in `pnpm-workspace.yaml`
 (the package builds itself on install). The npm package marks every peer dependency optional, so a web app that imports only `auth-platform/client`

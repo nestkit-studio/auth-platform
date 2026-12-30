@@ -1,5 +1,9 @@
 # Migrating
 
+## To 0.20.1: project messages pass through (behaviour fix)
+
+An `HttpException` that your own code throws inside a package call (for instance from an `AccountDeletionHook`) now keeps its text in the answer (`message`) for statuses below 500. Before, only the `reason` was sent and the text was lost. Server errors still never show their text.
+
 ## To 0.20: suspended accounts (additive)
 
 Nothing to change. `AuthUser.suspendedAt` is optional; when your `UserStore` returns it, every way in answers 403 `account_suspended`. New reason `account_suspended` in the web client and `AuthErrorCode.accountSuspended` in Flutter (texts in the five languages).

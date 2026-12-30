@@ -69,7 +69,7 @@ export class AuthExceptionFilter implements ExceptionFilter {
     const res = host.switchToHttp().getResponse<HttpResponseLike>();
     const send = (status: number, reason: string | undefined, extra: Record<string, unknown> = {}) => {
       const body: Record<string, unknown> = { ...(reason ? { reason } : {}), ...extra };
-      if (reason && this.messages) body.message = errorMessage(reason, this.messages);
+      if (reason && this.messages && body.message === undefined) body.message = errorMessage(reason, this.messages);
       res.status(status).json(body);
     };
 
@@ -105,7 +105,11 @@ export class AuthExceptionFilter implements ExceptionFilter {
           ? (body as { retryAfter: number }).retryAfter
           : undefined;
       if (retryAfter !== undefined) res.setHeader?.('Retry-After', retryAfter);
-      return send(error.getStatus(), reason, retryAfter !== undefined ? { retryAfter } : {});
+      // Текст, який проєкт сам поклав в HttpException (наприклад, з хука видалення акаунта), проходить до клієнта: його писала людина для людей.
+      // Серверні помилки (5xx) текст не віддають.
+      const text = typeof body === 'string' ? body : typeof body === 'object' && body !== null ? (body as { message?: unknown }).message : undefined;
+      const message = error.getStatus() < 500 && typeof text === 'string' && text ? { message: text } : {};
+      return send(error.getStatus(), reason, { ...(retryAfter !== undefined ? { retryAfter } : {}), ...message });
     }
     this.log.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
     send(500, 'internal_error');
