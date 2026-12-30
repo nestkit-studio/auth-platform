@@ -117,6 +117,11 @@ export class SessionService {
     return this.store.revokeAllForUser(userId, this.now(), keepFamilyId);
   }
 
+  /** Стирає записи сесій користувача остаточно (видалення акаунта): одного скасування замало, бо рядки з IP й пристроєм лишаються. */
+  async purgeUser(userId: string): Promise<void> {
+    await this.store.deleteAllForUser?.(userId);
+  }
+
   revokeAll(userId: string): Promise<void> {
     return this.store.revokeAllForUser(userId, this.now());
   }

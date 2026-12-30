@@ -27,4 +27,6 @@ export interface LoginAuditStore {
   hasAnySuccess(userId: string): Promise<boolean>;
   hasSeenDevice(userId: string, deviceId: string): Promise<boolean>;
   recent(userId: string, limit: number): Promise<LoginEvent[]>;
+  /** Стирає журнал користувача (і невдалі спроби за його поштою) при видаленні акаунта: там email, IP і пристрій. */
+  deleteForUser?(userId: string, email: string): Promise<void>;
 }

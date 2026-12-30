@@ -72,6 +72,8 @@ export interface SessionIssuer {
   revoke(userId: string, familyId: string): Promise<boolean>;
   /** Скидає всі сесії користувача (після зміни пароля, видалення, logout-all). */
   revokeAll(userId: string): Promise<void>;
+  /** Стирає службові записи сесій користувача при видаленні акаунта (одного `revokeAll` замало: рядки з IP й пристроєм лишаються). */
+  purge?(userId: string): Promise<void>;
 }
 
 export interface SocialProfile {

@@ -100,7 +100,7 @@ dependencies:
   auth_platform:
     git:
       url: https://github.com/nestkit-studio/auth-platform.git
-      ref: v0.20.1
+      ref: v0.20.2
       path: flutter
 ```
 

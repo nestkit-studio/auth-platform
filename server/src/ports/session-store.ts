@@ -37,4 +37,6 @@ export interface SessionStore {
   isFamilyActive(familyId: string, now: Date): Promise<boolean>;
   /** Найновіший запис кожної активної родини користувача. */
   listActive(userId: string, now: Date): Promise<SessionRecord[]>;
+  /** Стирає всі записи користувача (IP, пристрій, хеші токенів) при видаленні акаунта. Без цього лишаються лише скасовані рядки. */
+  deleteAllForUser?(userId: string): Promise<void>;
 }

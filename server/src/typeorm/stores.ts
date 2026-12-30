@@ -122,6 +122,10 @@ export class TypeOrmSessionStore implements SessionStore {
     return (res.affected ?? 0) > 0;
   }
 
+  async deleteAllForUser(userId: string): Promise<void> {
+    await this.ds.createQueryBuilder().delete().from(SessionRow).where('userId = :userId', { userId }).execute();
+  }
+
   async revokeAllForUser(userId: string, at: Date, exceptFamilyId?: string): Promise<void> {
     const qb = this.ds
       .createQueryBuilder()
@@ -163,6 +167,15 @@ export class TypeOrmLoginAuditStore implements LoginAuditStore {
 
   async hasSeenDevice(userId: string, deviceId: string): Promise<boolean> {
     return this.ds.getRepository<LoginEventRowShape>(LoginEventRow).existsBy({ userId, deviceId, success: true });
+  }
+
+  async deleteForUser(userId: string, email: string): Promise<void> {
+    await this.ds
+      .createQueryBuilder()
+      .delete()
+      .from(LoginEventRow)
+      .where('userId = :userId OR email = :email', { userId, email })
+      .execute();
   }
 
   async recent(userId: string, limit: number): Promise<LoginEvent[]> {

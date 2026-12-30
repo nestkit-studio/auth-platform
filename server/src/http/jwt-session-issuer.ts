@@ -75,6 +75,10 @@ export class JwtSessionIssuer implements SessionIssuer {
     return this.sessions.revokeAll(userId);
   }
 
+  purge(userId: string): Promise<void> {
+    return this.sessions.purgeUser(userId);
+  }
+
   private async tokens(r: Rotated): Promise<AuthSession> {
     const iat = Math.floor(this.now().getTime() / 1000);
     let jwt = new SignJWT({ sid: r.familyId })

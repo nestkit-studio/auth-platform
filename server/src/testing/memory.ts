@@ -148,6 +148,9 @@ export class MemorySessionStore implements SessionStore {
     mine.forEach((r) => (r.revokedAt = at));
     return mine.length > 0;
   }
+  async deleteAllForUser(u: string) {
+    this.rows = this.rows.filter((r) => r.userId !== u);
+  }
   async revokeAllForUser(u: string, at: Date, except?: string) {
     this.rows.filter((r) => r.userId === u && r.familyId !== except).forEach((r) => (r.revokedAt ??= at));
   }
@@ -178,6 +181,9 @@ export class MemoryAuditStore implements LoginAuditStore {
   }
   async recent(u: string, limit: number) {
     return this.events.filter((e) => e.userId === u).slice(-limit).reverse();
+  }
+  async deleteForUser(u: string, email: string) {
+    this.events = this.events.filter((e) => e.userId !== u && e.email !== email);
   }
 }
 

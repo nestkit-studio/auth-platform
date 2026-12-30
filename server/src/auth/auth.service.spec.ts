@@ -81,6 +81,9 @@ class MemAudit implements LoginAuditStore {
   async recent(u: string, limit: number) {
     return this.events.filter((e) => e.userId === u).slice(-limit).reverse();
   }
+  async deleteForUser(u: string, email: string) {
+    this.events = this.events.filter((e) => e.userId !== u && e.email !== email);
+  }
 }
 
 function setup(
@@ -1086,5 +1089,36 @@ describe('AuthService: suspended accounts', () => {
   it('an account that is not suspended is unaffected', async () => {
     const s = await verifiedAccount();
     expect(await reason(s.svc.login({ email: 'a@b.c', password: 'password1' }))).toBe('ok');
+  });
+});
+
+describe('AuthService: erasing the technical records of a deleted account', () => {
+  it('purges sessions and the sign-in log, and clears the lock counters, not only revokes the sessions', async () => {
+    const purged: string[] = [];
+    const audit = new MemAudit();
+    const withPurge = setup(
+      {},
+      undefined,
+      audit,
+      {
+        sessions: {
+          issue: async (u) => ({ accessToken: `jwt:${u.id}` }),
+          revoke: async () => true,
+          revokeAll: async () => undefined,
+          purge: async (id) => void purged.push(id),
+        },
+      },
+    );
+    await withPurge.svc.verifyEmailWithCode('a@b.c', await registered(withPurge));
+    await audit.record({ userId: 'u1', email: 'a@b.c', method: 'password', success: true, at: new Date(), ip: '1.1.1.1', userAgent: 'ua', deviceId: 'd1' });
+    await audit.record({ userId: null, email: 'a@b.c', method: 'password', success: false, at: new Date(), ip: '2.2.2.2', userAgent: null, deviceId: null });
+    await audit.record({ userId: 'u9', email: 'other@b.c', method: 'password', success: true, at: new Date(), ip: '3.3.3.3', userAgent: null, deviceId: null });
+
+    await withPurge.svc.deleteAccount('u1', 'password1');
+
+    expect(withPurge.users.users.has('u1')).toBe(false);
+    expect(purged).toEqual(['u1']);
+    // ні успішні, ні невдалі спроби цієї людини в журналі не лишились; чужі лишились
+    expect(audit.events.map((e) => e.email)).toEqual(['other@b.c']);
   });
 });

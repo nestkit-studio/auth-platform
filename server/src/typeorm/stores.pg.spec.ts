@@ -5,7 +5,7 @@ import { OneTimeTokenService } from '../tokens/one-time-token.service';
 import { createAuthPlatform } from '../http/create-auth-platform';
 import { fakeHasher, MemoryMail, MemoryUserStore } from '../testing/memory';
 import { createAuthPlatformEntities } from './entities';
-import { TypeOrmConsentStore, typeOrmStores, TypeOrmInvitationStore, TypeOrmLegalStore, TypeOrmReminderStore, TypeOrmTwoFactorStore, TypeOrmLoginThrottleStore, TypeOrmSessionStore, TypeOrmSocialTokenStore, TypeOrmTokenStore } from './stores';
+import { TypeOrmConsentStore, TypeOrmLoginAuditStore, typeOrmStores, TypeOrmInvitationStore, TypeOrmLegalStore, TypeOrmReminderStore, TypeOrmTwoFactorStore, TypeOrmLoginThrottleStore, TypeOrmSessionStore, TypeOrmSocialTokenStore, TypeOrmTokenStore } from './stores';
 
 /**
  * Справжній Postgres. Запуск:
@@ -153,5 +153,24 @@ d('TypeORM stores on Postgres', () => {
 
     await p.auth.logout(userId, sid);
     await expect(p.issuer.verifyAccess(next.accessToken)).rejects.toThrow();
+  });
+
+  it('erasing an account deletes its session rows and its sign-in log (also the failed attempts under its email), not the others', async () => {
+    const svc = new SessionService(new TypeOrmSessionStore(ds), { pepper: 'test-pepper-0123456789' });
+    await svc.start('gone', { ip: '1.1.1.1', deviceName: 'Phone' });
+    await svc.start('gone');
+    await svc.start('stays');
+    await svc.purgeUser('gone');
+    expect(await ds.query(`SELECT 1 FROM "auth_core_sessions" WHERE "userId" = 'gone'`)).toHaveLength(0);
+    expect((await ds.query(`SELECT 1 FROM "auth_core_sessions" WHERE "userId" = 'stays'`)).length).toBeGreaterThan(0);
+
+    const audit = new TypeOrmLoginAuditStore(ds);
+    const at = new Date();
+    await audit.record({ userId: 'gone', email: 'gone@x.com', method: 'password', success: true, at, ip: '1.1.1.1', userAgent: 'ua', deviceId: 'd' });
+    await audit.record({ userId: null, email: 'gone@x.com', method: 'password', success: false, at, ip: '2.2.2.2', userAgent: null, deviceId: null });
+    await audit.record({ userId: 'stays', email: 'stays@x.com', method: 'password', success: true, at, ip: '3.3.3.3', userAgent: null, deviceId: null });
+    await audit.deleteForUser('gone', 'gone@x.com');
+    expect(await ds.query(`SELECT 1 FROM "auth_core_login_events" WHERE "email" = 'gone@x.com' OR "userId" = 'gone'`)).toHaveLength(0);
+    expect(await ds.query(`SELECT 1 FROM "auth_core_login_events" WHERE "userId" = 'stays'`)).toHaveLength(1);
   });
 });

@@ -221,6 +221,7 @@ export class AuthService {
         },
         revoke: (userId, familyId) => inner.revoke(userId, familyId),
         revokeAll: (userId) => inner.revokeAll(userId),
+        purge: inner.purge ? (userId) => inner.purge!(userId) : undefined,
       },
     };
     const d = this.d;
@@ -989,6 +990,11 @@ export class AuthService {
     await this.d.twoFactor?.eraseUser(user.id);
     await this.d.consents?.erase(consentSubject.user(user.id));
     await this.d.sessions.revokeAll(user.id);
+    // Службові записи з IP, пристроєм і поштою: після стирання акаунта їх не лишаємо
+    await this.d.sessions.purge?.(user.id);
+    await this.d.audit?.deleteForUser?.(user.id, user.email);
+    await this.d.throttle.reset(user.email);
+    await this.d.throttle.reset(`2fa:${user.id}`);
     await this.d.users.delete(user.id);
     await this.emit({ type: 'account_deleted', userId: user.id, email: user.email });
   }

@@ -1,5 +1,9 @@
 # Migrating
 
+## To 0.20.2: erasing an account also erases its technical records (behaviour fix)
+
+`deleteAccount` now also deletes the user's session rows (IP, device), the sign-in log (also failed attempts under their email) and the lock counters. Before, only the sessions were revoked and these rows stayed. Custom stores can implement the new optional `SessionStore.deleteAllForUser`, `LoginAuditStore.deleteForUser` and `SessionIssuer.purge`; the TypeORM and memory stores already do.
+
 ## To 0.20.1: project messages pass through (behaviour fix)
 
 An `HttpException` that your own code throws inside a package call (for instance from an `AccountDeletionHook`) now keeps its text in the answer (`message`) for statuses below 500. Before, only the `reason` was sent and the text was lost. Server errors still never show their text.
