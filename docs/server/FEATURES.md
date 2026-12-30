@@ -78,6 +78,7 @@ sign-in without a confirmed email, `requireReauthForPasswordless`, `deletionGrac
   token from the `X-Captcha-Token` header. The check runs before anything else, so responses stay identical for known and unknown emails. Adapters for
   Turnstile, hCaptcha and reCAPTCHA fail closed by default (`failOpen: true` to let people through while the service is down), have a timeout, and can check
   the `action` and the v3 score. A `captcha_failed` event goes to `AuthEventSink`.
+- **`createAuthPlatform` / `AuthPlatformServicesModule`** (`auth-platform/http`) and **`typeOrmStores`** (`auth-platform/typeorm`): the whole stack from one configuration object, with start-up checks (see `INTEGRATION.md`, section 4).
 - **`AuthPlatformModule`**: `forRoot` / `forRootAsync` builds `LegalService` and `OneTimeTokenService` over the project's stores.
 
 ## HTTP layer (`auth-platform/http`)

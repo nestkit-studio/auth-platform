@@ -26,6 +26,7 @@ import {
   ThrottleRowShape,
   TokenRowShape,
 } from './entities';
+import type { AuthPlatformStores } from '../http/create-auth-platform';
 
 const TokenRow = ENTITY.token;
 const ThrottleRow = ENTITY.throttle;
@@ -527,4 +528,22 @@ export class TypeOrmTwoFactorStore implements TwoFactorStore {
       await m.getRepository<TwoFactorRowShape>(ENTITY.twoFactor).delete({ userId });
     });
   }
+}
+
+/**
+ * Every store over one `DataSource`, ready for `createAuthPlatform({ stores, ... })`. Building a store touches no table: only the features
+ * you configure read or write theirs.
+ */
+export function typeOrmStores(ds: DataSource): AuthPlatformStores {
+  return {
+    tokens: new TypeOrmTokenStore(ds),
+    throttle: new TypeOrmLoginThrottleStore(ds),
+    sessions: new TypeOrmSessionStore(ds),
+    audit: new TypeOrmLoginAuditStore(ds),
+    legal: new TypeOrmLegalStore(ds),
+    consents: new TypeOrmConsentStore(ds),
+    invitations: new TypeOrmInvitationStore(ds),
+    twoFactor: new TypeOrmTwoFactorStore(ds),
+    socialTokens: new TypeOrmSocialTokenStore(ds),
+  };
 }

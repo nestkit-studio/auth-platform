@@ -1,5 +1,11 @@
 # Migrating
 
+## To 0.19: one configuration object (additive)
+
+Nothing to change. `createAuthPlatform(config)` and `AuthPlatformServicesModule.forRootAsync` (in `auth-platform/http`) build and wire every service from one object, and `typeOrmStores(dataSource)`
+(in `auth-platform/typeorm`) provides all the stores. Your own hand-written module keeps working; moving to the object removes the wiring code. Differences to know when you move: `checkSessionOnVerify` is **on** by default
+in the object (a signed-out access token stops working at once), and a misconfigured feature stops the start-up with a message instead of failing on the first request.
+
 ## To 0.18: `authorizedFetch` (additive)
 
 Nothing to change. The web client gains `authorizedFetch(url, init)` for calls to your own API with the session attached (see `docs/web/README.md`), the options `apiOrigins` and `appFetch`, and the client-side reason `forbidden_origin`.

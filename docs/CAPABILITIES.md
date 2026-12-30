@@ -55,6 +55,7 @@ One library, three parts: the **server** (NestJS, `auth-platform`), the **web cl
 
 | Capability | What it does |
 |---|---|
+| One configuration object | `createAuthPlatform` / `AuthPlatformServicesModule` build and wire every service from one object; `typeOrmStores` fills all stores; a bad secret or a feature without its store stops the start-up |
 | Email | The library decides when an email goes out and what data it carries (a catalogue of 16 emails with their data); **the design belongs to your project**: your own templates, templates stored in your email service (Resend, Postmark, SendGrid), or a copy of the tested example design in `examples/email`. Default wording in English, Ukrainian, Polish, German and Czech as data; an unstyled renderer for development; escaping helpers; Resend and nodemailer transports |
 | Errors | One format `{ reason, retryAfter?, challenge? }`; clients translate by `reason`; optional English default texts with per-key overrides |
 | Storage | TypeORM stores and ready SQL for Postgres (`migrations/postgres.sql`); every store is behind a port, so another ORM can implement it |

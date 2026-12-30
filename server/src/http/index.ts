@@ -9,3 +9,5 @@ export * from './legal-admin.controller';
 export * from './error-messages';
 export * from './invitation.controller';
 export * from './body-shape.guard';
+export * from './create-auth-platform';
+export * from './auth-platform-services.module';

@@ -2,8 +2,10 @@ import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { SessionService } from '../sessions/session.service';
 import { OneTimeTokenService } from '../tokens/one-time-token.service';
+import { createAuthPlatform } from '../http/create-auth-platform';
+import { fakeHasher, MemoryMail, MemoryUserStore } from '../testing/memory';
 import { createAuthPlatformEntities } from './entities';
-import { TypeOrmConsentStore, TypeOrmInvitationStore, TypeOrmLegalStore, TypeOrmReminderStore, TypeOrmTwoFactorStore, TypeOrmLoginThrottleStore, TypeOrmSessionStore, TypeOrmSocialTokenStore, TypeOrmTokenStore } from './stores';
+import { TypeOrmConsentStore, typeOrmStores, TypeOrmInvitationStore, TypeOrmLegalStore, TypeOrmReminderStore, TypeOrmTwoFactorStore, TypeOrmLoginThrottleStore, TypeOrmSessionStore, TypeOrmSocialTokenStore, TypeOrmTokenStore } from './stores';
 
 /**
  * Справжній Postgres. Запуск:
@@ -127,5 +129,29 @@ d('TypeORM stores on Postgres', () => {
     await store.saveRecovery('tf1', ['h1']);
     const codes = await Promise.all(Array.from({ length: 20 }, () => store.consumeRecovery('tf1', 'h1')));
     expect(codes.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('createAuthPlatform over typeOrmStores: register, confirm, refresh, sign out and the one-time use of a refresh token on real tables', async () => {
+    const mail = new MemoryMail();
+    const p = createAuthPlatform({
+      stores: typeOrmStores(ds),
+      users: new MemoryUserStore(),
+      hasher: fakeHasher,
+      mail,
+      secrets: { jwt: 'j'.repeat(40), sessionPepper: 'session-pepper-0123456789', tokenPepper: 'token-pepper-0123456789' },
+      auth: { supportedLocales: ['en'] },
+    });
+    await p.auth.register({ email: 'stack@example.com', password: 'password1' });
+    const first = await p.auth.verifyEmailWithCode('stack@example.com', mail.sent.at(-1)!.params.code!);
+    const { userId, sid } = await p.issuer.verifyAccess(first.accessToken);
+    expect(userId).toBeTruthy();
+
+    const old = first.refreshToken!;
+    const next = await p.issuer.refresh(old);
+    expect(next.refreshToken).not.toBe(old);
+    await expect(p.issuer.refresh(old)).rejects.toMatchObject({ reason: expect.stringMatching(/reuse|rotated|revoked/) });
+
+    await p.auth.logout(userId, sid);
+    await expect(p.issuer.verifyAccess(next.accessToken)).rejects.toThrow();
   });
 });

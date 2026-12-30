@@ -12,7 +12,7 @@ The examples are for TypeORM and Postgres; for Prisma the logic is the same, onl
 ## 1. Install
 
 ```bash
-pnpm add "github:nestkit-studio/auth-platform#v0.18.0" jose bcryptjs
+pnpm add "github:nestkit-studio/auth-platform#v0.19.0" jose bcryptjs
 ```
 
 The package builds on install (`prepare`). In Docker/CI give access to the private repo:
@@ -83,58 +83,69 @@ export class TypeOrmUserStore implements UserStore {
 
 Requirements: a unique index on `email` (lowercase); `findByEmail` is case-insensitive through the service's normalisation.
 
-## 4. Building the module
+## 4. Building the module: one configuration object
 
-Assemble the services in one module and export three: `AuthService`, `JwtSessionIssuer`, `LegalService`.
+Everything is configured in one place. You give the stores, your users table, the hasher, the mail port and three secrets; every service is built and wired for you.
 
 ```ts
-@Module({
-  imports: [TypeOrmModule.forFeature([User, UserIdentity]), ConfigModule],
-  providers: [
-    TypeOrmUserStore, TypeOrmTokenStore, TypeOrmLoginThrottleStore, TypeOrmSessionStore,
-    TypeOrmLoginAuditStore, TypeOrmLegalStore, TypeOrmSocialTokenStore,
-    {
-      provide: SessionService,
-      inject: [TypeOrmSessionStore, ConfigService],
-      useFactory: (store, cfg: ConfigService) =>
-        new SessionService(store, { pepper: cfg.getOrThrow('AUTH_SESSION_PEPPER'), onReuseDetected: (i) => log.warn(i) }),
+import { AuthHttpModule, AuthPlatformServicesModule } from 'auth-platform/http';
+import { typeOrmStores } from 'auth-platform/typeorm';
+import { BcryptHasher } from 'auth-platform/hashers';
+import { GoogleVerifier } from 'auth-platform/social';
+import { TemplatedMailPort, NodemailerTransport } from 'auth-platform/mail';
+
+const auth = AuthPlatformServicesModule.forRootAsync({
+  imports: [ConfigModule, TypeOrmModule.forFeature([User])],
+  inject: [ConfigService, DataSource, TypeOrmUserStore, MailerService],
+  useFactory: (cfg: ConfigService, ds: DataSource, users: TypeOrmUserStore, mailer): AuthPlatformConfig => ({
+    stores: typeOrmStores(ds),                    // or your own implementations of the ports
+    users,                                        // the one thing that is always yours
+    hasher: new BcryptHasher(12),
+    mail: new TemplatedMailPort(new NodemailerTransport(mailer), cfg.getOrThrow('MAIL_FROM'), myRenderer),
+    secrets: {
+      jwt: cfg.getOrThrow('AUTH_JWT_SECRET'),                 // at least 32 characters
+      sessionPepper: cfg.getOrThrow('AUTH_SESSION_PEPPER'),   // at least 16; changing it signs everybody out
+      tokenPepper: cfg.getOrThrow('AUTH_TOKEN_PEPPER'),       // at least 16; changing it voids outstanding codes
     },
-    {
-      provide: JwtSessionIssuer,
-      inject: [SessionService, ConfigService],
-      useFactory: (sessions, cfg: ConfigService) =>
-        new JwtSessionIssuer(sessions, { secret: cfg.getOrThrow('AUTH_JWT_SECRET'), issuer: 'my-app', checkSessionOnVerify: true }),
+
+    auth: {                                       // everything from "AuthServiceOptions"; verification defaults to 'code'
+      supportedLocales: ['uk', 'en', 'pl', 'de', 'cs'],
+      deletionGraceMs: 30 * 86_400_000,
+      botProtection: ['register', 'forgot', 'resend'],
     },
-    {
-      provide: LegalService,
-      inject: [TypeOrmLegalStore],
-      useFactory: (store) => new LegalService(store, { requiredTypes: ['terms', 'privacy'] }),
-    },
-    {
-      provide: AuthService,
-      inject: [/* all the stores and services above, MailPort, ConfigService */],
-      useFactory: (...) => new AuthService(
-        {
-          users, hasher: new BcryptHasher(12), sessions: jwt,
-          tokens: new OneTimeTokenService(tokenStore, { pepper: cfg.getOrThrow('AUTH_TOKEN_PEPPER') }),
-          mail, throttle, audit, legal,
-          breach: new HibpBreachChecker(),
-          social: {
-            google: new GoogleVerifier({ audiences: cfg.getOrThrow('GOOGLE_AUDIENCES').split(',') }),
-            apple: new AppleVerifier({ audiences: cfg.getOrThrow('APPLE_AUDIENCES').split(',') }),
-          },
-          exporter, deletionHooks, events,
-        },
-        { verification: 'code', supportedLocales: ['uk', 'en', 'pl', 'de', 'cs'], deletionGraceMs: 30 * 86_400_000 },
-      ),
-    },
-  ],
-  exports: [AuthService, JwtSessionIssuer, LegalService],
-})
-export class AuthWiringModule {}
+    session: { issuer: 'my-app', maxSessionAgeMs: 90 * 86_400_000 },    // checkSessionOnVerify is ON by default
+
+    // Switch on only what you use; each needs its store (typeOrmStores fills them all).
+    legal: { requiredTypes: ['terms', 'privacy'] },
+    legalAdmin: { types: ['terms', 'privacy'], languages: ['uk', 'en'] },
+    consents: { categories: [{ id: 'analytics' }, { id: 'ads' }] },
+    invitations: { handlers: { home: homeInvitationHandler } },
+    twoFactor: { issuer: 'My App', encryptionKey: cfg.getOrThrow('AUTH_2FA_KEY'), recoveryPepper: cfg.getOrThrow('AUTH_2FA_PEPPER') },
+
+    social: { google: new GoogleVerifier({ audiences: cfg.getOrThrow('GOOGLE_AUDIENCES').split(',') }) },
+    breach: new HibpBreachChecker(),
+    exporter, deletionHooks, events,
+  }),
+});
+
+@Module({ imports: [AuthHttpModule.forRoot({ imports: [auth], invitations: true, legalAdmin: { authorize: isAdmin } })] })
+export class AppModule {}
 ```
 
-Then in `AppModule`: `AuthHttpModule.forRoot({ imports: [AuthWiringModule] })`. The controllers `/auth/*`, `/me/*`, `/legal/*` appear by themselves.
+The module provides and exports `AuthService`, `SessionService`, `JwtSessionIssuer`, `OneTimeTokenService` and, for what you switched on, `LegalService`, `LegalAdminService`, `ConsentService`,
+`InvitationService`, `TwoFactorService`, so your own providers can inject them. A feature you did not configure resolves to `undefined` and its routes behave as absent.
+
+Mistakes stop the start-up with a message that names them: a secret that is too short, a feature without its store (`createAuthPlatform: "legal" is configured but stores.legal is missing`),
+`verification: 'link'` without `linkBase`.
+
+To change what token the project accepts (for instance an older format during a move), pass `issuer: (sessions, options) => new MyIssuer(sessions, options)`, a subclass of `JwtSessionIssuer`.
+
+Outside Nest, or in a test: `const services = createAuthPlatform(config)` returns the same services as plain objects.
+
+### Wiring by hand (advanced)
+
+You can still build each service yourself and export `AuthService`, `JwtSessionIssuer` and `LegalService` from your own module; `createAuthPlatform` does exactly this in `server/src/http/create-auth-platform.ts`.
+Do that only when a service needs a constructor argument the configuration does not expose.
 
 ### Mail
 
