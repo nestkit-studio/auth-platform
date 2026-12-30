@@ -54,7 +54,7 @@ One library, three parts: the **server** (NestJS, `auth-platform`), the **web cl
 
 | Capability | What it does |
 |---|---|
-| Email | Templates in English, Ukrainian, Polish, German and Czech (confirmation, reset, new device, email change, deletion, password changed, invitation, reminders, sign-in code, two-step notices) with escaping and link checks; Resend and nodemailer transports |
+| Email | Designed, branded messages (your logo, colours, font, footer, support and postal line; a button for links, a large box for codes, a callout for security notices; phone and dark-mode friendly; a plain-text twin) in English, Ukrainian, Polish, German and Czech: confirmation, reset, new device, email change, deletion, password changed, invitation, reminders, sign-in code, two-step notices. Override the wording per language or replace single emails with your own template; preview them all in a browser; escaping, link checks and a validated theme; Resend and nodemailer transports |
 | Errors | One format `{ reason, retryAfter?, challenge? }`; clients translate by `reason`; optional English default texts with per-key overrides |
 | Storage | TypeORM stores and ready SQL for Postgres (`migrations/postgres.sql`); every store is behind a port, so another ORM can implement it |
 | Texts and look (Flutter) | Ready screens with slots to replace the scaffold, fields and buttons; strings in five languages with per-key overrides |

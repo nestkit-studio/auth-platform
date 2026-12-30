@@ -1,5 +1,6 @@
 import { MailMessage, MailPort } from '../ports/mail-port';
-import { renderAuthMail } from './templates';
+import { MailRenderOptions, renderAuthMail } from './templates';
+import { MailTheme, ResolvedMailTheme, resolveMailTheme } from './theme';
 
 export interface OutgoingMail {
   to: string;
@@ -14,20 +15,42 @@ export interface MailTransport {
   send(mail: OutgoingMail): Promise<void>;
 }
 
-/** Рендерить шаблон мовою користувача й передає транспорту. */
+/**
+ * Renders the template in the person's language, in your design, and hands it to the transport.
+ *
+ * ```ts
+ * new TemplatedMailPort(transport, 'My App <no-reply@example.com>', {
+ *   theme: { logoUrl: 'https://cdn.example.com/mail-logo.png', colors: { primary: '#0f766e' }, supportEmail: 'help@example.com' },
+ *   texts: { uk: { verify: { subject: 'Вітаємо в My App' } } },        // optional: your own wording
+ *   render: (ctx) => ctx.template === 'verify-email' ? { html: myMjml(ctx) } : undefined,   // optional: take over single emails
+ * });
+ * ```
+ *
+ * The brand name defaults to the display name in `from`. The theme is checked once, here, so a bad colour or logo URL fails at start-up.
+ */
 export class TemplatedMailPort implements MailPort {
+  private readonly options: MailRenderOptions & { theme: ResolvedMailTheme };
+
   constructor(
     private readonly transport: MailTransport,
     private readonly from: string,
+    options: { theme?: MailTheme; texts?: MailRenderOptions['texts']; render?: MailRenderOptions['render'] } = {},
   ) {
     assertHeaderSafe(from);
+    this.options = { ...options, theme: resolveMailTheme(options.theme, displayName(from)) };
   }
 
   async send(m: MailMessage): Promise<void> {
-    assertHeaderSafe(m.to); // CR/LF в адресі дали б змогу додати власні заголовки
-    const { subject, text, html } = renderAuthMail(m.template, m.locale, m.params);
+    assertHeaderSafe(m.to); // CR/LF in an address would let someone add their own headers
+    const { subject, text, html } = renderAuthMail(m.template, m.locale, m.params, this.options);
     await this.transport.send({ to: m.to, from: this.from, subject, text, html });
   }
+}
+
+/** `My App <no-reply@example.com>` gives `My App`; a bare address gives nothing. */
+function displayName(from: string): string {
+  const m = /^\s*"?([^"<]+?)"?\s*<[^>]+>\s*$/.exec(from);
+  return m ? m[1]!.trim() : '';
 }
 
 export interface ResendOptions {

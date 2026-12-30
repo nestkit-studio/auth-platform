@@ -12,7 +12,7 @@ The examples are for TypeORM and Postgres; for Prisma the logic is the same, onl
 ## 1. Install
 
 ```bash
-pnpm add "github:nestkit-studio/auth-platform#v0.15.0" jose bcryptjs
+pnpm add "github:nestkit-studio/auth-platform#v0.16.0" jose bcryptjs
 ```
 
 The package builds on install (`prepare`). In Docker/CI give access to the private repo:
@@ -142,6 +142,40 @@ Then in `AppModule`: `AuthHttpModule.forRoot({ imports: [AuthWiringModule] })`. 
 const mail = new TemplatedMailPort(new ResendTransport({ apiKey: cfg.getOrThrow('RESEND_API_KEY') }), 'App <no-reply@example.com>');
 // or: new TemplatedMailPort(new NodemailerTransport(transporter), 'no-reply@example.com')
 ```
+
+#### Emails in your design
+
+Out of the box every email is a designed message, not a text dump: a centred card on a coloured page, your logo or wordmark on top, a heading, a button for links, a large box for
+one-time codes, a callout for security notices, and a footer with the reason, your support address, links and postal line. It adapts to phones and to dark mode, and has a plain-text twin.
+With no configuration it is neutral; pass a theme to make it yours:
+
+```ts
+new TemplatedMailPort(transport, 'My App <no-reply@example.com>', {
+  theme: {
+    brandName: 'My App',                                   // defaults to the display name in `from`
+    logoUrl: 'https://cdn.example.com/mail-logo.png',      // https PNG, about twice the display width (SVG is not shown by Gmail or Outlook)
+    logoWidth: 140,
+    colors: { primary: '#0f766e', background: '#ecfdf5' }, // card, text, muted, primaryText, codeBackground, border are also yours
+    darkColors: { background: '#0b1f1c' },                 // optional; `false` keeps the light look everywhere
+    fontFamily: "Inter, Helvetica, Arial, sans-serif",     // clients fall back to the next name
+    radius: 12, width: 560,
+    supportEmail: 'help@example.com',
+    address: 'My App Ltd, 1 Main Street, Kyiv',            // often a legal requirement for bulk mail
+    footerLinks: [{ label: 'Privacy', url: 'https://example.com/privacy' }, { label: 'Terms', url: 'https://example.com/terms' }],
+  },
+  // Your own wording for any string, per language; the rest stays as shipped:
+  texts: { uk: { verify: { subject: 'Вітаємо в My App', code: 'Ваш код входу:' } } },
+  // Or take over single emails completely (your own MJML or React Email); return nothing to keep the built-in one:
+  render: (ctx) => (ctx.template === 'verify-email' ? { html: myMjml(ctx.params, ctx.theme), subject: 'Welcome' } : undefined),
+});
+```
+
+- Look at them before sending anything: `pnpm run build && pnpm run mail:preview theme.json en uk` writes `.mail-preview/index.html` with every email in the languages you list (`theme.json` is the same
+  object as `theme` above; use `-` for the default). Open it in a browser.
+- The theme is checked when the port is created: a colour that is not hex, a logo that is not an http(s) URL, a font with markup, or a multi-line brand name stops the start-up instead of reaching HTML.
+- Everything a person's data fills in (a device name, a new address) is escaped; links that are not http(s) are dropped. A custom `render` is yours to keep safe: use `ctx.params` as data, not as markup.
+- Before launch, send a test of each kind to Gmail, Outlook and Apple Mail (a service such as Litmus or Email on Acid shows them all). The layout is built from tables and inline styles for that reason; a few clients still ignore dark mode or round corners and fall back gracefully.
+- Keep the logo and links on a domain you control and that is allowed by your SPF, DKIM and DMARC setup: a well-designed email from an unauthenticated domain still lands in spam.
 
 ### User data and deletion
 

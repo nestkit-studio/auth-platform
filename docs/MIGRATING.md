@@ -1,5 +1,11 @@
 # Migrating
 
+## To 0.16: designed emails
+
+No code changes are required. `TemplatedMailPort` takes an optional third argument (`theme`, `texts`, `render`), and `renderAuthMail` an optional fourth. Emails you already send now come out
+as designed messages (a card with a button, a code box, a footer) instead of plain paragraphs, in a neutral blue look until you pass a `theme`. See "Emails in your design" in
+`docs/server/INTEGRATION.md`. If you compared email HTML in your own tests, update them; the plain-text version still contains the same code, link and wording.
+
 ## To 0.15: security hardening (behaviour changes)
 
 Nothing in the wire contract changed. These can affect a deployment:

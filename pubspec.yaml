@@ -1,6 +1,6 @@
 name: auth_platform
 description: Auth and legal flows for Flutter in one package. Headless controllers, skinnable screens, a Dio backend for the auth-platform server contract, and platform adapters (biometrics, Google/Apple sign-in, secure storage).
-version: 0.15.0
+version: 0.16.0
 publish_to: none
 
 environment:

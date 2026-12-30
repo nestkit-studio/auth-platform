@@ -1,9 +1,13 @@
 import { MailMessage, MailTemplate } from '../ports/mail-port';
+import { escapeHtml, safeLink } from './html';
+import { LABELS } from './labels';
+import { MailBlock, renderLayout } from './layout';
+import { MailTheme, ResolvedMailTheme, resolveMailTheme } from './theme';
 
 export const MAIL_LOCALES = ['en', 'uk', 'pl', 'de', 'cs'] as const;
 export type MailLocale = (typeof MAIL_LOCALES)[number];
 
-interface Strings {
+export interface Strings {
   verify: { subject: string; code: string; link: string };
   verifyReminder: { subject: string; code: string; link: string };
   loginCode: { subject: string; code: string; link: string };
@@ -127,38 +131,63 @@ export interface RenderedMail {
   html: string;
 }
 
-export const escapeHtml = (s: string): string =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] };
 
-/** Лише http(s): `javascript:` та інші схеми з посилання не потрапляють у лист. */
-const safeLink = (link?: string): string | undefined => {
-  if (!link) return undefined;
-  try {
-    const u = new URL(link);
-    return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : undefined;
-  } catch {
-    return undefined;
+/** Your own wording, per language, over the built-in texts: `{ uk: { verify: { subject: 'Вітаємо в MyApp' } } }`. */
+export type MailTexts = { [L in MailLocale]?: DeepPartial<Strings> };
+
+/** What a custom renderer is given. */
+export interface MailRenderContext {
+  template: MailTemplate;
+  locale: string;
+  params: MailMessage['params'];
+  theme: ResolvedMailTheme;
+  /** What the built-in design produced; return it changed, or parts of it. */
+  defaults: RenderedMail;
+  /** The message as blocks, to lay out with `renderLayout` in your own shell. */
+  heading: string;
+  blocks: MailBlock[];
+}
+
+export interface MailRenderOptions {
+  theme?: MailTheme | ResolvedMailTheme;
+  texts?: MailTexts;
+  /**
+   * Take over any email. Return `undefined` to keep the built-in one, or any of `subject`, `html`, `text` to replace it: for example render your
+   * own MJML for `verify-email` and leave the rest.
+   */
+  render?: (ctx: MailRenderContext) => Partial<RenderedMail> | undefined;
+}
+
+const pick = (locale: string): MailLocale => ((MAIL_LOCALES as readonly string[]).includes(locale) ? (locale as MailLocale) : 'en');
+
+function merge<T extends object>(base: T, over: DeepPartial<T> | undefined): T {
+  if (!over) return base;
+  const out = { ...base } as Record<string, unknown>;
+  for (const [k, v] of Object.entries(over)) {
+    const b = (base as Record<string, unknown>)[k];
+    if (typeof v === 'string') out[k] = v;
+    else if (v && typeof v === 'object' && b && typeof b === 'object') out[k] = merge(b as object, v as DeepPartial<object>);
   }
-};
-
-const pick = (locale: string): Strings => S[(MAIL_LOCALES as readonly string[]).includes(locale) ? (locale as MailLocale) : 'en'];
+  return out as T;
+}
 
 /**
- * Текст і HTML листа мовою користувача (запасна en). Усі підставлені значення
- * екрануються, посилання проходять перевірку схеми.
+ * The email for a template in the person's language (English as the fallback), laid out in the project's design. Every inserted value is
+ * escaped, every link is checked to be http(s), and the same message comes out as HTML and as plain text.
  */
-export function renderAuthMail(template: MailTemplate, locale: string, params: MailMessage['params']): RenderedMail {
-  const s = pick(locale);
+export function renderAuthMail(template: MailTemplate, locale: string, params: MailMessage['params'], options: MailRenderOptions = {}): RenderedMail {
+  const lang = pick(locale);
+  const s = merge(S[lang], options.texts?.[lang]);
+  const labels = LABELS[lang];
+  const theme = resolveMailTheme(options.theme as MailTheme | undefined);
   const link = safeLink(params.link);
-  const lines: string[] = [];
-  let subject: string;
+  const blocks: MailBlock[] = [];
+  let subject = '';
 
-  const withSecret = (b: { subject: string; code: string; link: string }) => {
-    subject = b.subject;
-    if (params.code) lines.push(b.code, params.code);
-    else if (link) lines.push(b.link, link);
-    lines.push(s.ignore);
-  };
+  const paragraph = (text: string): void => void blocks.push({ type: 'paragraph', text });
+  const callout = (text: string): void => void blocks.push({ type: 'callout', text });
+  const note = (text: string): void => void blocks.push({ type: 'note', text });
   const fill = (text: string) =>
     text
       .replace('{newEmail}', params.newEmail ?? '')
@@ -171,75 +200,93 @@ export function renderAuthMail(template: MailTemplate, locale: string, params: M
       .replace('{role}', params.role ?? '')
       .replace('{expiresAt}', params.expiresAt ? params.expiresAt.slice(0, 10) : '');
 
+  /** A message with a secret: a code in its own box, or a link behind a button. */
+  const withSecret = (b: { subject: string; code: string; link: string }, button: string) => {
+    subject = b.subject;
+    if (params.code) {
+      paragraph(b.code);
+      blocks.push({ type: 'code', code: params.code });
+    } else if (link) {
+      paragraph(b.link);
+      blocks.push({ type: 'button', label: button, url: link }, { type: 'link', intro: labels.ui.copyLink, url: link });
+    }
+    note(s.ignore);
+  };
+
   switch (template) {
     case 'verify-email':
-      withSecret(s.verify);
+      withSecret(s.verify, labels.buttons.verify);
       break;
     case 'verify-reminder':
-      withSecret(s.verifyReminder);
+      withSecret(s.verifyReminder, labels.buttons.verify);
       break;
     case 'login-code':
-      withSecret(s.loginCode);
+      withSecret(s.loginCode, labels.buttons.login);
       break;
     case 'reauth-code':
-      withSecret(s.reauthCode);
+      withSecret(s.reauthCode, labels.buttons.reauth);
+      break;
+    case 'reset-password':
+      withSecret(s.reset, labels.buttons.reset);
+      break;
+    case 'confirm-new-email':
+      withSecret(s.confirmNew, labels.buttons.confirmNew);
       break;
     case 'two-factor-enabled':
       subject = s.twoFactorOn.subject;
-      lines.push(s.twoFactorOn.body);
+      paragraph(s.twoFactorOn.body);
       break;
     case 'two-factor-disabled':
       subject = s.twoFactorOff.subject;
-      lines.push(s.twoFactorOff.body);
+      callout(s.twoFactorOff.body);
       break;
     case 'recovery-code-used':
       subject = s.recoveryUsed.subject;
-      lines.push(fill(s.recoveryUsed.body));
-      break;
-    case 'reset-password':
-      withSecret(s.reset);
-      break;
-    case 'confirm-new-email':
-      withSecret(s.confirmNew);
+      callout(fill(s.recoveryUsed.body));
       break;
     case 'email-changed':
       subject = s.changed.subject;
-      lines.push(fill(s.changed.body));
+      callout(fill(s.changed.body));
       break;
     case 'new-device':
       subject = s.device.subject;
-      lines.push(fill(s.device.body));
-      break;
-    case 'account-exists':
-      subject = s.exists.subject;
-      lines.push(s.exists.body);
-      break;
-    case 'deletion-scheduled':
-      subject = s.scheduled.subject;
-      lines.push(fill(s.scheduled.body));
-      break;
-    case 'deletion-cancelled':
-      subject = s.cancelled.subject;
-      lines.push(s.cancelled.body);
-      break;
-    case 'invitation':
-      subject = s.invitation.subject;
-      lines.push(fill(s.invitation.body));
-      if (link) lines.push(s.invitation.open, link);
-      lines.push(s.ignore);
+      callout(fill(s.device.body));
       break;
     case 'password-changed':
       subject = s.passwordChanged.subject;
-      lines.push(fill(s.passwordChanged.body));
+      callout(fill(s.passwordChanged.body));
+      break;
+    case 'deletion-scheduled':
+      subject = s.scheduled.subject;
+      callout(fill(s.scheduled.body));
+      break;
+    case 'deletion-cancelled':
+      subject = s.cancelled.subject;
+      paragraph(s.cancelled.body);
+      break;
+    case 'account-exists':
+      subject = s.exists.subject;
+      paragraph(s.exists.body);
+      break;
+    case 'invitation':
+      subject = s.invitation.subject;
+      paragraph(fill(s.invitation.body));
+      if (link) blocks.push({ type: 'button', label: labels.buttons.invitation, url: link }, { type: 'link', intro: s.invitation.open, url: link });
+      note(s.ignore);
       break;
   }
 
-  const html = lines
-    .map((l) => {
-      if (l === params.code) return `<p style="font-size:24px;letter-spacing:4px"><b>${escapeHtml(l)}</b></p>`;
-      if (l === link) return `<p><a href="${escapeHtml(l)}">${escapeHtml(l)}</a></p>`;
-      return `<p>${escapeHtml(l)}</p>`;
-    })
-    .join('\n');
-  return { subject: subject!, text: lines.join('\n\n'), html };
+  const firstText = blocks.find((b) => b.type === 'paragraph' || b.type === 'callout');
+  const { html, text } = renderLayout({
+    theme,
+    locale: lang,
+    subject,
+    heading: subject,
+    preheader: firstText && 'text' in firstText ? firstText.text : subject,
+    blocks,
+    labels,
+  });
+  const defaults: RenderedMail = { subject, text, html };
+  const custom = options.render?.({ template, locale: lang, params, theme, defaults, heading: subject, blocks });
+  return custom ? { subject: custom.subject ?? subject, html: custom.html ?? html, text: custom.text ?? text } : defaults;
 }
