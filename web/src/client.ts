@@ -5,7 +5,7 @@ import type {
   ReauthProof, SessionInfo, SignInResult, SocialProvider, TwoFactorSetup, TwoFactorStatus,
 } from './types.js';
 
-type FetchLike = (input: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{
+type FetchLike = (input: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal; credentials?: 'include' }) => Promise<{
   status: number;
   headers: { get(name: string): string | null };
   text(): Promise<string>;
@@ -31,6 +31,12 @@ export interface AuthClientOptions {
   timeoutMs?: number;
   /** For tests and non-browser runtimes. Default: the global `fetch`. */
   fetch?: FetchLike;
+  /**
+   * The refresh token lives only in an httpOnly cookie that your backend sets and reads (a script on the page can never read it, so an XSS bug cannot steal the long
+   * session). Requests are sent with credentials, `/auth/refresh` is called with no token in the body, and only the short access token is kept by the client. After a
+   * reload call `refreshSession()` to get a new access token from the cookie. Your backend has to move the refresh token between the body and the cookie.
+   */
+  refreshFromCookie?: boolean;
   /**
    * Origins that `authorizedFetch` may send the access token to, besides the origin of `baseUrl`. A request to any other origin is refused
    * before it is made, so a mistyped URL cannot leak the token. Example: `['https://api.example.com']` when `baseUrl` is on `auth.example.com`.
@@ -101,6 +107,14 @@ export class AuthClient {
 
   async isSignedIn(): Promise<boolean> {
     return (await this.storage.read()) !== null;
+  }
+
+  /**
+   * Gets a fresh access token from the refresh cookie (with `refreshFromCookie`) or from the stored refresh token. For the start of the page after a reload:
+   * `true` when there is a session, `false` when there is none (the person has to sign in). A lost connection or a server error also gives `false` and keeps the session.
+   */
+  async refreshSession(): Promise<boolean> {
+    return (await this.refresh(undefined)) !== null;
   }
 
   /** For a websocket or a direct call. Do not log it or put it in a URL. */
@@ -352,6 +366,7 @@ export class AuthClient {
           headers: await this.headersFor(opts, sentWith),
           body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
           signal: ctl.signal,
+          ...(this.o.refreshFromCookie ? { credentials: 'include' as const } : {}),
         });
         status = res.status;
         retryHeader = res.headers.get('retry-after');
@@ -389,20 +404,25 @@ export class AuthClient {
     const current = await this.storage.read();
     // Another request refreshed while this one was waiting: use that.
     if (current && sentWith && current.accessToken !== sentWith) return current;
+    const cookie = this.o.refreshFromCookie === true;
     const refreshToken = current?.refreshToken;
-    if (!refreshToken) {
+    if (!refreshToken && !cookie) {
       await this.expire();
       return null;
     }
     try {
-      const r = (await this.send('POST', 'refresh', { body: { refreshToken }, auth: false, noRefresh: true })) as { accessToken?: string; refreshToken?: string };
+      const doIt = async () =>
+        (await this.send('POST', 'refresh', { body: cookie ? {} : { refreshToken }, auth: false, noRefresh: true })) as { accessToken?: string; refreshToken?: string };
+      // Cookie mode: the cookie is rotated on every refresh, so two tabs must not refresh at once (the second would look like a stolen token).
+      const locks = (globalThis as { navigator?: { locks?: { request<T>(name: string, run: () => Promise<T>): Promise<T> } } }).navigator?.locks;
+      const r = cookie && locks ? await locks.request('auth-platform-refresh', doIt) : await doIt();
       if (typeof r?.accessToken !== 'string') throw new AuthClientError('unknown');
       const next: Tokens = { accessToken: r.accessToken, refreshToken: r.refreshToken };
       await this.storage.save(next);
       return next;
     } catch (e) {
       if (e instanceof AuthClientError) {
-        if (e.reason === 'rotated_recently') {
+        if (e.reason === 'rotated_recently' && !cookie) {
           // A parallel refresh (another tab) won: take what it stored. If nothing newer yet, keep the session.
           const latest = await this.storage.read();
           return latest && latest.refreshToken !== refreshToken ? latest : null;

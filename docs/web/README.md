@@ -9,7 +9,7 @@ Server: [`../server/README.md`](../server/README.md). The routes and bodies are 
 
 ```bash
 # pnpm-workspace.yaml needs: allowBuilds: { auth-platform: true }   (the package builds itself on install)
-pnpm add "github:nestkit-studio/auth-platform#v0.20.2"
+pnpm add "github:nestkit-studio/auth-platform#v0.21.0"
 ```
 
 The repo is private: CI and Docker need access (a PAT or a deploy key).
@@ -112,6 +112,10 @@ The token goes in `X-Captcha-Token` on those requests only.
 The default is memory: the safest choice, at the price of signing in again after a reload. `BrowserTokenStorage(sessionStorage)` or `(localStorage)` survive a reload but any script on your
 page can read them, so one XSS bug becomes an account takeover. For the strongest setup keep the refresh token in an httpOnly cookie handled by your own backend-for-frontend and
 give this client a `TokenStorage` that talks to it. Write your own `TokenStorage` (three methods) for that or for Electron, Capacitor and the like.
+
+**The strongest setup, built in: `refreshFromCookie: true`.** Your backend puts the refresh token in an httpOnly cookie (path-limited to the refresh route) and reads it back on `/auth/refresh`; the client keeps only the short
+access token in memory, sends requests with credentials and calls refresh with no token in the body. After a reload, start the page with `await auth.refreshSession()` (`true`: signed in, `false`: show the sign-in page).
+Several tabs are serialised with a Web Lock, because the cookie rotates on every refresh. The backend part (moving the token between body and cookie) is yours: a small interceptor and middleware.
 
 **Server-side rendering:** create one client per browser session, never one shared object on the server, or one visitor's tokens would reach another.
 

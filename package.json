@@ -1,6 +1,6 @@
 {
   "name": "auth-platform",
-  "version": "0.20.2",
+  "version": "0.21.0",
   "private": true,
   "description": "Auth and legal building blocks in one library: NestJS server (ports and adapters, no ORM dependency), a dependency-free TypeScript web client, and a Flutter package. This is the npm part.",
   "main": "dist/server/index.js",

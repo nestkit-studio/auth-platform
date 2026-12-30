@@ -406,3 +406,60 @@ describe('a suspended account', () => {
     assert.equal(await storage.read(), null);
   });
 });
+
+describe('refresh from an httpOnly cookie', () => {
+  const cookieClient = (routes: Parameters<typeof server>[0], extra: Partial<AuthClientOptions> = {}) => {
+    const s = server(routes);
+    const inits: { credentials?: string; body?: string }[] = [];
+    const f: NonNullable<AuthClientOptions['fetch']> = async (url, init) => {
+      inits.push({ credentials: init.credentials, body: init.body });
+      return s.fetch(url, init);
+    };
+    const storage = new MemoryTokenStorage();
+    return { c: new AuthClient({ baseUrl: BASE, storage, fetch: f, refreshFromCookie: true, ...extra }), storage, s, inits };
+  };
+
+  it('sends credentials, refreshes with no token in the body and keeps only the access token', async () => {
+    const { c, storage, s, inits } = cookieClient({ 'POST /auth/refresh': () => ({ body: { accessToken: 'a2' } }) });
+    assert.equal(await c.refreshSession(), true);
+    assert.deepEqual(await storage.read(), { accessToken: 'a2', refreshToken: undefined });
+    assert.equal(s.requests[0]?.body && Object.keys(s.requests[0].body).length, 0);
+    assert.equal(inits[0]?.credentials, 'include');
+  });
+
+  it('after a reload there is no session until the cookie is exchanged; no cookie means signed out and the hook fires', async () => {
+    let expired = 0;
+    const { c, storage } = cookieClient({ 'POST /auth/refresh': () => ({ status: 401, body: { reason: 'invalid' } }) }, { onSessionExpired: () => void expired++ });
+    assert.equal(await c.isSignedIn(), false);
+    assert.equal(await c.refreshSession(), false);
+    assert.equal(await storage.read(), null);
+    assert.equal(expired, 1);
+  });
+
+  it('sign-in stores the access token alone (the server put the refresh token in the cookie), and an expired access token is renewed once', async () => {
+    let n = 0;
+    const { c, storage, s } = cookieClient({
+      'POST /auth/login': () => ({ body: { accessToken: 'a1' } }),
+      'GET /me': (r) => (r.headers.Authorization === 'Bearer a2' ? { body: { id: 'u1' } } : { status: 401, body: {} }),
+      'POST /auth/refresh': () => ({ body: { accessToken: `a${++n + 1}` } }),
+    });
+    await c.login('a@example.com', 'pw');
+    assert.deepEqual(await storage.read(), { accessToken: 'a1', refreshToken: undefined });
+    assert.deepEqual(await c.me(), { id: 'u1' });
+    assert.equal(s.requests.filter((r) => r.path === '/auth/refresh').length, 1);
+  });
+
+  it('a server error while refreshing leaves the session alone', async () => {
+    const { c, storage } = cookieClient({ 'POST /auth/refresh': () => ({ status: 503, body: {} }) });
+    await storage.save({ accessToken: 'a1' });
+    assert.equal(await c.refreshSession(), false);
+    assert.deepEqual(await storage.read(), { accessToken: 'a1' });
+  });
+
+  it('without the option, refresh still needs the stored refresh token', async () => {
+    const s = server({});
+    const c = new AuthClient({ baseUrl: BASE, fetch: s.fetch });
+    assert.equal(await c.refreshSession(), false);
+    assert.equal(s.requests.length, 0);
+  });
+});

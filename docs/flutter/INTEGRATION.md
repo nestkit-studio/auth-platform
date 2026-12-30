@@ -13,7 +13,7 @@ A step-by-step guide. What the package can do: [`FEATURES.md`](FEATURES.md). The
 ```yaml
 dependencies:
   auth_platform:
-    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.20.2 }
+    git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.21.0 }
 ```
 
 One package, one import: `import 'package:auth_platform/auth_platform.dart';`. It brings `dio`, `local_auth`, `google_sign_in`, `sign_in_with_apple`, `flutter_secure_storage`

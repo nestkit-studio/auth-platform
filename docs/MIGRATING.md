@@ -1,5 +1,9 @@
 # Migrating
 
+## To 0.21: refresh from an httpOnly cookie (additive)
+
+Nothing to change. The web client gains `refreshFromCookie: true` and `refreshSession()` (see `docs/web/README.md`).
+
 ## To 0.20.2: erasing an account also erases its technical records (behaviour fix)
 
 `deleteAccount` now also deletes the user's session rows (IP, device), the sign-in log (also failed attempts under their email) and the lock counters. Before, only the sessions were revoked and these rows stayed. Custom stores can implement the new optional `SessionStore.deleteAllForUser`, `LoginAuditStore.deleteForUser` and `SessionIssuer.purge`; the TypeORM and memory stores already do.

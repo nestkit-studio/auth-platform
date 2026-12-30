@@ -31,7 +31,7 @@ One library, three parts: the **server** (NestJS, `auth-platform`), the **web cl
 | Immediate sign-out | Optional per-request session check so revocation is instant | ✔ | ✔ | ✔ |
 | Devices and history | List devices, sign out of one, others or all; recent sign-ins; a "new device" email | ✔ | ✔ | ✔ |
 | Calls to your own API | `authorizedFetch`: your endpoints with the session's token, one shared refresh on an expired token and one repeat, the token only to allowed origins | — | ✔ | — |
-| Secure token storage | Memory by default in the browser; the platform keystore (device-bound, encrypted) in Flutter | — | ✔ | ✔ |
+| Secure token storage | Memory by default in the browser; `refreshFromCookie`: the refresh token only in an httpOnly cookie, the client keeps just the access token; the platform keystore (device-bound, encrypted) in Flutter | — | ✔ | ✔ |
 
 ## Legal and consent
 
