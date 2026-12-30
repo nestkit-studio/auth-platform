@@ -12,7 +12,7 @@ The examples are for TypeORM and Postgres; for Prisma the logic is the same, onl
 ## 1. Install
 
 ```bash
-pnpm add "github:nestkit-studio/auth-platform#v0.17.0" jose bcryptjs
+pnpm add "github:nestkit-studio/auth-platform#v0.18.0" jose bcryptjs
 ```
 
 The package builds on install (`prepare`). In Docker/CI give access to the private repo:

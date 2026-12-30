@@ -1,5 +1,9 @@
 # Migrating
 
+## To 0.18: `authorizedFetch` (additive)
+
+Nothing to change. The web client gains `authorizedFetch(url, init)` for calls to your own API with the session attached (see `docs/web/README.md`), the options `apiOrigins` and `appFetch`, and the client-side reason `forbidden_origin`.
+
 ## To 0.17: the email design is the project's, not the library's
 
 0.16 briefly put themes and a designed layout inside the library. That was the wrong place: emails look different in every app. 0.17 takes it out again and gives you the pieces instead.

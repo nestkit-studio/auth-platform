@@ -9,7 +9,7 @@ Server: [`../server/README.md`](../server/README.md). The routes and bodies are 
 
 ```bash
 # pnpm-workspace.yaml needs: allowBuilds: { auth-platform: true }   (the package builds itself on install)
-pnpm add "github:nestkit-studio/auth-platform#v0.17.0"
+pnpm add "github:nestkit-studio/auth-platform#v0.18.0"
 ```
 
 The repo is private: CI and Docker need access (a PAT or a deploy key).
@@ -78,6 +78,24 @@ error, a rate limit or a lost connection leaves the session alone so the next re
 `AuthClientError` has `reason` (a key like `invalid_credentials`, `two_factor_required`, `account_locked`, `network`), `status`, `retryAfter` (seconds) and `challenge`.
 Its `message` is only the reason: it never contains a request body, a header or a token, so it is safe to log. Translate by `reason`; the English default texts are in
 the server (`DEFAULT_ERROR_MESSAGES`) if you need a starting point.
+
+## Calls to your own API
+
+The same session works for the rest of your backend (recipes, orders, anything behind the access token):
+
+```ts
+const res = await auth.authorizedFetch('https://api.example.com/recipes', { method: 'POST', body: JSON.stringify(recipe), headers: { 'Content-Type': 'application/json' } });
+```
+
+It attaches the access token, and on a 401 caused by an expired token refreshes once (shared with every other request that failed at the same time) and repeats the request once. You get a real
+`Response`. A 401 with another `reason` is the answer to that request and refreshes nothing. The body must be replayable (a string, `FormData`, `Blob`), not a stream.
+
+The token only goes to the origin of `baseUrl` and to the origins in `apiOrigins`; any other URL throws `AuthClientError('forbidden_origin')` before a request is made, so a mistyped or attacker-influenced
+URL cannot leak it. A relative address (`/api/recipes`) means the page's origin, as with `fetch`.
+
+```ts
+new AuthClient({ baseUrl: 'https://auth.example.com/v2', apiOrigins: ['https://api.example.com'] })
+```
 
 ## Captcha
 

@@ -31,6 +31,13 @@ export interface AuthClientOptions {
   timeoutMs?: number;
   /** For tests and non-browser runtimes. Default: the global `fetch`. */
   fetch?: FetchLike;
+  /**
+   * Origins that `authorizedFetch` may send the access token to, besides the origin of `baseUrl`. A request to any other origin is refused
+   * before it is made, so a mistyped URL cannot leak the token. Example: `['https://api.example.com']` when `baseUrl` is on `auth.example.com`.
+   */
+  apiOrigins?: string[];
+  /** The fetch `authorizedFetch` uses (it returns a real `Response`). Default: the global `fetch`. */
+  appFetch?: (input: string, init: RequestInit) => Promise<Response>;
 }
 
 /** auth-core's routes. `{id}`, `{type}`, `{provider}` are filled in and URL-encoded. */
@@ -99,6 +106,63 @@ export class AuthClient {
   /** For a websocket or a direct call. Do not log it or put it in a URL. */
   async getAccessToken(): Promise<string | null> {
     return (await this.storage.read())?.accessToken ?? null;
+  }
+
+  /**
+   * A request to YOUR OWN API with the access token attached. On a 401 caused by an expired token it refreshes once (shared with every
+   * other request that failed at the same time) and repeats the request once. Returns the `Response`: you read it as usual.
+   *
+   * Only origins listed by `apiOrigins` (and the origin of `baseUrl`) get the token; any other URL throws `AuthClientError('forbidden_origin')`
+   * without making the request. The body must be replayable (a string, `FormData`, `Blob`), not a stream. Without a session it still makes the
+   * request, with no `Authorization` header.
+   */
+  async authorizedFetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
+    // A relative address (`/api/recipes`) means this page's origin, as in `fetch`; outside a browser there is none, so it is refused.
+    const page = (globalThis as { location?: { href?: string } }).location?.href;
+    let url: string;
+    let origin: string;
+    try {
+      const u = new URL(typeof input === 'string' ? input : input.toString(), page);
+      url = u.toString();
+      origin = u.origin;
+    } catch {
+      throw new AuthClientError('forbidden_origin');
+    }
+    let allowed: Set<string>;
+    try {
+      allowed = new Set([new URL(this.o.baseUrl, page).origin, ...(this.o.apiOrigins ?? []).map((o) => new URL(o, page).origin)]);
+    } catch {
+      throw new AuthClientError('forbidden_origin');
+    }
+    if (!allowed.has(origin)) throw new AuthClientError('forbidden_origin');
+    const doFetch = this.o.appFetch ?? (globalThis as { fetch?: (i: string, n: RequestInit) => Promise<Response> }).fetch;
+    if (!doFetch) throw new Error('AuthClient: no fetch available; pass `appFetch`');
+
+    const once = async (accessToken: string | undefined): Promise<Response> => {
+      const headers = new Headers(init.headers);
+      if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+      else headers.delete('Authorization'); // never forward one the caller put there for another session
+      if (this.o.deviceId && !headers.has('X-Device-Id')) headers.set('X-Device-Id', this.o.deviceId);
+      try {
+        return await doFetch(url, { ...init, headers });
+      } catch {
+        throw new AuthClientError('network');
+      }
+    };
+
+    const tokens = await this.storage.read();
+    const first = await once(tokens?.accessToken);
+    if (first.status !== 401 || !tokens) return first;
+    // The same rule as for the auth routes: no reason, or "unauthorized", is a token problem; any other reason answers the request.
+    let reason: unknown;
+    try {
+      reason = ((await first.clone().json()) as { reason?: unknown } | null)?.reason;
+    } catch {
+      reason = undefined;
+    }
+    if (!(reason === undefined || reason === 'unauthorized')) return first;
+    const next = await this.refresh(tokens.accessToken);
+    return next ? once(next.accessToken) : first;
   }
 
   // ---- first factors -----------------------------------------------------------------------------------------------

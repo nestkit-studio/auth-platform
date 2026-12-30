@@ -295,3 +295,103 @@ describe('token storage in the browser', () => {
     assert.equal(mem.size, 0);
   });
 });
+
+
+describe('authorizedFetch: your own API with the session attached', () => {
+  const API = 'https://api.example.com';
+  const res = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const setup = (app: (url: string, init: RequestInit) => Response | Promise<Response>, routes: Record<string, (req: Req) => Reply> = {}, extra: Partial<AuthClientOptions> = {}) => {
+    const s = server(routes);
+    const calls: { url: string; auth: string | null; device: string | null }[] = [];
+    const storage = new MemoryTokenStorage();
+    const c = new AuthClient({
+      baseUrl: `${API}/v2`, storage, fetch: s.fetch, deviceId: 'dev1',
+      appFetch: async (url, init) => {
+        const h = new Headers(init.headers);
+        calls.push({ url, auth: h.get('authorization'), device: h.get('x-device-id') });
+        return app(url, init);
+      },
+      ...extra,
+    });
+    return { c, calls, storage, s };
+  };
+
+  it('adds the access token and the device id, and returns the real Response', async () => {
+    const { c, calls, storage } = setup(() => res(200, { ok: true }));
+    await storage.save({ accessToken: 'a1', refreshToken: 'r1' });
+    const r = await c.authorizedFetch(`${API}/recipes`);
+    assert.deepEqual(await r.json(), { ok: true });
+    assert.deepEqual(calls[0], { url: `${API}/recipes`, auth: 'Bearer a1', device: 'dev1' });
+  });
+
+  it('refreshes once for an expired token and repeats the request; parallel failures share one refresh', async () => {
+    let n = 0;
+    const { c, calls, storage, s } = setup(
+      (_u, init) => (new Headers(init.headers).get('authorization') === 'Bearer a2' ? res(200, { ok: true }) : res(401, { message: 'Unauthorized' })),
+      { 'POST /v2/auth/refresh': () => ({ body: { accessToken: 'a2', refreshToken: `r${++n + 1}` } }) },
+    );
+    await storage.save({ accessToken: 'a1', refreshToken: 'r1' });
+    const rs = await Promise.all([c.authorizedFetch(`${API}/a`), c.authorizedFetch(`${API}/b`), c.authorizedFetch(`${API}/c`)]);
+    assert.deepEqual(rs.map((r) => r.status), [200, 200, 200]);
+    assert.equal(s.requests.filter((r) => r.path === '/v2/auth/refresh').length, 1);
+    assert.equal(calls.filter((x) => x.auth === 'Bearer a2').length, 3);
+    assert.equal((await storage.read())?.accessToken, 'a2');
+  });
+
+  it('a 401 with another reason is the answer: no refresh', async () => {
+    const { c, storage, s } = setup(() => res(401, { reason: 'two_factor_required' }));
+    await storage.save({ accessToken: 'a1', refreshToken: 'r1' });
+    assert.equal((await c.authorizedFetch(`${API}/x`)).status, 401);
+    assert.equal(s.requests.length, 0);
+  });
+
+  it('when the refresh is refused the session ends and the first answer is returned', async () => {
+    let expired = 0;
+    const { c, storage } = setup(() => res(401, {}), { 'POST /v2/auth/refresh': () => ({ status: 401, body: { reason: 'invalid' } }) }, { onSessionExpired: () => void expired++ });
+    await storage.save({ accessToken: 'a1', refreshToken: 'r1' });
+    assert.equal((await c.authorizedFetch(`${API}/x`)).status, 401);
+    assert.equal(expired, 1);
+    assert.equal(await storage.read(), null);
+  });
+
+  it('never sends the token to an origin that was not allowed, and says so without making the request', async () => {
+    const { c, calls, storage } = setup(() => res(200), {}, { apiOrigins: ['https://other.example.com/'] });
+    await storage.save({ accessToken: 'a1', refreshToken: 'r1' });
+    for (const bad of ['https://evil.example.net/x', 'http://api.example.com/x', 'https://api.example.com.evil.net/x', '//evil.net/x', 'not a url']) {
+      assert.equal((await err(c.authorizedFetch(bad))).reason, 'forbidden_origin', bad);
+    }
+    assert.equal(calls.length, 0);
+    await c.authorizedFetch('https://other.example.com/ok');
+    assert.equal(calls[0]?.auth, 'Bearer a1');
+  });
+
+  it('a relative address means the page origin, as with fetch; outside a browser it is refused', async () => {
+    const { c, calls, storage } = setup(() => res(200), {}, { baseUrl: '/api/v2' });
+    await storage.save({ accessToken: 'a1', refreshToken: 'r1' });
+    assert.equal((await err(c.authorizedFetch('/api/recipes'))).reason, 'forbidden_origin');
+    (globalThis as any).location = { href: 'https://site.example.com/page' };
+    try {
+      await c.authorizedFetch('/api/recipes');
+      assert.deepEqual(calls[0], { url: 'https://site.example.com/api/recipes', auth: 'Bearer a1', device: 'dev1' });
+      assert.equal((await err(c.authorizedFetch('https://evil.example.net/api'))).reason, 'forbidden_origin');
+    } finally {
+      delete (globalThis as any).location;
+    }
+  });
+
+  it('without a session it still calls, with no Authorization, and drops one the caller passed', async () => {
+    const { c, calls } = setup(() => res(200, {}));
+    await c.authorizedFetch(`${API}/public`, { headers: { Authorization: 'Bearer stolen' } });
+    assert.equal(calls[0]?.auth, null);
+  });
+
+  it('an offline request is a network error', async () => {
+    const { c, storage } = setup(() => {
+      throw new TypeError('fetch failed https://api.example.com/secret?token=x');
+    });
+    await storage.save({ accessToken: 'a1', refreshToken: 'r1' });
+    const e = await err(c.authorizedFetch(`${API}/x`));
+    assert.equal(e.reason, 'network');
+    assert.ok(!e.message.includes('secret'));
+  });
+});

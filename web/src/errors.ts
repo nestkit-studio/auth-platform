@@ -1,4 +1,4 @@
-/** Every `reason` the backend can answer with, plus the two the client adds itself. */
+/** Every `reason` the backend can answer with, plus the three the client adds itself. */
 export type AuthReason =
   | 'email_taken' | 'invalid_credentials' | 'email_not_verified' | 'account_locked' | 'weak_password' | 'password_too_long'
   | 'password_breached' | 'resend_too_soon' | 'social_email_unverified' | 'social_unavailable' | 'wrong_password' | 'reauth_required'
@@ -11,7 +11,9 @@ export type AuthReason =
   /** No answer from the server (offline, timeout, DNS). The session is untouched. */
   | 'network'
   /** An answer the client cannot read. */
-  | 'unknown';
+  | 'unknown'
+  /** `authorizedFetch` refused a URL on an origin that was not allowed to receive the access token. Nothing was sent. */
+  | 'forbidden_origin';
 
 /**
  * The one error this client throws. `message` is only the reason: never a request body, a header or a token, so it is safe to
