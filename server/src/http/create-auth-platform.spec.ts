@@ -110,6 +110,12 @@ describe('createAuthPlatform: one object builds the whole stack', () => {
     expect(p.legalAdmin).toBeDefined();
   });
 
+  it('a service you already built is used as it is, with no store for it', () => {
+    const mine = new LegalService(legalStore()!, { requiredTypes: ['terms'] });
+    const p = createAuthPlatform(base({ legal: mine }));
+    expect(p.legal).toBe(mine);
+  });
+
   it('a feature without its store stops the start-up and names both', () => {
     expect(() => createAuthPlatform(base({ legal: { requiredTypes: ['terms'] } }))).toThrow(/"legal".*stores\.legal/);
     expect(() => createAuthPlatform(base({ consents: { categories: [] } }))).toThrow(/"consents".*stores\.consents/);

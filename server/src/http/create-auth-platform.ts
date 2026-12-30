@@ -79,16 +79,17 @@ export interface AuthPlatformConfig {
   issuer?: (sessions: SessionService, options: JwtSessionOptions) => JwtSessionIssuer;
   tokens?: { maxAttempts?: number };
 
-  /** Legal documents and re-acceptance. Needs `stores.legal`. */
-  legal?: LegalServiceOptions;
-  /** The editing side (draft, publish). Needs `stores.legal`. */
-  legalAdmin?: LegalAdminOptions;
-  /** Consent by category. Needs `stores.consents`. */
-  consents?: ConsentServiceOptions;
-  /** Invitations into your homes, families, teams. Needs `stores.invitations`. */
-  invitations?: Omit<InvitationServiceOptions, 'mail'>;
-  /** Authenticator-app sign-in with recovery codes. Needs `stores.twoFactor`. */
-  twoFactor?: TwoFactorServiceOptions;
+  // Each feature below takes either its options (built here over `stores`) or an instance you already built (used as it is, no store needed).
+  /** Legal documents and re-acceptance. Options need `stores.legal`. */
+  legal?: LegalServiceOptions | LegalService;
+  /** The editing side (draft, publish). Options need `stores.legal`. */
+  legalAdmin?: LegalAdminOptions | LegalAdminService;
+  /** Consent by category. Options need `stores.consents`. */
+  consents?: ConsentServiceOptions | ConsentService;
+  /** Invitations into your homes, families, teams. Options need `stores.invitations`. */
+  invitations?: Omit<InvitationServiceOptions, 'mail'> | InvitationService;
+  /** Authenticator-app sign-in with recovery codes. Options need `stores.twoFactor`. */
+  twoFactor?: TwoFactorServiceOptions | TwoFactorService;
 
   social?: Partial<Record<SocialProvider, SocialVerifier>>;
   apple?: AppleAuthClient;
@@ -116,6 +117,12 @@ function need<T>(store: T | undefined, feature: string, name: string): T {
   return store;
 }
 
+/** An instance you built yourself is used as it is; options are turned into one. */
+function built<S, O>(value: S | O | undefined, cls: new (...args: any[]) => S, make: (options: O) => S): S | undefined {
+  if (value === undefined) return undefined;
+  return value instanceof cls ? value : make(value as O);
+}
+
 /**
  * Builds every service from one object and wires them together: the session service and token issuer, the one-time codes, the auth service
  * and, for each feature you configure, legal, consent, invitations and two-step sign-in. A secret that is too short, a feature without its store
@@ -140,13 +147,15 @@ export function createAuthPlatform(c: AuthPlatformConfig): AuthPlatformServices 
   const issuer = c.issuer ? c.issuer(sessions, jwtOptions) : new JwtSessionIssuer(sessions, jwtOptions);
   const tokens = new OneTimeTokenService(c.stores.tokens, { pepper: c.secrets.tokenPepper, maxAttempts: c.tokens?.maxAttempts });
 
-  const legal = c.legal ? new LegalService(need(c.stores.legal, 'legal', 'legal'), c.legal) : undefined;
-  const legalAdmin = c.legalAdmin ? new LegalAdminService(need(c.stores.legal, 'legalAdmin', 'legal'), c.legalAdmin) : undefined;
-  const consents = c.consents ? new ConsentService(need(c.stores.consents, 'consents', 'consents'), c.consents) : undefined;
-  const twoFactor = c.twoFactor ? new TwoFactorService(need(c.stores.twoFactor, 'twoFactor', 'twoFactor'), c.twoFactor) : undefined;
-  const invitations = c.invitations
-    ? new InvitationService(need(c.stores.invitations, 'invitations', 'invitations'), c.users, { ...c.invitations, mail: c.mail })
-    : undefined;
+  const legal = built<LegalService, LegalServiceOptions>(c.legal, LegalService, (o) => new LegalService(need(c.stores.legal, 'legal', 'legal'), o));
+  const legalAdmin = built<LegalAdminService, LegalAdminOptions>(c.legalAdmin, LegalAdminService, (o) => new LegalAdminService(need(c.stores.legal, 'legalAdmin', 'legal'), o));
+  const consents = built<ConsentService, ConsentServiceOptions>(c.consents, ConsentService, (o) => new ConsentService(need(c.stores.consents, 'consents', 'consents'), o));
+  const twoFactor = built<TwoFactorService, TwoFactorServiceOptions>(c.twoFactor, TwoFactorService, (o) => new TwoFactorService(need(c.stores.twoFactor, 'twoFactor', 'twoFactor'), o));
+  const invitations = built<InvitationService, Omit<InvitationServiceOptions, 'mail'>>(
+    c.invitations,
+    InvitationService,
+    (o) => new InvitationService(need(c.stores.invitations, 'invitations', 'invitations'), c.users, { ...o, mail: c.mail }),
+  );
 
   const auth = new AuthService(
     {

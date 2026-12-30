@@ -12,7 +12,7 @@ The examples are for TypeORM and Postgres; for Prisma the logic is the same, onl
 ## 1. Install
 
 ```bash
-pnpm add "github:nestkit-studio/auth-platform#v0.19.0" jose bcryptjs
+pnpm add "github:nestkit-studio/auth-platform#v0.19.1" jose bcryptjs
 ```
 
 The package builds on install (`prepare`). In Docker/CI give access to the private repo:
@@ -139,6 +139,9 @@ Mistakes stop the start-up with a message that names them: a secret that is too 
 `verification: 'link'` without `linkBase`.
 
 To change what token the project accepts (for instance an older format during a move), pass `issuer: (sessions, options) => new MyIssuer(sessions, options)`, a subclass of `JwtSessionIssuer`.
+
+A feature can also be given as a service you already built (`legal: myLegalService`): it is used as it is and needs no store. That is for a project that keeps its own legal documents table
+behind `LegalService` and wants the stack to use the same instance.
 
 Outside Nest, or in a test: `const services = createAuthPlatform(config)` returns the same services as plain objects.
 

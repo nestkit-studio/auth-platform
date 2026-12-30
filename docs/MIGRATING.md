@@ -1,6 +1,6 @@
 # Migrating
 
-## To 0.19: one configuration object (additive)
+## To 0.19: one configuration object (additive; 0.19.1: a built service may be passed instead of options)
 
 Nothing to change. `createAuthPlatform(config)` and `AuthPlatformServicesModule.forRootAsync` (in `auth-platform/http`) build and wire every service from one object, and `typeOrmStores(dataSource)`
 (in `auth-platform/typeorm`) provides all the stores. Your own hand-written module keeps working; moving to the object removes the wiring code. Differences to know when you move: `checkSessionOnVerify` is **on** by default
