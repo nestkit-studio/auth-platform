@@ -29,6 +29,7 @@ export type AuthErrorReason =
   | 'invalid_credentials'
   | 'email_not_verified'
   | 'account_locked'
+  | 'account_suspended'
   | 'weak_password'
   | 'password_too_long'
   | 'password_breached'
@@ -206,11 +207,23 @@ export class AuthService {
   private readonly o: Required<Omit<AuthServiceOptions, 'linkBase' | 'onBackgroundError'>> &
     Pick<AuthServiceOptions, 'linkBase' | 'onBackgroundError'>;
   private readonly background = new Set<Promise<void>>();
+  private readonly d: AuthDeps;
 
-  constructor(
-    private readonly d: AuthDeps,
-    options: AuthServiceOptions,
-  ) {
+  constructor(deps: AuthDeps, options: AuthServiceOptions) {
+    // Єдине місце, де сесія видається після входу будь-яким способом: призупинений акаунт її не отримує.
+    const inner = deps.sessions;
+    this.d = {
+      ...deps,
+      sessions: {
+        issue: async (user, ctx) => {
+          if (user.suspendedAt) throw new AuthError('account_suspended');
+          return inner.issue(user, ctx);
+        },
+        revoke: (userId, familyId) => inner.revoke(userId, familyId),
+        revokeAll: (userId) => inner.revokeAll(userId),
+      },
+    };
+    const d = this.d;
     this.o = {
       passwordMinLength: 8,
       passwordMaxBytes: 72,

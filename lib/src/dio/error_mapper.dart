@@ -31,6 +31,7 @@ AuthPlatformException mapDioError(Object error) {
       AuthErrorCode.unauthorized,
     'terms_not_accepted' => AuthErrorCode.termsRequired,
     'last_login_method' => AuthErrorCode.lastLoginMethod,
+    'account_suspended' => AuthErrorCode.accountSuspended,
     'password_already_set' => AuthErrorCode.conflict,
     'reauth_required' => AuthErrorCode.reauthRequired,
     'password_breached' => AuthErrorCode.passwordBreached,

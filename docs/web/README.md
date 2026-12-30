@@ -9,7 +9,7 @@ Server: [`../server/README.md`](../server/README.md). The routes and bodies are 
 
 ```bash
 # pnpm-workspace.yaml needs: allowBuilds: { auth-platform: true }   (the package builds itself on install)
-pnpm add "github:nestkit-studio/auth-platform#v0.19.1"
+pnpm add "github:nestkit-studio/auth-platform#v0.20.0"
 ```
 
 The repo is private: CI and Docker need access (a PAT or a deploy key).

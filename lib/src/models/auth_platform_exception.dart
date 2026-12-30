@@ -20,6 +20,7 @@ enum AuthErrorCode {
 
   /// Unlinking would leave the account with no way to sign in: set a password first.
   lastLoginMethod,
+  accountSuspended,
 
   /// The invitation is not open any more: answered, cancelled, or the inviter lost the right.
   invitationClosed,

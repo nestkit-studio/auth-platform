@@ -1025,3 +1025,66 @@ describe('AuthService: consents in export and erase', () => {
     expect(store.log.has('user:u1')).toBe(false);
   });
 });
+
+describe('AuthService: suspended accounts', () => {
+  const suspend = (s: ReturnType<typeof setup>, id = 'u1') => {
+    s.users.users.get(id)!.suspendedAt = new Date('2026-01-01T00:00:00Z');
+  };
+  const verifiedAccount = async (opts: Partial<AuthServiceOptions> = {}, social?: Record<string, SocialProfile>) => {
+    const s = setup(opts, social);
+    await s.svc.verifyEmailWithCode('a@b.c', await registered(s));
+    return s;
+  };
+
+  it('signing in with the right password gives no session, and says why', async () => {
+    const s = await verifiedAccount();
+    suspend(s);
+    expect(await reason(s.svc.login({ email: 'a@b.c', password: 'password1' }))).toBe('account_suspended');
+  });
+
+  it('a wrong password still says invalid_credentials: the state is not shown to a stranger', async () => {
+    const s = await verifiedAccount();
+    suspend(s);
+    expect(await reason(s.svc.login({ email: 'a@b.c', password: 'wrong-password' }))).toBe('invalid_credentials');
+  });
+
+  it('every way in is closed: confirming the email, social sign-in, a sign-in code', async () => {
+    const s = setup({ passwordless: {} }, { t1: { providerUserId: 'g-1', email: 'a@b.c', emailVerified: true } });
+    const code = await registered(s);
+    suspend(s);
+    expect(await reason(s.svc.verifyEmailWithCode('a@b.c', code))).toBe('account_suspended');
+
+    const social = await verifiedAccount({}, { t1: { providerUserId: 'g-1', email: 'a@b.c', emailVerified: true } });
+    await social.svc.socialLogin('google', 't1');
+    suspend(social);
+    expect(await reason(social.svc.socialLogin('google', 't1'))).toBe('account_suspended');
+
+    const passwordless = await verifiedAccount({ passwordless: {} });
+    await passwordless.svc.requestLoginCode('a@b.c');
+    await passwordless.svc.idle();
+    const loginCode = passwordless.mails.at(-1)!.params.code!;
+    suspend(passwordless);
+    expect(await reason(passwordless.svc.loginWithCode('a@b.c', loginCode))).toBe('account_suspended');
+  });
+
+  it('lifting the suspension lets the person in again', async () => {
+    const s = await verifiedAccount();
+    suspend(s);
+    expect(await reason(s.svc.login({ email: 'a@b.c', password: 'password1' }))).toBe('account_suspended');
+    s.users.users.get('u1')!.suspendedAt = null;
+    expect(await reason(s.svc.login({ email: 'a@b.c', password: 'password1' }))).toBe('ok');
+  });
+
+  it('suspending does not sign anybody out by itself; logoutAll does', async () => {
+    const s = await verifiedAccount();
+    suspend(s);
+    expect(s.revoked).toEqual([]);
+    await s.svc.logoutAll('u1');
+    expect(s.revoked).toContain('u1');
+  });
+
+  it('an account that is not suspended is unaffected', async () => {
+    const s = await verifiedAccount();
+    expect(await reason(s.svc.login({ email: 'a@b.c', password: 'password1' }))).toBe('ok');
+  });
+});

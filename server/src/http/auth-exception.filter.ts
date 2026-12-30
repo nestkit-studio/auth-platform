@@ -30,6 +30,7 @@ export const AUTH_ERROR_STATUS: Record<AuthErrorReason, number> = {
   not_found: 404,
   password_already_set: 409,
   last_login_method: 409,
+  account_suspended: 403,
   captcha_required: 400,
   captcha_failed: 400,
   two_factor_required: 401,

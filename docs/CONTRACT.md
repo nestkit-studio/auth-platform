@@ -216,6 +216,7 @@ sign-in is impossible (as for a non-existent account), and the final erasure is 
 | `unsupported_locale` | 400 |
 | `password_too_long`, `password_breached`, `terms_not_accepted` | 400 |
 | `reauth_required` | 401 |
+| `account_suspended` | 403 (the right password, code or token was given, but the account is suspended; a wrong password still answers `invalid_credentials`) |
 | `password_already_set`, `last_login_method` | 409 |
 | `captcha_required`, `captcha_failed` | 400 |
 | `not_found` | 404 |

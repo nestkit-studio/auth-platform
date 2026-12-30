@@ -25,6 +25,7 @@ One library, three parts: the **server** (NestJS, `auth-platform`), the **web cl
 
 | Capability | What it does | Server | Web | Flutter |
 |---|---|---|---|---|
+| Suspended accounts | An admin can block an account: every way in is refused with `account_suspended` (after the person proved it is theirs); existing sessions are ended with `logoutAll` | ✔ | ✔ | ✔ |
 | Access and refresh tokens | Short JWT (HS256, typed) plus an opaque refresh token with rotation; reuse of an old token revokes the whole family; absolute lifetime cap (180 days by default) | ✔ | ✔ | ✔ |
 | Transparent refresh on the client | One refresh for all parallel requests, one retry; a 5xx, a 429 or no network never ends the session | — | ✔ | ✔ |
 | Immediate sign-out | Optional per-request session check so revocation is instant | ✔ | ✔ | ✔ |

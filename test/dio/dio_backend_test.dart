@@ -243,6 +243,11 @@ void main() {
     expect((await _fail(() => backend.unlinkProvider('apple', password: 'pw'))).code, AuthErrorCode.lastLoginMethod);
   });
 
+  test('a suspended account is its own error, not a generic failure', () async {
+    adapter.routes['POST /auth/login'] = (_) => errResp(403, 'account_suspended');
+    expect((await _fail(() => backend.login('a@b.c', 'pw'))).code, AuthErrorCode.accountSuspended);
+  });
+
   test('consents: read, save, withdraw, history, claim', () async {
     final state = [
       {'category': 'essential', 'granted': true, 'decided': false, 'required': true, 'updatedAt': null},

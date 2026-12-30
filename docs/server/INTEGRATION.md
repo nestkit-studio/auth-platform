@@ -12,7 +12,7 @@ The examples are for TypeORM and Postgres; for Prisma the logic is the same, onl
 ## 1. Install
 
 ```bash
-pnpm add "github:nestkit-studio/auth-platform#v0.19.1" jose bcryptjs
+pnpm add "github:nestkit-studio/auth-platform#v0.20.0" jose bcryptjs
 ```
 
 The package builds on install (`prepare`). In Docker/CI give access to the private repo:
@@ -44,7 +44,10 @@ with `typeorm migration:generate`). On MySQL choose `dateType: 'datetime'`.
 ## 3. Users: your own `UserStore`
 
 Every project has its own users table, so you write this port. Add to your entity the fields `passwordHash` (nullable), `emailVerifiedAt` (nullable),
-`locale`, `deletionDueAt` (nullable, indexed), and a table or columns for linked providers.
+`locale`, `deletionDueAt` (nullable, indexed), optionally `suspendedAt`, and a table or columns for linked providers.
+
+**Suspending an account** (an admin blocks a user): return `suspendedAt` from your `UserStore`. While it is set, every way in (password, code, Google/Apple, confirming the email) answers 403 `account_suspended` and
+issues no session; it is shown only after the person proved the account is theirs, so a wrong password still says `invalid_credentials`. Suspending does not end sessions that already exist: call `auth.logoutAll(userId)` too.
 
 ```ts
 @Injectable()

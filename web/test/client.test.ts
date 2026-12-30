@@ -395,3 +395,14 @@ describe('authorizedFetch: your own API with the session attached', () => {
     assert.ok(!e.message.includes('secret'));
   });
 });
+
+describe('a suspended account', () => {
+  it('is reported by its own reason, with no tokens stored', async () => {
+    const s = server({ 'POST /auth/login': () => ({ status: 403, body: { reason: 'account_suspended' } }) });
+    const storage = new MemoryTokenStorage();
+    const e = await err(new AuthClient({ baseUrl: BASE, storage, fetch: s.fetch }).login('a@example.com', 'pw'));
+    assert.equal(e.reason, 'account_suspended');
+    assert.equal(e.status, 403);
+    assert.equal(await storage.read(), null);
+  });
+});

@@ -40,6 +40,7 @@ export const DEFAULT_ERROR_MESSAGES: Record<ErrorReason, string> = {
   unsupported_locale: 'This language is not supported.',
   password_already_set: 'A password is already set.',
   last_login_method: 'This is your only way to sign in. Set a password first.',
+  account_suspended: 'This account is suspended. Contact support.',
   captcha_required: 'Complete the human check first.',
   captcha_failed: 'The human check failed. Try again.',
   two_factor_required: 'Enter the code from your authenticator app.',

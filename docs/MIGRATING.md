@@ -1,5 +1,9 @@
 # Migrating
 
+## To 0.20: suspended accounts (additive)
+
+Nothing to change. `AuthUser.suspendedAt` is optional; when your `UserStore` returns it, every way in answers 403 `account_suspended`. New reason `account_suspended` in the web client and `AuthErrorCode.accountSuspended` in Flutter (texts in the five languages).
+
 ## To 0.19: one configuration object (additive; 0.19.1: a built service may be passed instead of options)
 
 Nothing to change. `createAuthPlatform(config)` and `AuthPlatformServicesModule.forRootAsync` (in `auth-platform/http`) build and wire every service from one object, and `typeOrmStores(dataSource)`
