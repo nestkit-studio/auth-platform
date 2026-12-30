@@ -1,4 +1,4 @@
-import { escapeHtml as e, safeLink } from './html';
+import { escapeHtml as e, safeLink } from 'auth-platform/mail';
 import { MailLabels } from './labels';
 import { MailColors, ResolvedMailTheme } from './theme';
 

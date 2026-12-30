@@ -1,4 +1,4 @@
-import { MailLocale } from './templates';
+import type { MailLocale } from 'auth-platform/mail';
 
 /** Words the design adds around the message: button captions and footer lines. */
 export interface MailLabels {

@@ -15,7 +15,7 @@ through the ready adapters in the subpaths below).
 | `auth-platform/typeorm` | Table schemas and TypeORM stores (tokens, throttle, sessions, sign-in journal, legal and its admin, consents, provider tokens, invitations, reminders) |
 | `auth-platform/hashers` | `BcryptHasher`, `Argon2Hasher`, `LegacyAwareHasher`, `HibpBreachChecker` |
 | `auth-platform/social` | `GoogleVerifier`, `AppleVerifier`, `AppleOAuthClient`, `EncryptingSocialTokenStore` |
-| `auth-platform/mail` | Designed emails (theme, dark mode, buttons, code box, plain text), `TemplatedMailPort`, `ResendTransport`, `NodemailerTransport`, `renderAuthMail`, `renderLayout`, `resolveMailTheme` |
+| `auth-platform/mail` | The mail contract (`MAIL_CATALOG`, `MAIL_TEMPLATES`), default wording in five languages (`MAIL_COPY`), `TemplatedMailPort` (your renderer + a transport), `TemplateIdMailPort` (templates stored in your email service), `ResendTransport`, `NodemailerTransport`, an unstyled `plainMailRenderer` for development, `escapeHtml`, `safeLink`. No design: see `MAIL.md` |
 | `auth-platform` (two-factor) | `TwoFactorService`, `TwoFactorStore`, TOTP helpers (`totpAt`, `matchTotp`, `otpauthUri`) |
 | `auth-platform/bots` | Captcha checks: `TurnstileBotCheck`, `HcaptchaBotCheck`, `RecaptchaBotCheck` (v2 and v3) |
 | `auth-platform/testing` | In-memory ports for tests. The live contract server is a script: `node node_modules/auth-platform/dist/server/testing/contract-server.js` |

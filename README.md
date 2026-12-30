@@ -6,9 +6,9 @@ one name in every ecosystem:
 
 | Where you use it | Install | Import |
 |---|---|---|
-| NestJS server | `pnpm add "github:nestkit-studio/auth-platform#v0.16.0"` | `auth-platform`, `auth-platform/http`, `auth-platform/typeorm`, `auth-platform/mail`, ... |
+| NestJS server | `pnpm add "github:nestkit-studio/auth-platform#v0.17.0"` | `auth-platform`, `auth-platform/http`, `auth-platform/typeorm`, `auth-platform/mail`, ... |
 | Web (Nuxt, Vue, React, Node) | the same command | `auth-platform/client` |
-| Flutter | `auth_platform: { git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.16.0 } }` | `package:auth_platform/auth_platform.dart` |
+| Flutter | `auth_platform: { git: { url: https://github.com/nestkit-studio/auth-platform.git, ref: v0.17.0 } }` | `package:auth_platform/auth_platform.dart` |
 
 The repo is private: CI and Docker need access (a PAT or a deploy key). pnpm needs `allowBuilds: { auth-platform: true }` in `pnpm-workspace.yaml`
 (the package builds itself on install). The npm package marks every peer dependency optional, so a web app that imports only `auth-platform/client`
@@ -22,6 +22,7 @@ does not pull in NestJS or TypeORM.
 | `web/` | The dependency-free TypeScript client (published as `auth-platform/client`) |
 | `lib/`, `test/` | The Flutter package: headless controllers, skinnable screens, a Dio backend with one-object setup, platform adapters |
 | `migrations/` | Ready SQL for the `auth_core_*` tables |
+| `examples/email/` | A complete, tested email design to copy into your project (not part of the package): the library sends events, your project owns how emails look |
 | `docs/` | The contract (`CONTRACT.md`) and, per part, `docs/server`, `docs/flutter`, `docs/web`: README, FEATURES, INTEGRATION, PLAN |
 
 What it covers: [`docs/CAPABILITIES.md`](docs/CAPABILITIES.md). Security review, residual risks and the deployment checklist: [`docs/SECURITY.md`](docs/SECURITY.md). Coming from an older version or the old package names: [`docs/MIGRATING.md`](docs/MIGRATING.md). Start here: [`docs/CONTRACT.md`](docs/CONTRACT.md), then the integration guide of your part:

@@ -1,6 +1,7 @@
 import { MailMessage } from '../ports/mail-port';
 import { NodemailerTransport, OutgoingMail, ResendTransport, TemplatedMailPort } from './adapters';
-import { MAIL_LOCALES, renderAuthMail } from './templates';
+import { MAIL_LOCALES } from './copy';
+import { renderAuthMail } from './plain';
 
 const templates = ['verify-email', 'reset-password', 'confirm-new-email', 'email-changed', 'new-device', 'account-exists', 'deletion-scheduled', 'deletion-cancelled', 'password-changed'] as const;
 

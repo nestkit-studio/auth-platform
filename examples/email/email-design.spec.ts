@@ -1,9 +1,9 @@
-import { MailTemplate } from '../ports/mail-port';
-import { MemoryMail } from '../testing/memory';
-import { OutgoingMail, TemplatedMailPort } from './adapters';
+import { MAIL_LOCALES, MAIL_TEMPLATES, OutgoingMail, TemplatedMailPort } from 'auth-platform/mail';
+import type { MailTemplate } from 'auth-platform';
+import { MemoryMail } from 'auth-platform/testing';
 import { LABELS } from './labels';
 import { renderLayout } from './layout';
-import { MAIL_LOCALES, renderAuthMail } from './templates';
+import { designedMailRenderer, renderDesignedMail as renderAuthMail } from './render';
 import { resolveMailTheme } from './theme';
 
 const ALL: MailTemplate[] = [
@@ -184,29 +184,29 @@ describe('your own wording and your own templates', () => {
   });
 });
 
-describe('TemplatedMailPort', () => {
-  it('uses the sender display name as the brand when the theme has none', async () => {
-    const sent: OutgoingMail[] = [];
-    const port = new TemplatedMailPort({ send: async (m) => void sent.push(m) }, 'Acme App <no-reply@example.com>');
-    await port.send({ to: 'a@example.com', template: 'verify-email', locale: 'en', params: { code: '482915' } });
-    expect(sent[0]!.html).toContain('Sent by Acme App');
-    expect(sent[0]!.html).toContain('>Acme App</span>');
-  });
-
-  it('checks the theme once, at start-up', () => {
-    expect(() => new TemplatedMailPort({ send: async () => undefined }, 'a@example.com', { theme: { colors: { primary: 'nope' } } })).toThrow(/hex colour/);
-  });
-
+describe('the designed renderer plugs into TemplatedMailPort', () => {
   it('delivers the themed message with both versions', async () => {
     const sent: OutgoingMail[] = [];
-    const port = new TemplatedMailPort({ send: async (m) => void sent.push(m) }, 'a@example.com', { theme });
+    const port = new TemplatedMailPort({ send: async (m) => void sent.push(m) }, 'a@example.com', designedMailRenderer({ theme }));
     await port.send({ to: 'b@example.com', template: 'invitation', locale: 'de', params });
     expect(sent[0]!.html).toContain('Einladung ansehen');
     expect(sent[0]!.text).toContain('Einladung ansehen');
     expect(sent[0]!.html).toContain('https://cdn.example.com/logo.png');
   });
 
-  it('is still usable with a memory port in tests (the MailPort contract did not change)', async () => {
+  it('checks the theme once, when the renderer is created', () => {
+    expect(() => designedMailRenderer({ theme: { colors: { primary: 'nope' } } })).toThrow(/hex colour/);
+  });
+
+  it('covers every email the library can ask for', () => {
+    const render = designedMailRenderer({ theme });
+    for (const template of MAIL_TEMPLATES) {
+      const r = render({ to: 'x@example.com', template, locale: 'en', params });
+      expect(r.html).toContain('<!doctype html>');
+    }
+  });
+
+  it('the memory port of the test tools is unchanged', async () => {
     const mail = new MemoryMail();
     await mail.send({ to: 'a@example.com', template: 'verify-email', locale: 'en', params: { code: '1' } });
     expect(mail.sent).toHaveLength(1);

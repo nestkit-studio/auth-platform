@@ -1,10 +1,17 @@
 # Migrating
 
-## To 0.16: designed emails
+## To 0.17: the email design is the project's, not the library's
 
-No code changes are required. `TemplatedMailPort` takes an optional third argument (`theme`, `texts`, `render`), and `renderAuthMail` an optional fourth. Emails you already send now come out
-as designed messages (a card with a button, a code box, a footer) instead of plain paragraphs, in a neutral blue look until you pass a `theme`. See "Emails in your design" in
-`docs/server/INTEGRATION.md`. If you compared email HTML in your own tests, update them; the plain-text version still contains the same code, link and wording.
+0.16 briefly put themes and a designed layout inside the library. That was the wrong place: emails look different in every app. 0.17 takes it out again and gives you the pieces instead.
+
+- `TemplatedMailPort(transport, from, renderer)`: the third argument is now **your renderer** `(message) => { subject, text, html }`, not an options object. Without one it uses the unstyled `plainMailRenderer`.
+  The options `theme`, `texts` and `render` are gone.
+- `renderAuthMail(template, locale, params)` is back to its plain three-argument form and returns an unstyled email.
+- The designed layout, the theme and the preview script moved to `examples/email/` in the repository: copy the folder into your project and change it. It is tested there. `designedMailRenderer({ theme })` there plays
+  the role the old `theme` option did.
+- New in the library: `MAIL_CATALOG` / `MAIL_TEMPLATES` (every email and its data), `MAIL_COPY` (the default wording as data), `TemplateIdMailPort` (for templates stored in your email service).
+
+See [`server/MAIL.md`](server/MAIL.md).
 
 ## To 0.15: security hardening (behaviour changes)
 

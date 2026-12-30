@@ -1,6 +1,6 @@
 {
   "name": "auth-platform",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "private": true,
   "description": "Auth and legal building blocks in one library: NestJS server (ports and adapters, no ORM dependency), a dependency-free TypeScript web client, and a Flutter package. This is the npm part.",
   "main": "dist/server/index.js",
@@ -16,7 +16,7 @@
     "test:server": "jest",
     "test:web": "tsc -p web/tsconfig.test.json && node scripts/mark-esm.js .test-dist/web && node --test \".test-dist/web/test/*.test.js\"",
     "typecheck": "tsc --noEmit && tsc -p web/tsconfig.test.json --noEmit",
-    "mail:preview": "node scripts/mail-preview.js"
+    "mail:preview": "tsc -p examples/email/tsconfig.json && node examples/email/.build/examples/email/preview.js"
   },
   "peerDependencies": {
     "@nestjs/common": ">=10",
@@ -64,7 +64,12 @@
     "transform": {
       "^.+\\.ts$": "ts-jest"
     },
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "moduleNameMapper": {
+      "^auth-platform$": "<rootDir>/server/src/index.ts",
+      "^auth-platform/mail$": "<rootDir>/server/src/mail/index.ts",
+      "^auth-platform/testing$": "<rootDir>/server/src/testing/index.ts"
+    }
   },
   "packageManager": "pnpm@11.1.1",
   "engines": {

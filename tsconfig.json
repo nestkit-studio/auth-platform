@@ -13,9 +13,22 @@
     "types": [
       "node",
       "jest"
-    ]
+    ],
+    "baseUrl": ".",
+    "paths": {
+      "auth-platform": [
+        "server/src/index.ts"
+      ],
+      "auth-platform/mail": [
+        "server/src/mail/index.ts"
+      ],
+      "auth-platform/testing": [
+        "server/src/testing/index.ts"
+      ]
+    }
   },
   "include": [
-    "server/src/**/*"
+    "server/src/**/*",
+    "examples/**/*.ts"
   ]
 }

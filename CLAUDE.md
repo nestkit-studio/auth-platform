@@ -7,7 +7,8 @@ One library, `auth-platform`: the NestJS server (`server/`) and the TypeScript w
 
 - `package.json`, `tsconfig*.json`, `pnpm-*`: the npm package (builds `dist/server` and `dist/client`; `exports` maps `auth-platform`, `auth-platform/http`, ..., `auth-platform/client`).
 - `pubspec.yaml`, `lib/`, `test/`: the Flutter package.
-- `docs/`: the contract and per-part docs. `migrations/`: SQL. `scripts/`: release and helpers.
+- `docs/`: the contract and per-part docs. `migrations/`: SQL. `scripts/`: release and helpers. `examples/`: copy-in code, not published (the email design).
+- The library never owns presentation: it says which email to send and with what data (`MailPort`); how it looks is the project's. Keep design, themes and brand out of the package.
 - Every peer dependency of the npm package is optional: a web app must not be forced to install NestJS or TypeORM.
 
 ## Naming

@@ -12,3 +12,4 @@ pubspec.lock
 .flutter-plugins
 .flutter-plugins-dependencies
 .mail-preview/
+examples/email/.build/

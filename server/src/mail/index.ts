@@ -1,6 +1,6 @@
 export * from './adapters';
+export * from './catalog';
+export * from './copy';
 export * from './html';
-export * from './labels';
-export * from './layout';
-export * from './templates';
-export * from './theme';
+export * from './plain';
+export type { MailMessage, MailPort, MailTemplate } from '../ports/mail-port';
