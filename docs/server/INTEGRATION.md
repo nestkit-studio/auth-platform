@@ -143,6 +143,10 @@ To change what token the project accepts (for instance an older format during a 
 A feature can also be given as a service you already built (`legal: myLegalService`): it is used as it is and needs no store. That is for a project that keeps its own legal documents table
 behind `LegalService` and wants the stack to use the same instance.
 
+**Inject your own service by your own token.** The module provides `LegalService` (and the other services) under the package classes. If your configuration factory injects a `LegalService`
+from another module by that class, Nest resolves it to the module's own provider, which waits for the factory: a circular dependency at start-up. Give your instance a token of your own
+(a `Symbol` or a string) and inject that.
+
 Outside Nest, or in a test: `const services = createAuthPlatform(config)` returns the same services as plain objects.
 
 ### Wiring by hand (advanced)
